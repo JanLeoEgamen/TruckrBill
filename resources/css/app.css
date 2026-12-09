@@ -1,0 +1,1461 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Brand variables: the built-in INK theme.
+
+   The real values are printed in every page's <head> by the Theme class (app/Support/Theme.php, picked in
+   System Configuration -> Branding, config/themes.php) and tailwind.config.js reads them (`indigo-*`,
+   `accent`). These are only the fallback for a page that has no such block (a cached copy, a failed
+   database), and the original look. `:where()` gives them no specificity, so the page's own block wins
+   whatever order the two stylesheets are linked in.
+--------------------------------------------------------------------------- */
+:where(:root) {
+    --brand-50: 243 242 238;
+    --brand-100: 233 231 224;
+    --brand-200: 220 217 207;
+    --brand-300: 201 197 184;
+    --brand-400: 168 164 152;
+    --brand-500: 107 106 100;
+    --brand-600: 23 23 15;
+    --brand-700: 43 43 32;
+    --brand-800: 85 84 78;
+    --brand-900: 29 29 20;
+    --brand-950: 15 15 10;
+    --accent: 23 23 15;
+    --accent-hover: 58 57 51;
+    --accent-on: 255 255 255;
+    --hero: 23 23 15;
+    --accent-image: none;
+    --hero-image: none;
+    --accent-hover-filter: none;
+}
+
+:where(html.dark) {
+    --accent: 232 230 225;
+    --accent-hover: 255 255 255;
+    --accent-on: 23 23 15;
+}
+
+/* A GRADIENT theme (config/themes.php `gradient`) is an image laid over the accent colour, so the existing
+   `bg-accent` / `bg-indigo-600` / `bg-hero` classes (and their text colours, borders and rings, which keep the
+   first colour) need no change. A plain theme sets the variables to `none`. The hover has no colour to change
+   under an image, so it brightens instead. */
+.bg-accent,
+.bg-indigo-600 {
+    background-image: var(--accent-image);
+}
+
+.bg-accent:hover,
+.bg-indigo-600:hover {
+    filter: var(--accent-hover-filter);
+}
+
+.bg-hero {
+    background-image: var(--hero-image);
+}
+
+/* ---------------------------------------------------------------------------
+   Analytics charts (resources/js/pages/analytics.js reads these). The numbered ones are DATA colours that
+   tell stacked series apart, not brand colours: the order is what keeps neighbours distinct for colour-blind
+   readers, validated for each card background (white / gray-800). Keep the order; a 6th series is "other".
+--------------------------------------------------------------------------- */
+:root {
+    --chart-1: #2a78d6;
+    --chart-2: #eb6834;
+    --chart-3: #1baf7a;
+    --chart-4: #eda100;
+    --chart-5: #e87ba4;
+    --chart-other: #9a9793;
+    --chart-surface: #ffffff;
+    --chart-grid: #e4e1d8;
+    --chart-text: #6b6a64;
+}
+
+html.dark {
+    --chart-1: #3987e5;
+    --chart-2: #d95926;
+    --chart-3: #199e70;
+    --chart-4: #c98500;
+    --chart-5: #d55181;
+    --chart-other: #6b6a64;
+    --chart-surface: #23221e;
+    --chart-grid: #3a3933;
+    --chart-text: #9a9793;
+}
+
+/* The plain data tables of the Analytics page: the first column reads left, the numbers right. */
+.analytics-table {
+    @apply min-w-full text-sm text-gray-700 dark:text-gray-200;
+}
+
+.analytics-table th {
+    @apply border-b border-gray-200 py-2 pr-4 text-right align-bottom text-xs font-semibold text-gray-500 dark:border-gray-700 dark:text-gray-400;
+}
+
+.analytics-table td {
+    @apply border-b border-gray-100 py-2 pr-4 text-right align-top tabular-nums dark:border-gray-700/60;
+}
+
+.analytics-table th:first-child,
+.analytics-table td:first-child,
+.analytics-table .is-text {
+    @apply text-left;
+}
+
+.analytics-table th:last-child,
+.analytics-table td:last-child {
+    @apply pr-0;
+}
+
+/* Alpine.js: keep x-cloak elements hidden until the component initialises. */
+[x-cloak] {
+    display: none !important;
+}
+
+/* The "?" guide button lives in the top right corner (ui/account-bar, part of the shell that a soft
+   visit never swaps). It shows only while the page area holds the marker of components/module-guide,
+   so it follows the page without any script. */
+[data-guide-open] {
+    display: none !important; /* beats the button's own `inline-flex` utility */
+}
+
+body:has(#page-root [data-module-guide]) [data-guide-open] {
+    display: inline-flex !important;
+}
+
+/* ---------------------------------------------------------------------------
+   DataTables (server-side) controls.
+
+   Two things to know:
+
+   1. The bundled DataTables stylesheet is deliberately NOT imported. It would
+      load after Tailwind's utilities and override the table's Tailwind styling.
+   2. These rules are plain CSS, NOT inside `@layer components`. Tailwind
+      tree-shakes custom layer rules whose class names never appear in the
+      scanned templates, which would drop every `.dt-*` rule below.
+
+   Only the generated control markup (search, length, info, paging, processing
+   and the sort arrows) is styled here, using the same tokens as the rest of UI.
+
+   `appearance-none` is explicit on the text controls: the browser's native
+   `appearance` for input[type=search] would otherwise add its own clear button
+   and inner chrome, so the box is styled by these classes and nothing else.
+--------------------------------------------------------------------------- */
+
+.dt-container {
+    @apply relative text-sm text-gray-700 dark:text-gray-300;
+}
+
+.dt-container .dt-layout-row {
+    @apply flex flex-wrap items-center justify-between gap-3 px-4 py-3;
+}
+
+/* The row that wraps the <table> itself needs no padding. */
+.dt-container .dt-layout-row.dt-layout-table {
+    @apply block p-0;
+}
+
+.dt-container .dt-layout-row:first-child {
+    @apply border-b border-gray-100 dark:border-gray-700;
+}
+
+.dt-container .dt-layout-row:last-child {
+    @apply border-t border-gray-100 dark:border-gray-700;
+}
+
+.dt-container .dt-search,
+.dt-container .dt-length {
+    @apply flex items-center gap-2;
+}
+
+/* Footer summary: "Showing 1 to 7 of 7 entries" and the page length sit on one
+   line, split by a hairline rule, so they read as one sentence. */
+.dt-container .dt-layout-start {
+    @apply flex flex-wrap items-center gap-3;
+}
+
+.dt-container .dt-layout-start > * + * {
+    @apply border-l border-gray-200 pl-3 dark:border-gray-700;
+}
+
+.dt-container .dt-search label,
+.dt-container .dt-length label {
+    @apply text-sm text-gray-600 dark:text-gray-400;
+}
+
+.dt-container .dt-input {
+    @apply w-auto appearance-none rounded-full border border-gray-200 bg-gray-50 px-4 py-2 text-sm leading-5 text-gray-900 placeholder-gray-400 transition focus:border-gray-900 focus:bg-white focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-gray-300 dark:focus:ring-gray-600;
+}
+
+.dt-container .dt-search .dt-input {
+    @apply min-w-[12rem];
+}
+
+/* The page-length select keeps the form plugin's chevron, which sits inside the
+   right edge. `px-3` from the rule above left only 12px there, so the selected
+   value ran underneath the arrow: reserve the space the plugin expects. */
+.dt-container select.dt-input {
+    @apply pr-10;
+}
+
+.dt-container .dt-info {
+    @apply text-sm text-gray-500 dark:text-gray-400;
+}
+
+.dt-container .dt-paging {
+    @apply flex items-center gap-1;
+}
+
+.dt-container .dt-paging button {
+    @apply min-w-[2.25rem] rounded-full border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700 dark:disabled:hover:bg-gray-800;
+}
+
+.dt-container .dt-paging button.current {
+    @apply border-transparent bg-indigo-600 text-white hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-700;
+}
+
+/* Unusable paging buttons: DataTables marks them with a `disabled` class and
+   aria-disabled, not the disabled attribute, so the `disabled:` variants in the
+   rule above never matched them and they looked clickable. */
+.dt-container .dt-paging button.disabled,
+.dt-container .dt-paging button[aria-disabled='true'] {
+    @apply cursor-not-allowed opacity-40 hover:bg-white dark:hover:bg-gray-800;
+}
+
+/* The "processing" indicator DataTables shows over the rows while it fetches or redraws.
+   DataTables fills it with four empty dot <div>s that only its own stylesheet (not loaded here)
+   gives a look, so it used to be an EMPTY white pill, drawn on top of the table's own
+   "Loading..." row (an unreadable smudge). Now: the dots are hidden and the pill holds one
+   small spinner, and while the table has nothing to show yet (its Loading... / empty row) the
+   pill stays away, so the message is never covered. The inline display DataTables sets
+   (block / none) still switches it on and off. The reduced-motion block stops the spin. */
+.dt-container .dt-processing {
+    @apply absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-gray-200 bg-white/95 p-2.5 text-gray-700 shadow-lg backdrop-blur dark:border-gray-600 dark:bg-gray-800/95 dark:text-gray-200;
+}
+
+.dt-container .dt-processing > div {
+    display: none;
+}
+
+.dt-container .dt-processing::before {
+    @apply block h-5 w-5 animate-spin rounded-full border-2 border-current border-r-transparent;
+    content: '';
+}
+
+.dt-container:has(td.dt-empty) .dt-processing {
+    display: none !important;
+}
+
+/* Body cells: the generated <td>s carry no padding of their own, so without
+   this the content sits flush left while the header labels are indented - the
+   columns then look misaligned. One rule keeps every column in step with its
+   header, and the hover lets the eye follow a row across the table. */
+.dt-container table.dataTable tbody td {
+    @apply px-4 py-3 align-middle;
+}
+
+/* "No data available yet" / "No rows match": centred, roomy, muted. */
+.dt-container table.dataTable tbody td.dt-empty {
+    @apply py-14 text-center text-sm text-gray-500 dark:text-gray-400;
+}
+
+/* Inactive rows are muted: the badge already carries the state, so the row
+   follows it instead of needing another column of its own. Declared before the
+   hover rule so a hovered row still lights up. */
+.dt-container table.dataTable tbody tr:has([data-status="inactive"]) {
+    @apply bg-gray-50/70 dark:bg-gray-900/30;
+}
+
+.dt-container table.dataTable tbody tr:hover {
+    @apply bg-gray-50 dark:bg-gray-700/40;
+}
+
+/* Narrow screens. The toolbar stacks, the search takes the full width and the
+   paging centres, so nothing is squeezed into one 375px row. Secondary columns
+   are dropped through columns[].className (see the page scripts), and if the
+   remaining columns still need room the table scrolls sideways instead of
+   crushing every cell into wrapped text. */
+@media (max-width: 639px) {
+    .dt-container .dt-layout-row {
+        @apply flex-col items-stretch gap-2;
+    }
+
+    .dt-container .dt-search,
+    .dt-container .dt-length {
+        @apply w-full justify-between;
+    }
+
+    /* Stacked on phones, so the divider would hang in the wrong place. */
+    .dt-container .dt-layout-start > * + * {
+        @apply border-0 pl-0;
+    }
+
+    .dt-container .dt-search .dt-input {
+        @apply w-full min-w-0;
+    }
+
+    .dt-container .dt-paging {
+        @apply justify-center;
+    }
+
+    .dt-container .dt-info {
+        @apply text-center;
+    }
+
+    .dt-container .dt-layout-row.dt-layout-table {
+        @apply overflow-x-auto;
+    }
+
+    /* Every pixel counts at 375px, so the cells breathe less on a phone. */
+    .dt-container table.dataTable thead th,
+    .dt-container table.dataTable tbody td {
+        @apply px-3;
+    }
+}
+
+/* Sort arrows: DataTables marks the <th> with the state classes. */
+.dt-container table.dataTable thead th.dt-orderable-asc,
+.dt-container table.dataTable thead th.dt-orderable-desc {
+    @apply cursor-pointer;
+}
+
+/* Non-orderable columns (status, actions) get an inert order element too - hide it. */
+.dt-container table.dataTable thead th.dt-orderable-none .dt-column-order {
+    display: none;
+}
+
+.dt-container table.dataTable thead th .dt-column-order {
+    @apply ml-1 inline-flex flex-col items-center align-middle text-gray-400 dark:text-gray-500;
+}
+
+.dt-container table.dataTable thead th .dt-column-order::before {
+    @apply text-[0.5rem] leading-none;
+    content: '\25B2';
+    opacity: 0.45;
+}
+
+.dt-container table.dataTable thead th .dt-column-order::after {
+    @apply text-[0.5rem] leading-none;
+    content: '\25BC';
+    opacity: 0.45;
+}
+
+.dt-container table.dataTable thead th.dt-ordering-asc .dt-column-order::before,
+.dt-container table.dataTable thead th.dt-ordering-desc .dt-column-order::after {
+    @apply text-indigo-600 dark:text-indigo-400;
+    opacity: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   Tables as cards (modelled on tokenharbor's model table).
+
+   Every row is its own rounded, hairline-bordered card, separated from the next
+   by a gap, under one soft header band. A table cannot round or border a <tr>,
+   so the first and last cell of a row carry the corners and the side borders
+   while every cell carries the top and bottom border (border-collapse is
+   `separate` for that, and `border-spacing` makes the gaps).
+
+   Same specificity as the rules above and declared after them, so it wins.
+--------------------------------------------------------------------------- */
+
+.dt-container .dt-layout-row.dt-layout-table {
+    padding: 0.25rem 0.75rem 0.5rem;
+}
+
+.dt-container table.dataTable {
+    border-collapse: separate;
+    border-spacing: 0 0.625rem;
+}
+
+/* The pages put a white background on <tbody>; the gaps must show the card behind. */
+.dt-container table.dataTable > tbody {
+    background: transparent !important;
+}
+
+.dt-container table.dataTable thead th {
+    @apply border-0 bg-gray-100/80 dark:bg-gray-700/40;
+}
+
+.dt-container table.dataTable thead th:first-child {
+    @apply rounded-l-xl;
+}
+
+.dt-container table.dataTable thead th:last-child {
+    @apply rounded-r-xl;
+}
+
+.dt-container table.dataTable tbody td {
+    @apply border-y border-gray-100 bg-white transition-colors dark:border-gray-700 dark:bg-gray-800;
+}
+
+.dt-container table.dataTable tbody td:first-child {
+    @apply rounded-l-2xl border-l;
+}
+
+.dt-container table.dataTable tbody td:last-child {
+    @apply rounded-r-2xl border-r;
+}
+
+/* Inactive rows are muted (declared before the hover so a hovered row still lights up). */
+.dt-container table.dataTable tbody tr:has([data-status='inactive']) td {
+    @apply bg-gray-50/80 dark:bg-gray-900/40;
+}
+
+.dt-container table.dataTable tbody tr:hover td {
+    @apply bg-gray-50 dark:bg-gray-700/60;
+}
+
+/* A row that opens something when clicked (`row-clickable`, set by the page script): the pointer
+   says so, and the row's border firms up under the mouse or while something in it has focus. */
+.dt-container table.dataTable tbody tr.row-clickable {
+    cursor: pointer;
+}
+
+.dt-container table.dataTable tbody tr.row-clickable:hover td,
+.dt-container table.dataTable tbody tr.row-clickable:focus-within td {
+    @apply border-gray-300 dark:border-gray-500;
+}
+
+/* The search box: a pill with a magnifier inside, and no label beside it (the
+   placeholder is set in each page script). */
+.dt-container .dt-search label {
+    @apply sr-only;
+}
+
+.dt-container .dt-search .dt-input {
+    padding-left: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%239a9793' stroke-width='1.8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 0.85rem center;
+    background-size: 1.1rem;
+}
+/* ---------------------------------------------------------------------------
+   Busy buttons.
+
+   The page scripts disable a button for as long as its request runs and swap in
+   its `data-loading-label` ("Loading...", "Saving...", "Deleting..."). This is
+   what makes that state visible, in one place instead of in every class list.
+--------------------------------------------------------------------------- */
+
+[data-row-action][disabled],
+#save-modal-button[disabled],
+#delete-modal-button[disabled] {
+    @apply cursor-not-allowed opacity-50;
+}
+
+/* ---------------------------------------------------------------------------
+   Layer stack (z-index).
+
+   Every overlay is `position: fixed`, so within one stacking context they all
+   paint in z-index order. This ladder is the single source of truth: when an
+   overlay cannot be seen or cannot be clicked, compare its slot here first, and
+   if you add one, take the next free slot instead of reusing a number.
+
+       30  mobile top bar
+       40  mobile navigation backdrop
+       50  navigation surfaces (sidebar / mobile off-canvas)
+       60  drawer backdrop
+       70  drawer panel
+       80  modal backdrop
+       90  modal panel (including the legacy <x-modal> component)
+    92/94  stacked modal backdrop / panel (a confirmation over a modal)
+      100  toasts
+
+   Note the gap between 50 and 60: the navigation sits above its own backdrop
+   but BELOW every overlay, so an open drawer or modal also dims and blurs the
+   navigation instead of floating under a sharp sidebar.
+--------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   Collapsible sidebar.
+
+   The collapsed state lives in a class on <html> (restored from localStorage by
+   the inline script in layouts/app.blade.php, before first paint) so a stored
+   collapsed state never flashes a wide sidebar on load.
+
+   These rules are plain CSS for the same reason the DataTables rules above are:
+   these selectors only exist here, and Tailwind tree-shakes anything it cannot
+   find in the scanned templates.
+
+   Desktop only (lg+): below lg the sidebar is an off-canvas drawer and always
+   shows its labels.
+--------------------------------------------------------------------------- */
+/* Sidebar groups (Access, ...).
+
+   FOLDING: <html data-nav-closed="catalog access"> (set before paint from localStorage, and by
+   toggleGroup in layouts/app.blade.php) folds a group. The links slide shut instead of vanishing:
+   .nav-group-items is a one column grid whose row goes from 1fr to 0fr (the only way to animate
+   to and from "auto" height in plain CSS), and .nav-group-inner clips what is inside. A folded
+   group is also visibility:hidden (after the slide) so Tab cannot land on a link nobody can see.
+   Plain attribute selectors, one per group, because Tailwind cannot see a value that only exists
+   at run time. Nothing animates on page load: the folded state is already there at first paint.
+
+   ACTIVE GROUP: the group that holds the page you are on is always opened on arrival; the page itself
+   is the same accent pill as Dashboard, with an accent bar on the tree line (no panel behind the group: it was too heavy). */
+.nav-group-items {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+    transition: grid-template-rows 0.3s ease, opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}
+
+/* The 2px of padding (cancelled by the negative margin) keeps the active pill's shadow and a
+   focus ring from being cut by the clipping. */
+.nav-group-inner {
+    min-height: 0;
+    margin: -2px;
+    overflow: hidden;
+    padding: 2px;
+}
+
+/* The sidebar list scrolls when it is taller than the window, but without a visible scrollbar (a thick
+   system bar with arrows next to the tree looked heavy). Wheel, touch and keyboard scrolling still work. */
+.sidebar-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+/* TREE LOOK: a group header is an icon + a bold title + a chevron; its links hang under it, indented,
+   on a thin vertical line that starts under the header's icon (1.375rem = the 0.75rem padding + half of the
+   1.25rem icon). The page you are on also gets a short ink bar ON that line, so the eye finds it in the
+   tree. Plain CSS because these classes are only assigned here. The icon rail turns all of it off. */
+.nav-group-inner.nav-tree {
+    margin: 0 -2px -2px 1.375rem;
+    padding: 2px 2px 2px 0.5rem;
+    border-left: 1px solid theme('colors.gray.200');
+}
+
+html.dark .nav-group-inner.nav-tree {
+    border-left-color: theme('colors.gray.600');
+}
+
+.nav-tree .sidebar-link {
+    position: relative;
+    gap: 0.625rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.625rem;
+    font-size: 0.8125rem;
+}
+
+.nav-tree .sidebar-link svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.nav-tree .sidebar-link[aria-current]::before {
+    content: '';
+    position: absolute;
+    left: calc(-0.5rem - 1px);
+    top: 20%;
+    bottom: 20%;
+    width: 2px;
+    border-radius: 9999px;
+    background-color: theme('colors.accent.DEFAULT');
+}
+
+html[data-nav-closed~='ordering'] [data-nav-group='ordering'] .nav-group-items,
+html[data-nav-closed~='service'] [data-nav-group='service'] .nav-group-items,
+html[data-nav-closed~='catalog'] [data-nav-group='catalog'] .nav-group-items,
+html[data-nav-closed~='access'] [data-nav-group='access'] .nav-group-items {
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    /* The links leave towards the RIGHT (and come back from it): the height still eases shut so the
+       groups below glide up, but what you see move is sideways, not the bottom edge rising. */
+    opacity: 0;
+    transform: translateX(1.25rem);
+    transition: grid-template-rows 0.3s ease, opacity 0.2s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
+}
+
+/* Open = the chevron points up (like a tree you can fold), folded = it points down. */
+.nav-chevron {
+    transform: rotate(180deg);
+    transition: transform 0.25s ease;
+}
+
+html[data-nav-closed~='ordering'] [data-nav-group='ordering'] .nav-chevron,
+html[data-nav-closed~='service'] [data-nav-group='service'] .nav-chevron,
+html[data-nav-closed~='catalog'] [data-nav-group='catalog'] .nav-chevron,
+html[data-nav-closed~='access'] [data-nav-group='access'] .nav-chevron {
+    transform: rotate(0deg);
+}
+
+.nav-group-panel {
+    border-radius: 0.875rem;
+    transition: background-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-group-items,
+    .nav-chevron,
+    .nav-group-panel {
+        transition: none !important;
+    }
+}
+
+/* Smoother collapse / expand. The labels never re-wrap while the width changes (a link that wrapped to two
+   lines for a few frames, then back, was the visible stutter): they stay on one line and the sidebar's
+   clipping wrapper simply reveals / hides them. The width and the page offset share one easing (set in the
+   two templates), and only while the switch runs are they promoted to their own layer. */
+#app-sidebar .sidebar-link,
+#app-sidebar .nav-group-title,
+#app-sidebar .sidebar-brand {
+    white-space: nowrap;
+}
+
+#app-sidebar .sidebar-link .sidebar-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* A name too long for one line takes two. The width is fixed, so the break does not move while the sidebar
+   animates (the stutter the nowrap above prevents). */
+#app-sidebar .sidebar-link .sidebar-label.sidebar-label-wrap {
+    flex-shrink: 0;
+    width: 8.25rem;
+    white-space: normal;
+}
+
+html.sidebar-switching #app-sidebar {
+    will-change: width;
+}
+
+html.sidebar-switching .app-content {
+    will-change: padding;
+}
+
+@media (min-width: 1024px) {
+    /* ICON RAIL, groups. The rail KEEPS THE SIDEBAR'S STATE (the header button's aria-expanded is the single
+       truth, set before paint and by toggleGroup):
+       - an OPEN group stays open: its icon and its links as a column of icons on a soft rounded plate (titles
+         come from each link's title attribute);
+       - a FOLDED group is ONE icon, and its links open as a small labelled panel to the right while the group is
+         hovered or has keyboard focus. The panel is position:absolute with no positioned ancestor before the (fixed)
+         sidebar, so the scrolling list and the clipping wrapper cannot cut it; its left padding is an invisible
+         bridge, so the pointer never loses the hover on its way from the icon to the panel. */
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-items {
+        position: absolute;
+        left: 3.5rem;
+        top: auto;
+        z-index: 60;
+        display: block;
+        min-width: 14rem;
+        margin-top: -2.75rem;
+        padding-left: 1.25rem;
+        grid-template-rows: 1fr !important;
+        visibility: hidden !important;
+        opacity: 0;
+        transform: translateX(14px);
+        pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.2s;
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']):hover .nav-group-items,
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']):focus-within .nav-group-items {
+        visibility: visible !important;
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+        transition-delay: 0s;
+    }
+
+    /* After a press on the collapse / expand handle no panel opens until the pointer moves again (see
+       toggleSidebar): the sidebar slides under a pointer that has not moved, and a group icon that lands
+       beneath it would flash its panel. Declared after the hover rules above, and more specific. */
+    html.truckerbill-sidebar-collapsed.sidebar-switching #app-sidebar [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-items {
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+    }
+
+    html.truckerbill-sidebar-collapsed .nav-group-title {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    html.truckerbill-sidebar-collapsed .nav-group-title .truncate,
+    html.truckerbill-sidebar-collapsed .nav-group-title .nav-chevron {
+        display: none;
+    }
+
+    /* A FOLDED group that holds the current page is the solid ink square (an open one shows the page itself). */
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false'])[data-has-active] .nav-group-title {
+        background-color: theme('colors.accent.DEFAULT');
+        background-image: var(--accent-image);
+        color: theme('colors.accent.on');
+    }
+
+    /* The flyout: the group's links as a small card, with the group's name on top. */
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree {
+        margin: 0;
+        padding: 0.375rem;
+        border: 1px solid theme('colors.gray.200');
+        border-radius: 0.875rem;
+        background-color: theme('colors.white');
+        box-shadow: theme('boxShadow.card-lift');
+    }
+
+    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree {
+        border-color: theme('colors.gray.600');
+        background-color: theme('colors.gray.800');
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree::before {
+        content: attr(data-title);
+        display: block;
+        padding: 0.375rem 0.625rem 0.25rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: theme('colors.gray.400');
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-tree .sidebar-link {
+        justify-content: flex-start;
+        padding: 0.5rem 0.625rem;
+        font-size: 0.8125rem;
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-tree .sidebar-link .sidebar-label {
+        display: inline;
+    }
+
+    /* An OPEN group in the rail: a soft plate holding its icon and its links, icons only. */
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-panel {
+        padding: 0.25rem 0;
+        border-radius: 0.875rem;
+        background-color: theme('colors.gray.100');
+    }
+
+    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-panel {
+        background-color: rgb(255 255 255 / 0.06);
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-inner.nav-tree {
+        margin: 0;
+        padding: 2px;
+        border-left: 0;
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link {
+        justify-content: center;
+        padding: 0.5rem 0;
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link svg {
+        width: 1.125rem;
+        height: 1.125rem;
+    }
+
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-title:hover,
+    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link:not([aria-current]):hover {
+        background-color: theme('colors.gray.200');
+    }
+
+    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-title:hover,
+    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link:not([aria-current]):hover {
+        background-color: rgb(255 255 255 / 0.1);
+    }
+
+    html.truckerbill-sidebar-collapsed .nav-tree .sidebar-link::before {
+        display: none;
+    }
+
+    html.truckerbill-sidebar-collapsed #app-sidebar {
+        width: 5rem;
+    }
+
+    html.truckerbill-sidebar-collapsed .app-content {
+        padding-left: 5rem;
+    }
+
+    /* Icon rail: labels out, icons centred. Hover labels come from the `title`
+       attribute on each link. */
+    html.truckerbill-sidebar-collapsed .sidebar-label {
+        display: none;
+    }
+
+    html.truckerbill-sidebar-collapsed .sidebar-link {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    html.truckerbill-sidebar-collapsed .sidebar-brand {
+        justify-content: center;
+    }
+
+    html.truckerbill-sidebar-collapsed #sidebar-toggle .sidebar-toggle-icon {
+        transform: rotate(180deg);
+    }
+
+}
+
+/* ---------------------------------------------------------------------------
+   Theme (a warm gray palette from tokenharbor.ai - see tailwind.config.js and
+   docs/frontend.md).
+
+   Light: a warm paper page, white cards, near-black "ink" for primary actions.
+   Dark (the sidebar switch; until it is used, the OS setting): the dark page, with `mist` (#e8e6e1) as ink's counterpart.
+   The default theme has no colour accent (emphasis is the contrast between ink and paper); an admin can pick a
+   colour in System Configuration -> Branding and then the brand variables above carry it.
+
+   The brand scale is mapped onto Tailwind's `indigo` name, where 600 is INK. An
+   ink button on the dark page would be invisible, so in dark mode every solid
+   brand button turns mist with ink text. Plain CSS (not @layer) for the same
+   tree-shaking reason as the rules above.
+--------------------------------------------------------------------------- */
+
+::selection {
+    background-color: theme('colors.indigo.200');
+    color: theme('colors.indigo.900');
+}
+
+/* Native controls (scrollbars, date pickers, form fields) follow the theme too. */
+html {
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
+/* Dark mode is the `.dark` class on <html> (see tailwind.config.js `darkMode`). */
+html.dark ::selection {
+    background-color: theme('colors.indigo.800');
+    color: theme('colors.gray.50');
+}
+
+/* Solid brand buttons, badges and chips: the theme's dark accent (mist for ink) with its text colour. */
+html.dark .bg-indigo-600.text-white {
+    background-color: rgb(var(--accent));
+    color: rgb(var(--accent-on));
+}
+
+html.dark .bg-indigo-600.hover\:bg-indigo-700:hover {
+    background-color: rgb(var(--accent-hover));
+}
+
+/* The current page of the DataTables pager is styled through @apply above. */
+html.dark .dt-container .dt-paging button.current {
+    background-color: rgb(var(--accent));
+    color: rgb(var(--accent-on));
+}
+
+html.dark .dt-container .dt-paging button.current:hover {
+    background-color: rgb(var(--accent-hover));
+}
+
+/* Fills that have no text of their own. */
+html.dark #checkout-progress {
+    background-color: rgb(var(--accent));
+}
+
+/* The forms plugin paints the checked tick white: keep it on a dark enough fill. */
+html.dark input[type='checkbox'].text-indigo-600,
+html.dark input[type='radio'].text-indigo-600 {
+    color: theme('colors.indigo.500');
+}
+
+html.dark .peer:checked ~ .peer-checked\:bg-indigo-600 {
+    background-color: theme('colors.indigo.500');
+}
+
+/* While the switch is being used every colour eases over instead of snapping.
+   (The reduced-motion block at the end of this file shortens it to nothing.) */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+    transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, fill 0.3s ease, stroke 0.3s ease !important;
+}
+/* ---------------------------------------------------------------------------
+   Motion.
+
+   Soft and short: pages arrive, things answer a tap, the live badge breathes.
+   Keyframes come from tailwind.config.js (animate-fade-up, animate-pop ...);
+   `@apply` here is also what makes Tailwind emit them on pages that use none of
+   the utilities in their own markup.
+
+   Everything below is switched off by the reduced-motion block at the end of
+   the "Mobile friendliness" section.
+--------------------------------------------------------------------------- */
+
+/* Every page's content slides up a little as it arrives. */
+main {
+    @apply animate-fade-up;
+}
+
+/* A press is felt: buttons and links that carry the `transition` utility sink
+   slightly while held. */
+button.transition:not(:disabled):not([aria-disabled='true']):active,
+a.transition:active {
+    transform: scale(0.97);
+}
+
+/* Sidebar: the icon leans toward the label the pointer is on. */
+.sidebar-link svg {
+    transition: transform 0.2s ease;
+}
+
+.sidebar-link:hover svg {
+    transform: translateX(2px);
+}
+
+html.truckerbill-sidebar-collapsed .sidebar-link:hover svg {
+    transform: scale(1.1);
+}
+
+/* Table rows light up smoothly instead of snapping. */
+.dt-container table.dataTable tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+/* Status badges (Controller::badge) are one quiet gray pill; the STATE is the
+   small dot in front of the label. A new status is one line of colour here.
+   `live` also breathes. */
+span[data-status]::before {
+    content: '';
+    display: inline-block;
+    flex-shrink: 0;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-right: 0.4rem;
+    border-radius: 9999px;
+    background-color: var(--status-dot, #9a9793);
+}
+
+span[data-status='active'],
+span[data-status='live'],
+span[data-status='verified'],
+span[data-status='approved'],
+span[data-status='completed'],
+span[data-status='ready'] {
+    --status-dot: #3f9b6e;
+}
+
+span[data-status='pending'],
+span[data-status='scheduled'] {
+    --status-dot: #c9962b;
+}
+
+span[data-status='inactive'],
+span[data-status='rejected'],
+span[data-status='cancelled'] {
+    --status-dot: #c0504d;
+}
+
+span[data-status='ended'] {
+    --status-dot: #9a9793;
+}
+
+span[data-status='live']::before {
+    @apply animate-live-dot;
+}
+/* Toasts, drawers and modals already move; keep their easing consistent. */
+[role='dialog'] {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------------------------------------------------------------------------
+   Mobile friendliness (phones, below the `sm` breakpoint).
+
+   Three things that make a page feel built for a thumb:
+     1. Form controls are 16px. Below that, iOS Safari zooms the whole page in
+        when a field is focused and leaves it zoomed.
+     2. Buttons and links inside a card are at least 40px tall, so the small text
+        buttons the table rows use ("View", "Edit", "Delete") can be hit.
+     3. No grey flash when a control is tapped, and notched phones keep their
+        content out from under the home bar.
+--------------------------------------------------------------------------- */
+
+html {
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+    article [data-row-action],
+    article [data-row-link],
+    article a.rounded-lg {
+        display: inline-flex;
+        min-height: 2.5rem;
+        align-items: center;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+    }
+
+    /* Page content: a little less side padding, and room above the home bar. */
+    main {
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}
+
+/* Respect "reduce motion": the cards, drawers and toasts still work, they just
+   stop sliding and scaling. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    /* The sign-in collage is decoration: with reduced motion it stands still, instead of
+       jumping to the end of its loop. */
+    [data-collage-track] {
+        animation: none !important;
+    }
+}
+
+/* The toolbar above the table (x-ui.table-toolbar) replaced the DataTables search row,
+   so the row that wraps the <table> is now the first row of the container: it must not
+   draw the toolbar's divider under itself. An empty top row, if one is rendered, goes. */
+.dt-container .dt-layout-row.dt-layout-table {
+    border-width: 0;
+}
+
+.dt-container .dt-layout-row:empty {
+    display: none;
+}
+
+/* A table wider than its card scrolls sideways at EVERY width (it used to do so only on a phone;
+   on a desktop the card's overflow-hidden clipped the last column, Actions, instead). */
+.dt-container .dt-layout-row.dt-layout-table {
+    overflow-x: auto;
+}
+
+/* Row menu (resources/js/ui/row-menu.js): the action buttons inside the three dots dropdown lose
+   their button look (border, shadow, lift) and read as plain menu items. The selectors are long on
+   purpose: they must beat the per-action rules (and their dark twins) further up. */
+html body [data-row-menu-panel] button[data-row-action],
+html body [data-row-menu-panel] a[data-row-link] {
+    width: 100%;
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-color: transparent;
+    border-radius: 0.5rem;
+    background-color: transparent;
+    box-shadow: none;
+    font-size: 0.875rem;
+}
+
+html body [data-row-menu-panel] button[data-row-action]:hover,
+html body [data-row-menu-panel] a[data-row-link]:hover,
+html body [data-row-menu-panel] button[data-row-action]:focus-visible,
+html body [data-row-menu-panel] a[data-row-link]:focus-visible {
+    background-color: theme('colors.gray.100');
+    box-shadow: none;
+    transform: none;
+}
+
+html body [data-row-menu-panel] button[data-row-action='delete']:hover,
+html body [data-row-menu-panel] button[data-row-action='delete']:focus-visible {
+    background-color: theme('colors.red.50');
+}
+
+html.dark body [data-row-menu-panel] button[data-row-action],
+html.dark body [data-row-menu-panel] a[data-row-link] {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+html.dark body [data-row-menu-panel] button[data-row-action]:hover,
+html.dark body [data-row-menu-panel] a[data-row-link]:hover,
+html.dark body [data-row-menu-panel] button[data-row-action]:focus-visible,
+html.dark body [data-row-menu-panel] a[data-row-link]:focus-visible {
+    background-color: theme('colors.gray.700');
+}
+
+html.dark body [data-row-menu-panel] button[data-row-action='delete']:hover,
+html.dark body [data-row-menu-panel] button[data-row-action='delete']:focus-visible {
+    background-color: rgb(127 29 29 / 0.3);
+}
+
+/* `dt-compact` on a table with many columns (Payments, 10): tighter cells, so it fits its card
+   without a scrollbar. Declared after the cell rules above, same specificity, so it wins. */
+.dt-container table.dt-compact thead th,
+.dt-container table.dt-compact tbody td {
+    @apply px-3;
+}
+
+/* ---------------------------------------------------------------------------
+   Card lists on a phone: flat rows (modelled on the reference's mobile list).
+
+   Each page's card view (an element with an id ending in -cards) is a grid of
+   boxed cards on larger screens. On a phone every box becomes a plain row
+   inside the page's white card, separated from the next by a hairline: less
+   chrome, more of the content on a small screen.
+--------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+    [id$='-cards'] {
+        gap: 0;
+        padding: 0;
+    }
+
+    [id$='-cards'] > article {
+        border-width: 0 0 1px 0;
+        border-radius: 0;
+        box-shadow: none;
+        background: transparent;
+    }
+
+    [id$='-cards'] > article:last-child {
+        border-bottom-width: 0;
+    }
+
+    /* The boxed card had inner rules; a flat row does not need them. */
+    [id$='-cards'] > article > div {
+        border-color: transparent;
+    }
+
+    /* A card with a photo or a QR code: a full-width banner above
+       every row would bury the text, so on a phone the picture is a small rounded
+       thumbnail on the left, the details sit beside it, and the actions run underneath. */
+    [id$='-cards'] > article:has(> [data-card-photo]) {
+        display: grid;
+        grid-template-columns: 4.5rem minmax(0, 1fr);
+        column-gap: 0.875rem;
+        align-items: start;
+        padding: 0.875rem 1rem;
+    }
+
+    [id$='-cards'] > article > [data-card-photo] {
+        grid-column: 1;
+        grid-row: 1;
+        width: 4.5rem;
+        height: 4.5rem;
+        border-radius: 0.75rem;
+    }
+
+    [id$='-cards'] > article > [data-card-photo] + div {
+        grid-column: 2;
+        grid-row: 1;
+        padding: 0;
+    }
+
+    [id$='-cards'] > article:has(> [data-card-photo]) > div:last-child {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        padding: 0.625rem 0 0;
+    }
+}
+/* A page with a floating Add button (x-page-header, `data-fab`, lower right) gets room
+   under its content, so the button never covers the last row or the pager when the page
+   is scrolled to the end. Only on a phone: from `sm` the button sits in the header. */
+@media (max-width: 639px) {
+    body:has([data-fab]) main {
+        padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+}
+
+/* ---------------------------------------------------------------------------
+   Action buttons: solid rounded rectangles with a small icon and a light label
+   (the Delete / Add / Edit look from the reference). The row actions are built in
+   the controllers and the card templates, so the look lives here, keyed on
+   data-row-action; the icon is a mask so it takes the text colour.
+   ------------------------------------------------------------------------- */
+/* `a[data-row-link]` is the same button drawn as a plain link (View on the session tables, which
+   opens a page instead of a drawer). It carries no data-row-action on purpose: the page scripts
+   listen for that attribute. */
+html button[data-row-action],
+html a[data-row-link] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    padding: 0.4rem 0.85rem;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    box-shadow: 0 2px 6px -1px rgb(0 0 0 / 0.25);
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html button[data-row-action]::before,
+html a[data-row-link]::before {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    background-color: currentColor;
+    -webkit-mask: var(--action-icon) center / contain no-repeat;
+    mask: var(--action-icon) center / contain no-repeat;
+}
+
+html button[data-row-action]:hover,
+html a[data-row-link]:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 12px -4px rgb(0 0 0 / 0.35);
+}
+
+html button[data-row-action]:active,
+html a[data-row-link]:active {
+    transform: translateY(0);
+}
+
+/* Edit: the ink button. View: paper with a border. Delete: solid red. */
+html button[data-row-action='edit'] {
+    --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4L16.5 3.5z'/%3E%3C/svg%3E");
+    background-color: theme('colors.gray.600');
+    color: #fff;
+}
+html button[data-row-action='edit']:hover { background-color: theme('colors.gray.500'); }
+
+html button[data-row-action='view'],
+html a[data-row-link='view'] {
+    --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+    background-color: #fff;
+    border-color: theme('colors.gray.300');
+    color: theme('colors.gray.800');
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.12);
+}
+html button[data-row-action='view']:hover,
+html a[data-row-link='view']:hover { background-color: theme('colors.gray.50'); }
+
+html button[data-row-action='delete'] {
+    --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4h8v2'/%3E%3Cpath d='M19 6l-1 14H6L5 6'/%3E%3Cpath d='M10 11v5M14 11v5'/%3E%3C/svg%3E");
+    background-color: theme('colors.red.500');
+    color: #fff;
+}
+html button[data-row-action='delete']:hover { background-color: theme('colors.red.400'); }
+
+html button[data-row-action='end'] {
+    --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='12' height='12' rx='2'/%3E%3C/svg%3E");
+    background-color: theme('colors.amber.600');
+    color: #fff;
+}
+
+/* Dark mode: the ink button turns to mist, the paper one to a dark surface. */
+html.dark button[data-row-action='edit'] { background-color: theme('colors.accent.DEFAULT'); color: theme('colors.accent.on'); }
+html.dark button[data-row-action='edit']:hover { background-color: theme('colors.accent.hover'); }
+html.dark button[data-row-action='view'],
+html.dark a[data-row-link='view'] { background-color: theme('colors.gray.700'); border-color: theme('colors.gray.500'); color: theme('colors.gray.100'); }
+html.dark button[data-row-action='view']:hover,
+html.dark a[data-row-link='view']:hover { background-color: theme('colors.gray.600'); }
+
+@media (prefers-reduced-motion: reduce) {
+    html button[data-row-action],
+    html a[data-row-link] { transition: none; }
+    html button[data-row-action]:hover,
+    html a[data-row-link]:hover { transform: none; }
+}
+
+/* Edit and Delete share View's light surface (white, bordered); only the text and
+   border tint differ, so the row reads as one calm set of buttons. */
+html button[data-row-action='edit'],
+html button[data-row-action='delete'],
+html button[data-row-action='end'] {
+    background-color: #fff;
+    border-color: theme('colors.gray.300');
+    color: theme('colors.gray.800');
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.12);
+}
+html button[data-row-action='delete'] { color: theme('colors.red.600'); border-color: theme('colors.red.200'); }
+html button[data-row-action='end'] { color: theme('colors.amber.700'); border-color: theme('colors.amber.200'); }
+html button[data-row-action='edit']:hover,
+html button[data-row-action='view']:hover,
+html button[data-row-action='end']:hover { background-color: theme('colors.gray.50'); }
+html button[data-row-action='delete']:hover { background-color: theme('colors.red.50'); }
+
+html.dark button[data-row-action='edit'],
+html.dark button[data-row-action='delete'],
+html.dark button[data-row-action='end'] {
+    background-color: theme('colors.gray.700');
+    border-color: theme('colors.gray.500');
+    color: theme('colors.gray.100');
+}
+html.dark button[data-row-action='delete'] { color: theme('colors.red.400'); border-color: theme('colors.red.900'); }
+html.dark button[data-row-action='end'] { color: theme('colors.amber.400'); border-color: theme('colors.amber.800'); }
+html.dark button[data-row-action='edit']:hover,
+html.dark button[data-row-action='delete']:hover,
+html.dark button[data-row-action='end']:hover { background-color: theme('colors.gray.600'); }
+
+/* Sort arrows, centred on the header text. DataTables positions the two triangles
+   absolutely inside a stretched box (so they sat at the bottom of the cell); here the
+   title and the arrows are one centred row, and the arrows are a plain stacked pair
+   of glyphs. `html` + `> tr >` only raise the specificity above the library's rules. */
+html .dt-container table.dataTable thead > tr > th .dt-column-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+html .dt-container table.dataTable thead > tr > th .dt-column-order {
+    position: static;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    width: auto;
+    height: auto;
+    margin: 0;
+    gap: 1px;
+}
+
+html .dt-container table.dataTable thead > tr > th .dt-column-order::before,
+html .dt-container table.dataTable thead > tr > th .dt-column-order::after {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    border: 0;
+    font-size: 0.5rem;
+    line-height: 0.6rem;
+}
+
+/* In a card the three actions share one footer: no side margins, a little less padding,
+   and the row wraps (flex-wrap in the template) instead of clipping the first button. */
+html [id$='-cards'] button[data-row-action],
+html [id$='-cards'] a[data-row-link] {
+    margin: 0;
+    padding: 0.4rem 0.7rem;
+}
+
+/* A card footer that must stay on ONE row (`data-card-actions`): the buttons
+   shrink a little (tighter padding and gap) instead of wrapping under each other. */
+html [data-card-actions] button[data-row-action],
+html [data-card-actions] a[data-row-link] {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 0.3rem;
+    padding: 0.4rem 0.55rem;
+    white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   The privacy policy text (resources/views/privacy.blade.php). It is Markdown turned into HTML
+   by the controller, so it carries bare h2 / p / ul / a tags and no classes: they are styled
+   here. Plain CSS (not @layer components) for the reason given at the top of this file: the
+   class only appears in one template, and the headings inside never carry a class of their own.
+--------------------------------------------------------------------------- */
+
+.legal-prose {
+    @apply text-base leading-relaxed text-gray-700 dark:text-gray-300;
+    overflow-wrap: anywhere;
+}
+
+.legal-prose > :first-child {
+    @apply mt-0;
+}
+
+.legal-prose h1,
+.legal-prose h2,
+.legal-prose h3 {
+    @apply mt-8 text-xl font-semibold tracking-tight text-gray-900 dark:text-white;
+}
+
+.legal-prose h3 {
+    @apply text-lg;
+}
+
+.legal-prose p,
+.legal-prose ul,
+.legal-prose ol,
+.legal-prose blockquote {
+    @apply mt-3;
+}
+
+.legal-prose ul {
+    @apply list-disc pl-6;
+}
+
+.legal-prose ol {
+    @apply list-decimal pl-6;
+}
+
+.legal-prose li + li {
+    @apply mt-1.5;
+}
+
+.legal-prose strong {
+    @apply font-semibold text-gray-900 dark:text-white;
+}
+
+.legal-prose a {
+    @apply font-medium text-gray-900 underline underline-offset-4 hover:text-gray-600 dark:text-white dark:hover:text-gray-300;
+}
+
+.legal-prose blockquote {
+    @apply border-l-4 border-gray-200 pl-4 text-gray-600 dark:border-gray-600 dark:text-gray-400;
+}
+
+.legal-prose hr {
+    @apply my-8 border-gray-200 dark:border-gray-700;
+}
+
+/* ---------------------------------------------------------------------------
+   Top-right panels (notifications, account menu): they animate in AND out with
+   CSS only. Alpine just flips `data-open` from its `open` flag, so what is on
+   screen can never disagree with it (the old x-transition could be interrupted
+   and leave an open menu invisible). `display` is part of the transition
+   (allow-discrete), so the closing panel stays on screen until its fade ends,
+   then leaves the layout. @starting-style gives the opening frame. A browser
+   without these simply shows / hides it at once. The reduced-motion block above
+   cuts the durations to nothing.
+   --------------------------------------------------------------------------- */
+[data-menu-panel] {
+    transform-origin: top right;
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), display 0.18s;
+    transition-behavior: allow-discrete;
+}
+
+[data-menu-panel][data-open='false'] {
+    display: none;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    pointer-events: none;
+}
+
+@starting-style {
+    [data-menu-panel][data-open='true'] {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.97);
+    }
+}
+
+/* A page header's button: a compact pill beside the title, never a full-width bar on a phone. */
+@layer components {
+    .header-pill {
+        @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium shadow-card transition focus:outline-none focus:ring-4;
+    }
+
+    .header-pill-quiet {
+        @apply border-gray-200 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700;
+    }
+}
+
+/* One width for every signed-in page and the bars above it, so their edges line up. */
+.shell-width,
+#page-root .max-w-7xl {
+    max-width: 1536px;
+}
+
+/* Bulk edit: until ui/select-menu.js swaps a native select for the app's dropdown, keep its place at the
+   dropdown's size. A multi select is a tall box otherwise, and the whole table jumps on load. */
+#bulk-edit select:not([data-menu-ready]) {
+    display: block;
+    height: 2.625rem;
+    width: 100%;
+    opacity: 0;
+}

@@ -1,0 +1,110 @@
+# HTTP / AJAX API
+
+> There is **no public REST/JSON API** (no `routes/api.php`, no tokens). Every endpoint is a session-authenticated
+> web route. Pages are Blade views; the "API" is the set of AJAX calls those pages make (table feeds, drawer
+> loads, form submits). Source of truth: `routes/web.php`, `routes/auth.php`, run `php artisan route:list`.
+>
+> `scripts/harness.php` fails if a route is missing from this file. Each route must appear as `` `METHOD /uri` ``.
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Auth | Session cookie (`web` guard). Every route is under `auth` + `profile.complete` unless marked *guest* / *public*. |
+| CSRF | Required on every non-GET. `axios` (resources/js/bootstrap.js) sends `X-XSRF-TOKEN` automatically. |
+| Authorisation | `permission:<name>` middleware declared in each controller's `middleware()` (Spatie). Missing permission → **403**. See [security.md](security.md). |
+| Page vs feed | `GET /<resource>` returns the Blade page; the same URL with an AJAX request (`X-Requested-With`) returns the table feed (`skipPaging`, client-side paging) or, for the audit trail, the list HTML. |
+| Success | `200 {"status":"success","message":"..."}` (`Controller::successResponse`). |
+| Failure | `{"status":"failed","message":"..."}` with `404` (not found), `422` (business rule), `403` (not allowed) (`Controller::errorResponse`). |
+| Validation | Laravel default `422 {"message":"...","errors":{"field":["..."]}}`. |
+| IDs | Path `{id}` is numeric-only (`whereNumber`). |
+| Deletes | Soft deletes (`deleted_at`) for users; roles are hard deleted when unused. |
+| Uploads | `multipart/form-data`; images `jpeg,png,jpg,webp`, max **2 MB**. |
+| Incomplete profile | A signed-in Google sign-up that has not finished `/complete-profile` gets a redirect there (JSON `403 Complete your profile first.` for AJAX) on every `auth` route except logout. |
+
+A module added later documents its endpoints in its own section below, in the same table format.
+
+## System configuration — permission `view settings` / `edit settings`
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /settings` `` | `view settings` | Page (three tabs in one form). Read only (no Save button) without `edit settings`. |
+| `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` / `google_chat_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
+
+## Notifications — no permission (every query is scoped to the signed-in user)
+
+A person's own in-app notifications; see [architecture.md](architecture.md) for who is told what. There is deliberately no permission: like the profile, a user can only ever read and change their own rows, and a notification they cannot act on simply has no link. Guests are redirected to login (401 for JSON).
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /notifications` `` | — (own) | Page: the user's notifications, newest first, 20 a page (numbered pagination, `?page=N`; a page past the end redirects to the last), unread ones highlighted, *Mark all as read*. |
+| `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
+| `` `GET /notifications/{id}/open` `` | — (own) | Marks the notification read (only the first time) and **redirects** to its `url`; a notification without a link, or whose url is not a local path (anything not starting with a single `/`), goes back to the list. **404** for an id that is not the caller's. |
+| `` `POST /notifications/read-all` `` | — (own) | Marks all of the caller's unread notifications read with one UPDATE. Redirects to the list; `{status,message}` for an AJAX request. |
+
+## Roles
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /roles` `` | `view roles` | Page / table feed. |
+| `` `POST /roles` `` | `create roles` | `name` (unique), `permissions[]` (ids that exist). **422** on `permissions` for one you do not hold yourself (security.md, *Privilege rules*). |
+| `` `GET /roles/{id}/edit` `` | `edit roles` | JSON incl. assigned permissions, `is_protected` and `name_locked` (the name is read only). |
+| `` `PUT /roles/{id}` `` | `edit roles` | **422** for protected roles (`Role::PROTECTED` = *Super Admin*), for renaming a name-locked role (`Customer`), and for a permission you do not hold (`permissions`). **403** when the role now holds one you do not. |
+| `` `DELETE /roles/{id}` `` | `delete roles` | **422** if protected, name-locked, or still assigned to users. **403** when it holds a permission you do not. |
+
+## Users
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /users` `` | `view users` | Page / table feed (with role chips). |
+| `` `POST /users` `` | `create users` | `first_name`, `last_name`, `email` (unique, deleted accounts included), `password` (≥8, `confirmed`), `roles[]` (≥1). **422** on `roles` for a role with access you do not have (*Super Admin*: only a Super Admin). The account is created with a complete profile. |
+| `` `POST /users/invite` `` | `create users` | JSON `invites: [{email, role_id}]`, one row per person, no limit (sent as JSON so PHP's `max_input_vars` cannot cut a long list). Emails are lowercased; the same address twice is refused. `role_id` is **required** per row: a role whose access you have yourself. Stores one invitation per address (replacing an earlier one) and queues the emails in batches of 20, each with a one-time link `/register?invite=<token>` valid 7 days. Creates no account. Addresses that already have an account (deleted ones too) are skipped, up to 5 named in `message`; **422** when none is left, on a bad / missing list, or on `invites.N.email` / `invites.N.role_id`. Throttled 6/min. |
+| `` `GET /invitations` `` | `create users` | `{invitations: [{email, details, resend_url, cancel_url}]}`: unused invites, expired ones too (kept 30 days), latest expiry first; an address that has an account meanwhile is left out. `details` = role, who invited, expiry. Both URLs are null for a role with access you do not have. |
+| `` `POST /invitations/{id}/resend` `` | `create users` | New token (the old link stops working), 7 more days, emailed again; you become the sender. **404** when no longer pending, **403** for a role with access you do not have. Throttled 20/min (own counter). |
+| `` `DELETE /invitations/{id}` `` | `create users` | Cancels the invite: its link stops working. Same 404 / 403. |
+| `` `GET /users/{id}/edit` `` | `edit users` | JSON of one user (`first_name`, `last_name`, `name` = full name, `email`) + role ids. Only these columns: never the password hash, `remember_token` or `google_id`. |
+| `` `PUT /users/{id}` `` | `edit users` | Password optional on update. **403** when the account has access you do not. **422** on `roles` for changing your own, or giving a role with access you do not have. Notifies the person when their roles changed (`role_changed`) or staff set a new password (`password_reset_by_staff`). |
+| `` `DELETE /users/{id}` `` | `delete users` | Soft delete (drops the account's roles); **422** when deleting your own account or any Super Admin account; **403** when the account has access you do not. |
+
+## Audit trail — permission `view audit-logs` (read only)
+
+No route creates, edits or deletes an entry (`POST` / `PUT` / `DELETE` on these paths answer 405). Filters, shared by the page and the export, are validated (a bad one is a 422 / redirect with the error): `q` (≤100; matches description, record, person, email, action, message, IP), `event` (`auth` / `action` / `view` / `system`), `outcome` (`success` / `failed` / `denied` / `error`), `user` (id), `from`, `to` (`Y-m-d`).
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /audit-logs` `` | `view audit-logs` | Page: newest first, a page at a time with a numbered pager and a "Showing x–y of z" line. Query: the filters above, plus `page` and **`per_page`** (one of **10 / 25 / 50 / 100**, default 25; anything else is a 422 / session error). A page past the end redirects to the last page. **With `X-Requested-With: XMLHttpRequest`** (what `pages/audit-logs.js` sends) the answer is only the list and pager HTML (`audit-logs/results.blade.php`, plus `data-export-url`); both answers carry `Vary: X-Requested-With`. |
+| `` `GET /audit-logs/export` `` | `view audit-logs` | CSV of the filtered list, newest first, **at most 10 000 rows** (`text/csv`, `audit-log-YYYYMMDD-HHMMSS.csv`); cells starting with `= + - @` get a leading `'`. The export is itself logged (`audit-logs.export`). |
+| `` `GET /audit-logs/{id}` `` | `view audit-logs` | One entry: who, when, result, the app's message, the record, what changed (before / after) and what was sent. **404** for an unknown id. |
+
+## Account, auth and public pages
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `` `GET /` `` | public | Welcome page (`WelcomeController`): the app's name, logo and the sign in / sign up buttons (or "Open dashboard" when signed in), with links to Help, Privacy and Terms. A product page replaces it. |
+| `` `GET /support` `` | public | **Help and Support** page (no login, no permission; visitors and a user who has not finished their profile can read it). Shows the contact details an admin filled in (email as `mailto:`, phone as `tel:` with digits and `+` only, opening hours; each only when set) over the help text saved in System Configuration → Support, else the built-in FAQ (`resources/support/default.md`). Markdown rendered with raw HTML escaped and unsafe links dropped, `{app_name}` becomes the app name. |
+| `` `GET /privacy-policy` `` | public | **Privacy policy** page (no login, no permission). Shows the text saved in System Configuration, else the built-in one (`resources/legal/privacy-policy.md`). Markdown rendered with raw HTML escaped and unsafe links dropped, `{app_name}` becomes the app name, "Last updated" shows once the page was saved and a *Write to us* block shows when its contact email is set. |
+| `` `GET /terms-of-service` `` | public | **Terms of service** page. Same behaviour as `GET /privacy-policy` with its own text (`resources/legal/terms-of-service.md`), contact email and "Last updated". Both are served by `LegalPageController::show()` (route default `page`). |
+| `` `GET /dashboard` `` | `auth`, `verified` | Dashboard (`DashboardController`): greeting, the widgets the user may see (`config/dashboard.php`, none yet; each will have its own permission) and "Jump to" quick links for what the user may open. Takes no input. |
+| `` `GET /profile` `` | auth | Profile form. |
+| `` `PATCH /profile` `` | auth | Update `first_name`, `last_name`, `email`. |
+| `` `GET /profile/google-chat/status` `` | auth | The Profile card's **"synced with Google Chat"** indicator, asked by the page after it has loaded. No permission (only about the caller); throttled 20 / minute. One **live** Google lookup of the caller's chat with the Chat app. The first time it finds the chat (`connected`) it also sends the person the app's **Welcome message** (`GoogleChat::welcome`, once, tracked in `users.google_chat_welcomed_at`). Marks the login session as checked (`google_chat_checked`), so the sign-in prompt asks only once per login. Returns `{status:'success', message, state, welcomed}` with `state` = `connected` / `not_added` / `error` (key, token or Google failed; never says why) / `no_google` (never signed in with Google; no Google call). **404** while *Send notifications to Google Chat* is off or the key is not set up. |
+| `` `DELETE /profile` `` | auth | Close your own account (needs the current password). A soft delete that also drops the account's roles. Refused (redirect back with the error in the `userDeletion` bag) for a Super Admin. A module that must not orphan records adds its own refusal in `ProfileController::destroy`. |
+| `` `PUT /password` `` | auth | Change password. |
+| `` `GET /register` `` | guest | Public self-registration (new users get the **Customer** role — see security.md). `?invite=<token>` fills the email (read only) from the invitation and, for a role other than Customer, hides Google sign-up; an unknown, used or expired token shows a notice. |
+| `` `POST /register` `` | guest, `throttle:register` (5 / minute and 30 / hour per IP, **429** past it; invalid attempts count) | `first_name`, `last_name`, `email`, `password`. Optional `invite_token`: the new account gets the invitation's role instead of Customer, `email` must be the invited one, and the invitation is used up; **422** on `email` when the token is no longer valid (no account is created). Notifies the staff watchers (`user_registered`). Redirects to the page the visitor was sent away from (`url.intended`), else the dashboard. |
+| `` `GET /login` `` | guest | |
+| `` `POST /login` `` | guest | Throttled per email + IP (Breeze). |
+| `` `GET /complete-profile` `` | auth (outside `profile.complete`) | "One last step" form for a Google sign-up: `first_name`, `last_name` (prefilled). Redirects to `/dashboard` when the profile is already complete. |
+| `` `POST /complete-profile` `` | auth (outside `profile.complete`) | `first_name`, `last_name`, both **required**. Sets `profile_completed_at`, then goes to the intended URL / `/dashboard`. A complete user is redirected, their details untouched. |
+| `` `GET /auth/google` `` | guest, `throttle:20,1` | "Continue with Google": 302 to Google's consent screen. **404** until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. The redirect URI is `GOOGLE_REDIRECT_URI`; register exactly that URL in Google Cloud (a relative value is resolved against the host the browser used). |
+| `` `GET /auth/google/callback` `` | guest, `throttle:20,1` | Google's return (`code`, `state`). Signs in the account with that `google_id`, else the account with the same verified email (and links it), else creates one with the **Customer** role and an **incomplete profile** (see `/complete-profile`). Refuses (back to `/login` with an `email` error): failed exchange, unverified Google email, deactivated (soft deleted) account, email linked to another Google account. Notifies the staff watchers when it created an account. Success: `/dashboard` (or the intended URL). |
+| `` `POST /logout` `` | auth | |
+| `` `GET /forgot-password` `` | guest | |
+| `` `POST /forgot-password` `` | guest | |
+| `` `GET /reset-password/{token}` `` | guest | |
+| `` `POST /reset-password` `` | guest | |
+| `` `GET /verify-email` `` | auth | |
+| `` `GET /verify-email/{id}/{hash}` `` | auth, `signed`, `throttle:6,1` | |
+| `` `POST /email/verification-notification` `` | auth, `throttle:6,1` | |
+| `` `GET /confirm-password` `` | auth | |
+| `` `POST /confirm-password` `` | auth | |

@@ -1,0 +1,50 @@
+<?php
+
+// A fresh temporary database with what the browser tests need, written once per run. The ids
+// and names go to fixtures.json, which the specs read.
+
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+
+$app = require __DIR__ . '/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
+
+$person = function (string $email, string $firstName, string $role) {
+    $user = User::create([
+        'first_name' => $firstName,
+        'last_name' => 'Tester',
+        'email' => $email,
+        'password' => 'password',
+        'profile_completed_at' => now(),
+    ]);
+    $user->assignRole($role);
+};
+
+$permissionIds = fn (array $names) => DB::table('permissions')->whereIn('name', $names)->pluck('id')->all();
+
+Role::createRole(['name' => 'User manager'], $permissionIds([
+    'view users', 'create users', 'edit users', 'delete users',
+    'view roles', 'create roles', 'edit roles', 'delete roles',
+    'view quick-links',
+]));
+// A role the user manager does not hold the access of: "stronger" than them.
+Role::createRole(['name' => 'Auditor'], $permissionIds(['view audit-logs']));
+
+$person('customer@example.com', 'Casey', Role::CUSTOMER);
+$person('manager@example.com', 'Morgan', 'User manager');
+
+file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
+    'roles' => DB::table('roles')->pluck('id', 'name'),
+    'users' => DB::table('users')->pluck('id', 'email'),
+    'permissions' => DB::table('permissions')->pluck('id', 'name'),
+], JSON_PRETTY_PRINT));
+
+// This script ends without the app's usual shutdown, which is what finishes the cache versions.
+App\Support\TableCache::settle();
+
+fwrite(fopen('php://stdout', 'w'), "Browser test data is ready.\n");
