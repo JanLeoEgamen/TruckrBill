@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+
+abstract class Controller
+{
+    // Status badges for the table cells. One quiet gray pill for every status; the
+    // state is told by the small coloured dot in front of the label, which
+    // resources/css/app.css draws from the data-status attribute. So a new status
+    // needs one line of CSS, not a new set of colour classes here.
+    // (The class names below are only kept by Tailwind because tailwind.config.js
+    // scans app/Http/Controllers/**.)
+    protected function statusBadge(bool $active): string
+    {
+        return $this->badge($active ? 'active' : 'inactive', $active ? __('Active') : __('Inactive'));
+    }
+
+    // One badge renderer for every status column. Escapes both values: the label may be user text.
+    protected function badge(string $status, ?string $label = null): string
+    {
+        return '<span data-status="' . e($status) . '" class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold leading-5 text-gray-700 dark:bg-gray-700 dark:text-gray-200">'
+            . e($label ?? __(ucfirst($status)))
+            . '</span>';
+    }
+
+    // Success response for the AJAX forms: {status, message}.
+    protected function successResponse(string $message): JsonResponse
+    {
+        return response()->json([
+            'status' => 'success',
+            'message' => $message,
+        ]);
+    }
+
+    // Failure response for the AJAX forms: {status, message}, with the HTTP code.
+    protected function errorResponse(string $message, int $status = 422): JsonResponse
+    {
+        return response()->json([
+            'status' => 'failed',
+            'message' => $message,
+        ], $status);
+    }
+}

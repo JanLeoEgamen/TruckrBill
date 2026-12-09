@@ -1,0 +1,63 @@
+# Database
+
+SQLite by default for tests (in-memory) and quick local runs; MySQL / MariaDB when the app is deployed (`.env` `DB_CONNECTION`). The schema is portable (the code avoids SQLite-only SQL; date SQL that differs per driver goes in `App\Support\Sql`).
+Source of truth: `database/migrations/`. `scripts/harness.php` fails if a created table is missing here (write each as `` `table` ``).
+
+## Conventions
+
+- Primary keys: `id` by default; a domain table may use a descriptive name (`invitations.invitation_id`). Pick one style per module and keep it.
+- A table people can remove has `deleted_at` (soft delete) and, where it makes sense, `is_active` (bool) + timestamps. Always filter `whereNull('deleted_at')`.
+- Models are thin: reads/writes are **static query-builder methods** (`User::getAll()`, `Setting::set()`), returning `stdClass`/arrays, not Eloquent chains. Eloquent stays only for `User` and `Role` (packages need it).
+- **Never `$table->timestamp('x')` NOT NULL without a default**: MariaDB < 10.10 (XAMPP) silently adds `ON UPDATE CURRENT_TIMESTAMP`. Use `dateTime()`. The tests run on SQLite and cannot show it (nor `ONLY_FULL_GROUP_BY`): check new grouped queries and migrations on a **throwaway** MariaDB / MySQL database, never `php artisan test` against one.
+- Never edit an applied migration; add a new one with a later date prefix. The starting schema was written as eight baseline files (`0001_01_01_000000` … `000007`); a database created from an older copy of the template needs `migrate:fresh`.
+- Money (when a module has some) is `decimal(10,2)`; copy a price onto the line that uses it.
+
+## Tables
+
+### Auth & permissions
+| Table | Notes |
+|---|---|
+| `users` | `id`, `first_name`, `last_name` (default `''`; there is **no `name` column**: read the `$user->name` accessor, and `User::fullNameSql($alias)` in query builder selects), `email` (unique, **soft deleted rows included**: Google sign-in must look with `withTrashed()`), `google_id?` (unique; Google's stable `sub`), `google_chat_welcomed_at?` (when the Chat app sent its Welcome message; null = not yet), `email_verified_at?`, `profile_completed_at?` (null = a Google sign-up that has not finished `/complete-profile`), `password`, `remember_token`, timestamps, `deleted_at`. |
+| `password_reset_tokens`, `sessions` | Created with `users`. Sessions are **files** by default (`SESSION_DRIVER=file`); the table exists for `SESSION_DRIVER=database`. |
+| `invitations` | Pending email invites (`Invitation` model): `invitation_id`, `email` (unique), `token_hash` (SHA-256, unique: reading the table gives no usable link), `role_id` → roles (cascade), `invited_by` → users (cascade), `expires_at`. **No soft delete, no timestamps**: a used or cancelled invite is deleted. |
+| `permissions`, `roles`, `model_has_permissions`, `model_has_roles`, `role_has_permissions` | Spatie. Role/permission rows are written via the query builder; the `PermissionRegistrar` cache must be forgotten after direct writes (`User::giveCustomerRole()` and the Role model do). |
+
+### Infrastructure
+| Table | Notes |
+|---|---|
+| `cache`, `cache_locks` | Used only when `CACHE_STORE=database` (default is `file`). |
+| `jobs`, `job_batches`, `failed_jobs` | The queue (`QUEUE_CONNECTION=database`): notifications, emails, Google Chat messages, invitations. `failed_jobs` is the first place to look for "I got no notification"; failed rows are pruned after a week. |
+
+### Settings, notifications, audit
+| Table | Columns / notes |
+|---|---|
+| `settings` | System configuration, one row per key: `key` (primary), `value?` (text), timestamps. **No soft delete**: a setting is replaced, and an unsaved key falls back to `Setting::DEFAULTS`. Read through `Setting::get()` (ONE cached array, never `DB::table('settings')` for a read). Keys: `app.name` (default *Truckerbill*), `app.logo` (path on the `public` disk, empty = built-in mark), `theme.accent` (default `ink`; a key of `config/themes.php`), `notifications.watchers` (JSON list of user ids), `notifications.email_enabled`, `notifications.google_chat_enabled` (`0` / `1`, default `0`), `support.content` / `support.email` / `support.phone` / `support.hours`, `privacy_policy.content` / `privacy_policy.contact_email`, `terms_of_service.content` / `terms_of_service.contact_email` (empty content = the built-in text). A module adds its keys to `Setting::DEFAULTS`. |
+| `user_notifications` | In-app notifications, one row per person told (`UserNotification`; **not** Laravel's own `notifications` table): `id`, `user_id` → users (cascade), `type` (≤ 40: `user_registered`, `role_changed`, `password_reset_by_staff`, …), `title` (160), `body?` (500), `url?` (255, a local path), `record_id?`, `read_at?`, `created_at`. Indexes serve the bell's poll (`user_id, read_at, id`) and the list (`user_id, id`); `created_at` serves the daily prune. Every write must `Cache::forget('notifications.state.' . $id)`. |
+| `audit_logs` | The audit trail, one row per thing a person did (`AuditLog`, append only): `id`, `user_id?` + `user_name?` (160) + `user_email?` (191) (**copies**, so the row reads right after the account is deleted; no foreign key), `event` (`auth` / `action` / `view` / `system`), `action` (route name or `METHOD path`), `description` (255, the readable sentence), `subject_type?` / `subject_id?` / `subject_label?` (the record, label copied before the request ran), `method?`, `path?`, `outcome` (`success` / `failed` / `denied` / `error`), `status?` (HTTP), `message?`, `changes?` (JSON `{field: [before, after]}`), `input?` (JSON, secrets `[hidden]`), `ip?`, `user_agent?`, `created_at`. Indexes: user, subject, created_at, event, outcome (each with `id` where it helps sorting). |
+
+## Relationships (summary)
+
+```
+users *─* roles *─* permissions         (spatie pivots)
+users 1─* user_notifications            (cascade)
+users 1─* invitations (invited_by)      invitations *─1 roles
+audit_logs → users                      (no foreign key: copies of name / email)
+```
+
+A module draws its own tables here when it arrives.
+
+## Seeding
+
+`php artisan migrate:fresh --seed` (or `db:seed`) runs `DatabaseSeeder`: `PermissionSeeder` (every permission in `Role::PERMISSIONS`, the *Super Admin* role with all of them and the *Customer* role with `Role::CUSTOMER_PERMISSIONS`; it gives **no account** a role) → `UserSeeder` (the owner from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` in `config/seed.php`, and `test@example.com` / `password` only when `APP_ENV` is `local` or `testing`; each becomes Super Admin only when the seeder just created the account). Seeders use `firstOrCreate` / `insertOrIgnore`, so they can be re-run. **Never `env()` in a seeder** (null once config is cached): add a `config/` key.
+
+**A server with no Super Admin** whose owner address already has an account: after checking that the account really is yours, promote it from the console: `php artisan tinker --execute="App\Models\User::where('email', 'you@your-company.com')->firstOrFail()->assignRole('Super Admin');"`.
+
+Never run `migrate:fresh` against a database you want to keep, and never point `DB_DATABASE` at another system's database.
+
+## When you change something
+
+| You change... | Also update |
+|---|---|
+| Add a migration | this file (table/column), the model, factory, seeder if it needs starter data, `docs/changelog.md` |
+| Add a status value | the migration comment, the badge helper in `Controller.php`, api.md |
+| Add a permission with a data effect on existing databases | a data migration (or tell people to re-run `PermissionSeeder`), security.md |

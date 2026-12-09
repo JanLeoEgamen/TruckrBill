@@ -1,0 +1,86 @@
+# Testing
+
+```
+php artisan test                      # all (baseline 2026-12-09: 404 tests)
+php artisan test --filter=SettingTest # one class
+php scripts/harness.php               # docs drift check + full suite
+npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
+```
+
+- PHPUnit 11, SQLite in-memory (`phpunit.xml`), `RefreshDatabase` per class. `phpunit.xml` forces SQLite, so `php artisan test` never touches the real database.
+- `phpunit.xml` raises `memory_limit` to 512M **for tests only** (the whole suite in one process passes PHP's default 128 MB as it grows).
+- SQLite cannot show MySQL / MariaDB differences (strict grouping, self-rewriting timestamps, query plans) **or speed**: for new grouped SQL, compare results and time it on a **throwaway** MariaDB database. Never run `php artisan test` against one (`RefreshDatabase` wipes it).
+- **Windows:** running `php artisan test` while the dev server is up can fail with "rename(...storage/framework/views/...tmp) Access is denied"; set `VIEW_COMPILED_PATH` to another folder for the test run.
+- Test caches use the `array` store, so a test that writes `settings` / `user_notifications` with raw `DB::table()` can read a stale value: go through the model. The array cache hands back the same objects: do not mutate a returned row.
+- Helpers in `tests/TestCase.php`:
+  - `superAdmin()` — user with every permission (seeds `PermissionSeeder`).
+  - `userWith('view users', ...)` — user with exactly those permissions; use it for **403** cases.
+  - `User::factory()->profileIncomplete()` — a Google sign-up that has not finished its profile; the plain factory user is complete.
+- Tests that need an app name set it through `config`, not `.env` (a developer's `.env` such as `GOOGLE_CHAT_APP_NAME` must never leak into a test).
+- Tests that build PhpSpreadsheet books (none yet) must free them (`gc_collect_cycles()` in `tearDown`).
+
+## Browser tests (Playwright)
+
+`npm run test:browser` (`playwright.config.js`, specs in `tests/Browser/`) drives an installed **Chrome** (`BROWSER_CHANNEL=msedge` for Edge; no browser is downloaded) for what only a browser can show. Run it after changing `soft-nav.js`, a page script or a modal.
+
+- **Safety:** `support/serve.mjs` makes a `truckerbill-browser-run` folder in the system temp folder (or under `BROWSER_TEST_BASE`) that it empties at the start, with its own SQLite database, storage (cache, sessions, logs, uploads) and app key, and serves the app with Laravel's `server.php` router (`support/router.php`; `public/index.php` would return the JS files as HTML). **Every PHP entry point must get the app from `support/app.php`**, whose guard keeps the tests off any real database: never add a script that boots `bootstrap/app.php` itself. The storage folder must be its own, not only the database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
+- Data: `support/setup.php` (`migrate:fresh --seed`; roles *User manager* and *Auditor*; users `customer@example.com` and `manager@example.com`; fixtures are roles, users and permissions only). `support/test.js` holds the login helpers.
+- A new test should be seen to fail once (break the behaviour, run, restore).
+
+| Spec | Covers |
+|---|---|
+| `soft-navigation.spec.js` | sidebar swaps without a reload across /users, /roles and /settings, Back / Forward; listeners of a left page are gone and one click sends one request |
+| `unsaved-changes.spec.js` | the "Discard changes?" prompt on drawers, modals, forms and Settings: closing, leaving by link and Back, saved changes are not asked again |
+| `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
+| `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
+| `quick-links.spec.js` | the page search: typing a name and Enter opens the page; the list holds only the pages the person may open |
+| `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
+
+**Not covered:** scroll restore and the full-load fallbacks of soft navigation, phone width and dark mode, the colour themes in a browser, Google sign-in (mocked at the PHP level only).
+
+## Coverage today
+
+| Area | Tests |
+|---|---|
+| **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
+| Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
+| Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
+| Customer role on sign-up (form and Google; adds without replacing, idempotent, works before the roles are seeded); sign-up rate limit (5 a minute and 30 an hour per IP, invalid attempts count) | `Auth/RegistrationTest`, `Auth/GoogleAuthTest` |
+| Google sign-in (off by default, button, redirect, create / link / returning user, refusals: unverified, deleted, other Google id, failed exchange; Google is mocked through Socialite's `Provider`) | `Auth/GoogleAuthTest` |
+| Complete-profile gate (redirect from gated pages, 403 for AJAX, prefilled form, no overwrite, logout allowed, register / admin / migration set it) | `Auth/CompleteProfileTest` |
+| Cross-tab logout (server side of `session-guard.js`: signed-in pages carry `meta[name=login-url]` and flagged logout forms, the stale tab's poll gets a 401 after logout; the JS itself is browser-only) | `Auth/CrossTabLogoutTest` |
+| The password rule (register refuses no special character / no number / no letter / under 8; change password uses the same rule; only the sign up page draws the strength indicator); show / hide password button markup | `PasswordPolicyTest`, `PasswordToggleTest` |
+| User names (first / last, required, full name in feeds and joins) | `UserNameTest` |
+| Privilege rules: giving roles, stronger accounts and roles, your own roles, the locked Customer role, the buttons / pickers, and no secrets in the user edit JSON | `PrivilegeRulesTest` |
+| Super Admin cannot be deleted (users page 422, profile self-delete refused, button hidden, model refuses) | `SuperAdminProtectionTest` |
+| Roles permission picker (every permission sits in exactly one resource row; the Roles page draws one `permissions[]` checkbox per permission) | `RolePermissionPickerTest` |
+| Email invites: sending (role judged by `AccessGuard`), one-time token, expiry, the register page, a bad token never falls back to Customer, pending list, resend, cancel, throttle | `UserInvitationTest` |
+| Deleting your own account (the warnings, roles dropped, Super Admin refused) | `AccountDeletionTest` |
+| Notifications (`Notifier` events: a sign-up tells the watchers, a role change and a staff password reset tell the person; own-action exclusion; the bell feed, the page, mark read, open redirects only to local paths, pruning) | `NotificationTest` |
+| Notification queue (ONE job on the `notifications` queue, nothing written by the request, queue name from config, 3 tries + backoff + the `failed()` log) | `NotificationQueueTest` |
+| Email copy of notifications (off by default, on = person and watchers mailed in their own words with an absolute link, a mail failure never fails delivery) | `NotificationEmailTest` |
+| Google Chat copy (off by default, a DM with the bell's words, token request is an RS256 JWT for `chat.bot`, skips people without a Google id / key / app, a failure never reaches the request) and the Profile card / sign-in prompt / Welcome | `GoogleChatNotificationTest`, `ProfileGoogleChatTest` |
+| System configuration (defaults, permissions, validation, three tabs, a missing field changes nothing, watchers, switches) | `SettingTest` |
+| App name and logo (defaults, trimmed, escaped, empty / blank / 61-char refused, only `edit settings`, raster-only logo, old file deleted after the new one is saved) | `BrandingTest` |
+| Colour theme (every theme complete and 4.5:1 for button text light and dark, gradient themes, hero shade, saved theme printed in every `<head>`, an unknown value reads as the default) and the theme shell (switch, before-paint script, account menu) | `ThemeTest`, `ThemeShellTest` |
+| Legal pages and Support page (public, built-in text, saved Markdown rendered with raw HTML escaped and unsafe links dropped, contact block only when set, `tel:` digits only, "Last updated" moves only on a real edit) | `LegalPagesTest`, `SupportPageTest` |
+| Landing page and its links; error pages (each listed status shows its own title and the theme, 418 / 507 fall back, no stack trace) | `WelcomeTest`, `ErrorPagesTest` |
+| Audit trail: a change is logged with who / record / before-after, passwords and tokens never stored, deleted records keep their label, denied / failed outcomes, sign in / out / failed sign in, guests and polls not logged, append only (405), prune, never gets in the way | `AuditTrailTest` |
+| Audit trail paging (25 a page, the 10 / 25 / 50 / 100 choice, bad `per_page` refused, links keep the filters) | `AuditLogPagingTest` |
+| Signed-in user cache; table cache (a second read costs no query, every kind of write is seen by the next read) | `AuthCacheTest`, `TableCacheTest` |
+| `ServerTable` (search words, wildcards escaped, `length` capped) | `ServerTableTest` |
+| Query budget (`Setting` read once and never stale; the bell poll runs no notification query while nothing changed) | `QueryBudgetTest` |
+| `perf:check`; Server-Timing diagnostics; trusted proxies | `PerfCheckTest`, `ServerTimingTest`, `TrustedProxiesTest` |
+| No migration may add a timestamp column the server could rewrite on update (SQLite cannot show the bug itself) | `TimestampColumnTest` |
+| Markup contracts: soft navigation (`#page-root`, `data-soft-nav`, `asset-hash` meta, `<x-page-module>`, every `pages/*.js` ends in `export default`), table toolbar, table export menu, export confirmation, image viewer, page guides, page search | `SoftNavigationTest`, `TableToolbarTest`, `TableExportTest`, `ExportConfirmationTest`, `ImageViewerTest`, `ModuleGuideTest`, `QuickLinksTest` |
+| Users and Roles CRUD (validation, soft delete, per-action 403s) | covered by `PlatformSmokeTest` (gates) and `PrivilegeRulesTest` (rules); **no dedicated CRUD test yet** (known-issues Q1) |
+
+## Rules for new work
+
+1. Every new endpoint gets: happy path, validation failure, 404, and a **403** test (`userWith()` without the permission).
+2. Business rules get a test each (protected role, locked name, delete-while-in-use refused).
+3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
+4. Use `Storage::fake('public')` for uploads.
+5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (12 today).
+7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.
