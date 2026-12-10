@@ -62,14 +62,42 @@ export function showToast(message, type = 'success') {
     }
 }
 
+// A toast dies with the page, so one that goes with a reload is kept for the page that comes next.
+const AFTER_RELOAD = 'truckrbill.toast';
+
+export function reloadWithToast(message, type = 'success') {
+    try {
+        sessionStorage.setItem(AFTER_RELOAD, JSON.stringify({ message, type }));
+    } catch (error) {
+        // Storage is blocked: the page still reloads, without the message.
+    }
+
+    window.location.reload();
+}
+
+// Called by a page that uses reloadWithToast(), when it starts. Shown once.
+export function showReloadToast() {
+    try {
+        const kept = JSON.parse(sessionStorage.getItem(AFTER_RELOAD));
+
+        sessionStorage.removeItem(AFTER_RELOAD);
+
+        if (kept) {
+            showToast(kept.message, kept.type);
+        }
+    } catch (error) {
+        // Nothing to show.
+    }
+}
+
 function render(message, type) {
     const kind = TONES[type] ? type : 'success';
 
-    let host = document.getElementById('truckerbill-toast-host');
+    let host = document.getElementById('truckrbill-toast-host');
 
     if (!host) {
         host = document.createElement('div');
-        host.id = 'truckerbill-toast-host';
+        host.id = 'truckrbill-toast-host';
         // Top right: a toast never sits on top of a drawer's or a modal's
         // buttons, which are anchored to the bottom of the screen. The host lets
         // clicks through between toasts.

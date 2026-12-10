@@ -18,17 +18,16 @@ class ThemeTest extends TestCase
         return $overrides + ['session_start_time' => '08:30', 'session_end_time' => '13:00'];
     }
 
-    public function test_the_original_ink_look_is_the_default(): void
+    public function test_sky_is_the_default(): void
     {
-        $this->assertSame('ink', Theme::default());
-        $this->assertSame('ink', Theme::current());
+        $this->assertSame('sky', Theme::default());
+        $this->assertSame('sky', Theme::current());
 
-        // Ink in the light page, mist in the dark one: what the app always looked like.
+        // A deep sky blue on the light page, a lighter one on the dark page.
         $css = Theme::css();
 
-        $this->assertStringContainsString('--brand-600:23 23 15;', $css);
-        $this->assertStringContainsString('--accent:23 23 15;', $css);
-        $this->assertStringContainsString('html.dark{--accent:232 230 225;', $css);
+        $this->assertStringContainsString('--accent:3 105 161;', $css);
+        $this->assertStringContainsString('html.dark{--accent:56 189 248;', $css);
     }
 
     public function test_every_theme_in_the_config_is_complete_and_readable(): void
@@ -125,9 +124,9 @@ class ThemeTest extends TestCase
     {
         Setting::set(Setting::THEME_ACCENT, 'does-not-exist');
 
-        $this->assertSame('ink', Theme::current());
-        $this->assertStringContainsString('--accent:23 23 15;', Theme::css());
-        $this->get(route('login'))->assertOk()->assertSee('--accent:23 23 15;', false);
+        $this->assertSame('sky', Theme::current());
+        $this->assertStringContainsString('--accent:3 105 161;', Theme::css());
+        $this->get(route('login'))->assertOk()->assertSee('--accent:3 105 161;', false);
     }
 
     public function test_the_colour_function_never_breaks_on_a_bad_value(): void

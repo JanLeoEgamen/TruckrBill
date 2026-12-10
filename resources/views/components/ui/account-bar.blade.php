@@ -100,14 +100,14 @@
         <div id="{{ $id }}-account"
              data-menu-panel data-open="false" :data-open="open ? 'true' : 'false'" :aria-hidden="open ? 'false' : 'true'"
              class="{{ $panel }} right-0 w-72 origin-top-right">
-            {{-- Who is signed in: the same ink card as the sidebar's, so the two read as one. --}}
-            <div class="flex items-center gap-3 bg-hero p-4 text-white dark:bg-gray-900">
-                <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-mist text-sm font-bold text-ink" aria-hidden="true">{{ $initials }}</span>
+            {{-- Who is signed in. --}}
+            <div class="flex items-center gap-3 border-b border-indigo-200 p-4 text-gray-900 dark:border-gray-700 dark:text-white">
+                <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border-[1.5px] border-accent text-sm font-bold" aria-hidden="true">{{ $initials }}</span>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-semibold">{{ $user->name }}</p>
-                    <p class="truncate text-xs text-white/60">{{ $user->email }}</p>
+                    <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ $user->email }}</p>
                     @if ($role)
-                        <span class="mt-1 inline-flex rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-mist">{{ $role }}</span>
+                        <span class="mt-1 inline-flex rounded-full border border-accent px-2 py-0.5 text-[11px] font-medium">{{ $role }}</span>
                     @endif
                 </div>
             </div>

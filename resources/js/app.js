@@ -26,6 +26,8 @@ import './ui/image-viewer';
 // Ask before typed input is thrown away (close, cancel, leaving the page).
 import './ui/unsaved-guard';
 import './ui/theme';
+// A field that fails validation shakes and turns red.
+import './ui/field-errors';
 // Log out in one tab, every other tab leaves too (and any 401 sends the tab to the login page).
 import './ui/session-guard';
 // The notification bell's badge and toasts (a small poll; see the file).

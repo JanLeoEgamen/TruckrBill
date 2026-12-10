@@ -47,14 +47,14 @@ class BrandingTest extends TestCase
         return (string) Setting::get(Setting::APP_LOGO);
     }
 
-    public function test_until_something_is_saved_the_app_is_called_truckerbill_with_the_built_in_mark(): void
+    public function test_until_something_is_saved_the_app_is_called_truckrbill_with_the_built_in_mark(): void
     {
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
         $this->assertNull(Setting::appLogoUrl());
 
         $this->guestGet('/login')
             ->assertOk()
-            ->assertSee('<title>Truckerbill</title>', false)
+            ->assertSee('<title>TruckrBill</title>', false)
             ->assertSee(self::BUILT_IN_MARK, false);
     }
 
@@ -65,7 +65,7 @@ class BrandingTest extends TestCase
         $this->assertSame('Casa Verde', Setting::appName());
 
         // Signed out pages, the app's sidebar and title, and an error page.
-        $this->guestGet('/login')->assertSee('<title>Casa Verde</title>', false)->assertDontSee('<title>Truckerbill</title>', false);
+        $this->guestGet('/login')->assertSee('<title>Casa Verde</title>', false)->assertDontSee('<title>TruckrBill</title>', false);
         $this->guestGet(route('welcome'))->assertSee('<title>Casa Verde</title>', false)->assertSee('&copy; ' . date('Y') . ' Casa Verde', false);
         $this->actingAs($this->superAdmin())->get('/profile')->assertSee('<title>Casa Verde</title>', false)->assertSee('>Casa Verde</span>', false);
         $this->guestGet('/no-such-page')->assertNotFound()->assertSee('Casa Verde', false);
@@ -106,7 +106,7 @@ class BrandingTest extends TestCase
             ]), ['Accept' => 'application/json'])
             ->assertForbidden();
 
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
@@ -188,7 +188,7 @@ class BrandingTest extends TestCase
         }
 
         // Nothing saved, nothing stored: the whole save is validated first.
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
@@ -206,7 +206,7 @@ class BrandingTest extends TestCase
         // An error page asks for the brand too: a database that is down must not make it a second error.
         Schema::drop('settings');
 
-        $this->guestGet('/no-such-page')->assertNotFound()->assertSee('Truckerbill', false);
+        $this->guestGet('/no-such-page')->assertNotFound()->assertSee('TruckrBill', false);
     }
 
     public function test_the_brand_is_read_once_per_web_request(): void

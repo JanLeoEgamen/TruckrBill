@@ -15,7 +15,7 @@ class WelcomeTest extends TestCase
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('<title>Truckerbill</title>', false)
+            ->assertSee('<title>TruckrBill</title>', false)
             ->assertSee(route('login'), false)
             ->assertSee(route('register'), false)
             ->assertSee('Create an account')
@@ -27,7 +27,7 @@ class WelcomeTest extends TestCase
     {
         Setting::setAppName('Haul Desk');
 
-        $this->get('/')->assertOk()->assertSee('<title>Haul Desk</title>', false)->assertDontSee('Truckerbill');
+        $this->get('/')->assertOk()->assertSee('<title>Haul Desk</title>', false)->assertDontSee('TruckrBill');
     }
 
     public function test_the_landing_page_reads_nothing_from_the_database_of_its_own(): void

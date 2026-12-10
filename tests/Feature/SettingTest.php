@@ -15,12 +15,12 @@ class SettingTest extends TestCase
 
     private function payload(array $overrides = []): array
     {
-        return $overrides + ['app_name' => 'Truckerbill'];
+        return $overrides + ['app_name' => 'TruckrBill'];
     }
 
     public function test_the_defaults_apply_until_something_is_saved(): void
     {
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
         $this->assertNull(Setting::get('no.such.key'));
     }
 
@@ -76,7 +76,7 @@ class SettingTest extends TestCase
         $this->actingAs($this->userWith('view settings'))
             ->putJson(route('settings.update'), $this->payload(['app_name' => 'Nope']))->assertForbidden();
 
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
 
         $this->actingAs($this->userWith('edit settings'))
             ->putJson(route('settings.update'), $this->payload(['app_name' => 'Haul Desk']))

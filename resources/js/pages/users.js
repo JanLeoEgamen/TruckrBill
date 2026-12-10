@@ -7,6 +7,7 @@
  */
 import DataTable from 'datatables.net-dt';
 import { initTableToolbar } from '../ui/table-toolbar';
+import { clearFields, flagField, flagFields } from '../ui/field-errors';
 import { showToast } from '../ui/toast';
 
 const start = () => {
@@ -280,6 +281,7 @@ const start = () => {
         resetForm(createForm);
         clearPicker(createForm);
         showErrors(createErrors, []);
+        clearFields(createForm);
         emit('open-drawer', createForm.dataset.drawer);
     });
 
@@ -365,6 +367,7 @@ const start = () => {
                 fillForm(editForm, record);
                 fillPicker(editForm, record.roles);
                 showErrors(editErrors, []);
+                clearFields(editForm);
                 emit('open-drawer', editForm.dataset.drawer);
             } finally {
                 done();
@@ -395,6 +398,7 @@ const start = () => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             showErrors(errors, []);
+            clearFields(form);
             pendingForm = { form, errors };
 
             // One field, or several separated by spaces (first_name last_name), joined with a space.
@@ -434,6 +438,7 @@ const start = () => {
             if (!ok) {
                 // The drawer stays open with the user's input and the errors.
                 showErrors(errors, messages(payload));
+                flagFields(form, payload.errors);
 
                 return;
             }
@@ -580,6 +585,21 @@ const start = () => {
         }
     });
 
+    // The invite fields have no name (they go as JSON): find them by the row number in the error key.
+    const flagInviteRows = (filled, errors) => {
+        const wrong = Object.keys(errors ?? {})
+            .map((key) => key.split('.'))
+            .map(([, row, field]) => filled[row]?.querySelector('[data-field="' + field + '"]'))
+            .filter(Boolean);
+
+        // No row named: nobody was filled in, or everybody is already registered.
+        const fields = wrong.length
+            ? wrong
+            : (filled.length ? filled : [inviteRows.firstElementChild]).map((row) => row.querySelector('[data-field="email"]'));
+
+        fields.forEach(flagField);
+    };
+
     document.querySelector('#invite-users')?.addEventListener('click', () => {
         inviteRows.replaceChildren();
         const first = addInviteRow();
@@ -598,8 +618,11 @@ const start = () => {
         }
 
         showErrors(inviteErrors, []);
+        clearFields(inviteForm);
 
         const done = busy(inviteSubmit);
+        // Only the filled rows are sent, so the server's "invites.1.email" is filled[1].
+        const filled = [...inviteRows.children].filter((row) => row.querySelector('[data-field="email"]').value.trim() !== '');
 
         try {
             const response = await fetch(inviteForm.action, {
@@ -607,7 +630,7 @@ const start = () => {
                 headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     _token: inviteForm.elements._token.value,
-                    invites: [...inviteRows.children].map((row) => ({
+                    invites: filled.map((row) => ({
                         email: row.querySelector('[data-field="email"]').value,
                         role_id: row.querySelector('[data-field="role_id"]').value,
                     })),
@@ -617,6 +640,10 @@ const start = () => {
 
             if (!response.ok) {
                 showErrors(inviteErrors, messages(payload));
+
+                if (response.status === 422) {
+                    flagInviteRows(filled, payload.errors);
+                }
 
                 return;
             }

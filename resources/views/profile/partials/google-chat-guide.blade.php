@@ -37,7 +37,7 @@
                 const width = 520, height = 720;
                 const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
                 const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-                window.open(this.$root.dataset.url, 'truckerbill-chat-install', 'popup=yes,noopener,width=' + width + ',height=' + height + ',left=' + left + ',top=' + top);
+                window.open(this.$root.dataset.url, 'truckrbill-chat-install', 'popup=yes,noopener,width=' + width + ',height=' + height + ',left=' + left + ',top=' + top);
                 window.dispatchEvent(new CustomEvent('close-modal', { detail: 'google-chat-guide' }));
                 // The sign-in prompt listens: it comes back so the person can press Check again.
                 window.dispatchEvent(new CustomEvent('google-chat-guide-proceeded'));

@@ -2,17 +2,17 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
-                <div class="flex items-center gap-2">
+                <div class="flex min-h-11 items-center gap-2">
                     <h2 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{{ __('Audit Trail') }}</h2>
                     <x-module-guide />
                 </div>
-                <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                <p class="-mt-1 text-sm text-gray-500 dark:text-gray-400">
                     {{ __('Who did what, and when. Entries cannot be edited or deleted.') }}
                 </p>
             </div>
 
             <a id="audit-export" href="{{ $exportUrl }}"
-               class="header-pill header-pill-quiet"
+               class="header-pill border-transparent bg-indigo-600 text-white"
                title="{{ __('The filtered list, newest first, up to :count rows.', ['count' => number_format($exportLimit)]) }}">
                 {{ __('Export CSV') }}
             </a>

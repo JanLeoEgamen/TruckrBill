@@ -1,7 +1,7 @@
 {{--
     Layout of the signed-out pages (log in, register, password reset ...).
 
-    From `lg` it is a split screen: an ink panel on the left that says what the app is for,
+    From `lg` it is a split screen: a light brand panel on the left that says what the app is for,
     the form on the right. On a phone only the form shows, under a small brand header.
 
         <x-guest-layout heading="Welcome back" subheading="Sign in to continue.">
@@ -26,7 +26,7 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
 
         @include('layouts.theme-script')
 
@@ -40,9 +40,9 @@
 
         <div class="min-h-screen lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             {{-- Brand panel (desktop): the name, and a soft ring so it is not a flat block. --}}
-            <aside class="relative hidden flex-col justify-between overflow-hidden bg-hero p-12 text-white lg:flex dark:bg-gray-800 dark:ring-1 dark:ring-white/10">
+            <aside class="relative hidden flex-col justify-between overflow-hidden border-r-[1.5px] border-accent bg-gradient-to-br from-indigo-100 via-white to-white p-12 text-gray-900 lg:flex dark:from-gray-700 dark:via-gray-800 dark:to-gray-800 dark:text-white">
                 <a href="/" class="relative z-10 inline-flex items-center gap-3 self-start">
-                    <x-application-logo class="h-10 w-10 fill-current text-mist" />
+                    <x-application-logo class="h-10 w-10 fill-current" />
                     <span class="text-xl font-semibold tracking-tight">{{ \App\Models\Setting::appName() }}</span>
                 </a>
 
@@ -52,11 +52,11 @@
                     </h2>
                 </div>
 
-                <p class="relative z-10 text-xs text-white/40">&copy; {{ date('Y') }} {{ \App\Models\Setting::appName() }}</p>
+                <p class="relative z-10 text-xs text-gray-400">&copy; {{ date('Y') }} {{ \App\Models\Setting::appName() }}</p>
 
                 {{-- A soft ring behind the text, so the panel is not a flat block. --}}
-                <span class="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full border border-white/10" aria-hidden="true"></span>
-                <span class="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full border border-white/10" aria-hidden="true"></span>
+                <span class="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full border border-indigo-200 dark:border-gray-700" aria-hidden="true"></span>
+                <span class="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full border border-indigo-200 dark:border-gray-700" aria-hidden="true"></span>
             </aside>
 
             {{-- Form --}}

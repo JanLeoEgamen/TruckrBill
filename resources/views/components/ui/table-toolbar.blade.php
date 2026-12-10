@@ -68,7 +68,7 @@
     </div>
 
     {{-- Right: one bar - search | Sort | Filter --}}
-    <div class="relative flex min-w-0 items-center rounded-full border border-gray-200 bg-white p-1 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+    <div class="toolbar-pill relative flex min-w-0 items-center rounded-full border border-gray-200 bg-white p-1 shadow-sm dark:border-gray-700 dark:bg-gray-800">
         {{-- min-w keeps the field usable on a phone: the bar buttons are icon only there. --}}
         {{-- From `lg` the field rests at 11rem and widens to 18rem while it has focus (the bar grows
              to the left, the buttons stay put); below `lg` it already fills the bar. --}}

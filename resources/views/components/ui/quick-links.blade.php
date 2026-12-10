@@ -4,7 +4,7 @@
     The global page search ("quick links"): type a page's name and jump to it (permission `view quick-links`).
     Arrows move, Enter opens, Ctrl+K / Cmd+K focuses the desktop one.
 
-    The list (name, icon, group) is read from the sidebar, which already holds only the pages this person may
+    The list (name, icon) is read from the sidebar, which already holds only the pages this person may
     open, so there is no second list to keep in step. Rendered twice: the desktop top bar and, for phones,
     the sidebar drawer, so the ids come from the `id` prop.
 --}}
@@ -33,10 +33,9 @@
          },
      }"
      x-init="links = [...document.querySelectorAll('#app-sidebar nav a.sidebar-link')].map((a) => ({
-         label: a.title,
+         label: a.dataset.label,
          href: a.href,
          icon: a.querySelector('svg')?.outerHTML ?? '',
-         group: a.closest('[data-title]')?.dataset.title ?? '',
      }))"
      @click.outside="show = false"
      @focusout="if (! $el.contains($event.relatedTarget)) show = false"
@@ -56,7 +55,7 @@
                :aria-expanded="show.toString()"
                :aria-activedescendant="show && matches.length ? '{{ $id }}-quick-link-' + active : null"
                placeholder="{{ __('Search pages…') }}" autocomplete="off"
-               class="block h-10 w-full rounded-full border border-gray-200 bg-white pl-10 text-base text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white lg:text-sm {{ $id === 'desktop' ? 'pr-20' : 'pr-4' }}">
+               class="block h-10 w-full rounded-full border border-indigo-300 bg-white pl-10 text-base text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white lg:text-sm {{ $id === 'desktop' ? 'pr-20' : 'pr-4' }}">
         @if ($id === 'desktop')
             <kbd x-show="! q" x-text="mac ? '⌘ K' : 'Ctrl K'" aria-hidden="true"
                  class="pointer-events-none absolute inset-y-0 right-2.5 my-auto h-fit rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 font-sans text-[11px] font-medium text-gray-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300"></kbd>
@@ -80,7 +79,6 @@
                               class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg [&>svg]:h-4 [&>svg]:w-4"></span>
                         <span class="min-w-0 flex-1">
                             <span data-label x-text="link.label" class="block truncate text-sm font-medium text-gray-800 dark:text-gray-100"></span>
-                            <span x-show="link.group" x-text="link.group" class="block truncate text-xs text-gray-500 dark:text-gray-400"></span>
                         </span>
                         <span x-show="index === active" aria-hidden="true" class="pr-1 text-sm text-gray-400">↵</span>
                     </a>

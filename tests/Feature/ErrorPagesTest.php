@@ -46,11 +46,11 @@ class ErrorPagesTest extends TestCase
 
             $this->assertStringContainsString('>' . $code . '</p>', $html, (string) $code);
             // The app's theme: the saved dark / light choice before paint, the switch, the app's brand.
-            $this->assertStringContainsString("localStorage.getItem('truckerbill.theme')", $html, (string) $code);
+            $this->assertStringContainsString("localStorage.getItem('truckrbill.theme')", $html, (string) $code);
             $this->assertStringContainsString('data-theme-toggle', $html, (string) $code);
             $this->assertStringContainsString('bg-gray-50', $html, (string) $code);
             $this->assertStringContainsString('dark:bg-gray-900', $html, (string) $code);
-            $this->assertStringContainsString('Truckerbill', $html, (string) $code);
+            $this->assertStringContainsString('TruckrBill', $html, (string) $code);
             // Not the framework's grey page.
             $this->assertStringNotContainsString('antialiased"><div class="relative flex items-top', $html, (string) $code);
         }

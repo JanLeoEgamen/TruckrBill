@@ -1,6 +1,8 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-header title="{{ __('System Configuration') }}" />
+        <div class="mx-auto max-w-[60rem]">
+            <x-page-header title="{{ __('System Configuration') }}" />
+        </div>
     </x-slot>
 
     @php
@@ -51,10 +53,10 @@
                                 class="group flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-left text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 aria-selected:bg-accent aria-selected:text-accent-on aria-selected:hover:bg-accent lg:px-4 lg:py-2.5 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white dark:focus-visible:ring-gray-600 ">
                             <span class="min-w-0">
                                 <span class="block whitespace-nowrap lg:whitespace-normal">{{ $title }}</span>
-                                <span class="hidden text-xs font-normal text-gray-500 group-aria-selected:text-accent-on/70 lg:block dark:text-gray-400">{{ $subtitle }}</span>
+                                <span class="hidden text-xs font-normal text-gray-500 lg:block dark:text-gray-400">{{ $subtitle }}</span>
                             </span>
                             {{-- How many fields of this tab differ from what is saved (filled in by settings.js). --}}
-                            <span data-tab-count class="ml-auto hidden min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-on group-aria-selected:bg-accent-on group-aria-selected:text-accent" aria-hidden="true"></span>
+                            <span data-tab-count class="ml-auto hidden min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] font-semibold leading-5 text-accent-on" aria-hidden="true"></span>
                         </button>
                     @endforeach
                 </nav>
@@ -222,7 +224,7 @@
                     @if ($canEdit)
                         {{-- Always in reach, whichever tab is open or however far it is scrolled. Any refused save shows
                              its reasons right above the button (filled in by settings.js). --}}
-                        <div class="sticky bottom-4 z-30 mt-6 space-y-2">
+                        <div class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 mt-6 space-y-2 lg:bottom-4">
                             <div id="settings-errors" class="hidden rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 shadow-card dark:border-red-900 dark:bg-red-950 dark:text-red-300" role="alert"></div>
 
                             <div class="flex items-center justify-end gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">

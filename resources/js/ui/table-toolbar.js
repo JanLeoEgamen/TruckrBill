@@ -2,7 +2,7 @@ import { enhanceSelects } from './select-menu.js';
 import { panelIsOpen, setPanel } from './panel.js';
 
 /**
- * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see below), so the footer
+ * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see `full` below), so the footer
  * jumps less when a page, a search or a filter shows few rows. The missing rows become space under it.
  */
 function keepPageHeight(table) {
@@ -24,8 +24,8 @@ function keepPageHeight(table) {
         }
 
         const used = rows.reduce((sum, row) => sum + row.offsetHeight + gap, 0);
-        // Room for 5 rows when 3 or fewer show, else for 10, whatever "per page" says.
-        const full = (empty || rows.length <= 3 ? 5 : 10) * (rowHeight + gap);
+        // Room for 5 rows when 5 or fewer show, else for 10, whatever "per page" says.
+        const full = (empty || rows.length <= 5 ? 5 : 10) * (rowHeight + gap);
 
         // The "nothing here" cell takes the space itself, so its message sits in the middle.
         if (empty) {

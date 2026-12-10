@@ -23,7 +23,7 @@ npm run test:browser                  # builds the assets, then the browser test
 
 `npm run test:browser` (`playwright.config.js`, specs in `tests/Browser/`) drives an installed **Chrome** (`BROWSER_CHANNEL=msedge` for Edge; no browser is downloaded) for what only a browser can show. Run it after changing `soft-nav.js`, a page script or a modal.
 
-- **Safety:** `support/serve.mjs` makes a `truckerbill-browser-run` folder in the system temp folder (or under `BROWSER_TEST_BASE`) that it empties at the start, with its own SQLite database, storage (cache, sessions, logs, uploads) and app key, and serves the app with Laravel's `server.php` router (`support/router.php`; `public/index.php` would return the JS files as HTML). **Every PHP entry point must get the app from `support/app.php`**, whose guard keeps the tests off any real database: never add a script that boots `bootstrap/app.php` itself. The storage folder must be its own, not only the database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
+- **Safety:** `support/serve.mjs` makes a `truckrbill-browser-run` folder in the system temp folder (or under `BROWSER_TEST_BASE`) that it empties at the start, with its own SQLite database, storage (cache, sessions, logs, uploads) and app key, and serves the app with Laravel's `server.php` router (`support/router.php`; `public/index.php` would return the JS files as HTML). **Every PHP entry point must get the app from `support/app.php`**, whose guard keeps the tests off any real database: never add a script that boots `bootstrap/app.php` itself. The storage folder must be its own, not only the database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
 - Data: `support/setup.php` (`migrate:fresh --seed`; roles *User manager* and *Auditor*; users `customer@example.com` and `manager@example.com`; fixtures are roles, users and permissions only). `support/test.js` holds the login helpers.
 - A new test should be seen to fail once (break the behaviour, run, restore).
 
@@ -34,7 +34,10 @@ npm run test:browser                  # builds the assets, then the browser test
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; the list holds only the pages the person may open |
+| `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
+| `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
+| `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
 
 **Not covered:** scroll restore and the full-load fallbacks of soft navigation, phone width and dark mode, the colour themes in a browser, Google sign-in (mocked at the PHP level only).
 

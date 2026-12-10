@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -71,9 +72,9 @@ class ThemeShellTest extends TestCase
         $this->assertStringNotContainsString('sidebar-link flex w-full items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-left', $html);
 
         // The theme is set before first paint, from the saved choice or the OS.
-        $this->assertStringContainsString("localStorage.getItem('truckerbill.theme')", $html);
+        $this->assertStringContainsString("localStorage.getItem('truckrbill.theme')", $html);
         $this->assertStringContainsString("classList.toggle('dark', dark)", $html);
-        $this->assertLessThan(strpos($html, '</head>'), strpos($html, "localStorage.getItem('truckerbill.theme')"));
+        $this->assertLessThan(strpos($html, '</head>'), strpos($html, "localStorage.getItem('truckrbill.theme')"));
     }
 
     public function test_the_login_page_has_the_switch_and_the_before_paint_script_too(): void
@@ -81,7 +82,7 @@ class ThemeShellTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('data-theme-toggle', false)
-            ->assertSee("localStorage.getItem('truckerbill.theme')", false);
+            ->assertSee("localStorage.getItem('truckrbill.theme')", false);
     }
 
     public function test_every_add_button_floats_on_a_phone_and_sits_in_the_header_from_sm(): void
@@ -106,63 +107,55 @@ class ThemeShellTest extends TestCase
         $this->actingAs($admin)->get(route('audit-logs.index'))->assertOk()->assertDontSee('data-fab', false);
     }
 
-    public function test_the_collapse_toggle_is_an_edge_handle_at_the_vertical_middle(): void
+    public function test_the_sidebar_opens_with_its_names_and_can_be_collapsed(): void
     {
         $html = $this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent();
 
-        $this->assertSame(1, substr_count($html, 'id="sidebar-toggle"'));
-
-        // Halfway down the sidebar's right edge (clear of the brand at the
-        // top), centred with a margin: a transform would be overridden by the press
-        // effect and make the handle jump.
-        $this->assertStringContainsString('absolute -right-[calc(0.875rem+0.5px)] top-1/2', $html);
-        $this->assertStringContainsString('-mt-[1.125rem]', $html);
-        $this->assertStringNotContainsString('-translate-y-1/2', $html);
-
-        // The halo is part of the handle at all times, not only while it has focus.
-        $this->assertStringContainsString('focus:outline-none ring-4 ring-gray-200', $html);
+        // Open unless this browser says otherwise, and that is read before first paint.
+        $this->assertDoesNotMatchRegularExpression('/<html[^>]*truckrbill-sidebar-collapsed/', $html);
+        $this->assertLessThan(strpos($html, '</head>'), strpos($html, "localStorage.getItem('truckrbill.sidebar.collapsed')"));
+        $this->assertStringContainsString('aria-label="Collapse menu"', $this->sidebar($html));
     }
 
-    public function test_the_sidebar_links_are_grouped_and_a_group_with_no_visible_link_is_dropped(): void
+    public function test_the_sidebar_is_the_logo_and_one_flat_list_without_groups(): void
     {
-        $all = $this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent();
+        $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
+        $sidebar = $this->sidebar($html);
 
-        // Each title is a button that folds its group (not a plain label).
-        foreach (['access' => 'Access'] as $key => $title) {
-            $this->assertStringContainsString('<span class="truncate">' . $title . '</span>', $all);
-            $this->assertStringContainsString("@click=\"toggleGroup('" . $key . "')\"", $all);
-            $this->assertStringContainsString('data-nav-group="' . $key . '"', $all);
-            $this->assertStringContainsString('id="nav-group-' . $key . '"', $all);
+        foreach (['dashboard', 'roles.index', 'users.index', 'settings.index', 'audit-logs.index'] as $route) {
+            $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // Someone who may open none of its pages has no empty group.
-        $nobody = $this->actingAs($this->userWith())->get(route('dashboard'))->assertOk()->getContent();
-
-        $this->assertStringNotContainsString('<span class="truncate">Access</span>', $nobody);
-        $this->assertStringNotContainsString('data-nav-group="access"', $nobody);
+        // Five pages, and the logo above them that also leads home.
+        $this->assertSame(6, substr_count($sidebar, '<a '));
+        $this->assertStringContainsString('sidebar-brand', $sidebar);
+        $this->assertStringContainsString(Setting::appName(), $sidebar);
+        // The one button is the circle that collapses the menu.
+        $this->assertSame(1, substr_count($sidebar, '<button'));
+        $this->assertStringNotContainsString('data-nav-group', $html);
+        // The one highlight that slides between the links.
+        $this->assertSame(1, substr_count($sidebar, 'data-nav-indicator'));
+        $this->assertSame(1, substr_count($sidebar, 'aria-current="page"'));
     }
-    public function test_a_sidebar_group_can_be_folded_and_the_group_of_the_current_page_is_marked_to_open(): void
+
+    public function test_the_sidebar_lists_only_the_pages_the_user_may_open(): void
     {
-        $admin = $this->superAdmin();
+        $sidebar = $this->sidebar($this->actingAs($this->userWith('view users'))->get(route('dashboard'))->assertOk()->getContent());
 
-        $html = $this->actingAs($admin)->get(route('users.index'))->assertOk()->getContent();
-
-        // The folded state is restored before paint from localStorage, and toggled by one method.
-        $this->assertStringContainsString("localStorage.getItem('truckerbill.nav.closed')", $html);
-        $this->assertStringContainsString('toggleGroup(key)', $html);
-        $this->assertLessThan(strpos($html, '</head>'), strpos($html, "localStorage.getItem('truckerbill.nav.closed')"));
-
-        // Only the group that holds the page you are on carries `data-has-active`.
-        $this->assertSame(1, preg_match_all('/data-nav-group="[a-z]+"\s+data-has-active/', $html));
-        $this->assertMatchesRegularExpression('/data-nav-group="access"\s+data-has-active/', $html);
-
-        // On the dashboard no group holds the current page.
-        $dashboard = $this->actingAs($admin)->get(route('dashboard'))->assertOk()->getContent();
-
-        $this->assertSame(0, preg_match_all('/data-nav-group="[a-z]+"\s+data-has-active/', $dashboard));
+        // The logo, Dashboard and Users.
+        $this->assertSame(3, substr_count($sidebar, '<a '));
+        $this->assertStringContainsString('href="' . route('users.index') . '"', $sidebar);
+        $this->assertStringNotContainsString('href="' . route('roles.index') . '"', $sidebar);
     }
 
-    // The accent is ink on the default theme, and the admin's colour otherwise (the Theme class in app/Support).
+    private function sidebar(string $html): string
+    {
+        $start = strpos($html, '<aside id="app-sidebar"');
+
+        return substr($html, $start, strpos($html, '</aside>', $start) - $start);
+    }
+
+    // The accent is the theme's colour (the Theme class in app/Support); app.css draws it as a border.
     public function test_the_active_link_is_the_accent_pill(): void
     {
         $this->actingAs($this->superAdmin())

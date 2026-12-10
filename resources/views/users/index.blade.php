@@ -3,7 +3,7 @@
         <x-page-header title="{{ __('Users') }}" action-label="{{ __('Add User') }}" action-id="create-user">
             @can('create users')
                 <button type="button" id="invite-users"
-                        class="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:ring-gray-700">
+                        class="inline-flex h-11 items-center gap-2 rounded-full border border-transparent bg-indigo-600 text-white px-5 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:focus:ring-indigo-400/30">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 5.25h16.5v13.5H3.75zM3.75 6l8.25 7.5L20.25 6" /></svg>
                     {{ __('Invite') }}
                 </button>

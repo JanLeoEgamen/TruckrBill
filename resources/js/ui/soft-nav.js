@@ -25,6 +25,7 @@
  * back to a normal full page load of that URL, so a soft visit can never leave a blank page.
  */
 
+import { moveNavIndicator } from './nav-indicator';
 import { confirmDiscard, hasUnsavedChanges } from './unsaved-guard';
 
 // One lazy chunk per page module; the key is './../pages/<name>.js'.
@@ -152,7 +153,7 @@ const progress = {
     },
 };
 
-/* ---- sidebar: the active link and the group that holds it ------------------------ */
+/* ---- sidebar: the active link ------------------------------------------------------ */
 
 const syncNav = (doc) => {
     const current = document.querySelector('#app-sidebar nav');
@@ -183,35 +184,62 @@ const syncNav = (doc) => {
         }
     });
 
-    for (const group of current.querySelectorAll('[data-nav-group]')) {
-        const same = next.querySelector('[data-nav-group="' + group.getAttribute('data-nav-group') + '"]');
-
-        group.toggleAttribute('data-has-active', Boolean(same?.hasAttribute('data-has-active')));
-    }
-
-    // Same rule as the script under the nav: the group holding the page is open on arrival
-    // (nothing is stored), and every header says whether its group is open.
-    const root = document.documentElement;
-    let closed = (root.getAttribute('data-nav-closed') || '').split(' ').filter(Boolean);
-
-    for (const group of current.querySelectorAll('[data-nav-group][data-has-active]')) {
-        closed = closed.filter((key) => key !== group.getAttribute('data-nav-group'));
-    }
-
-    if (closed.length) {
-        root.setAttribute('data-nav-closed', closed.join(' '));
-    } else {
-        root.removeAttribute('data-nav-closed');
-    }
-
-    for (const group of current.querySelectorAll('[data-nav-group]')) {
-        group.querySelector('button[aria-controls]')?.setAttribute(
-            'aria-expanded',
-            closed.includes(group.getAttribute('data-nav-group')) ? 'false' : 'true',
-        );
-    }
+    moveNavIndicator();
 
     return true;
+};
+
+/* ---- the page change ----------------------------------------------------------- */
+
+const LEAVE_MS = 140;
+const ENTER_MS = 280;
+const WAIT_FOR_ROWS_MS = 900;
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Download the new page's scripts while the old page is still on screen. */
+const preload = (names) => Promise.all(names.map((name) => modules['../pages/' + name + '.js']?.().catch(() => {})));
+
+/**
+ * Fade the page on screen out before it is swapped. Returns the function that lifts the fade again.
+ * A timer, not the animation's `finished` promise: that one does not settle in a background tab.
+ */
+const leave = async (element) => {
+    if (reducedMotion()) {
+        return () => {};
+    }
+
+    const fade = element.animate([{ opacity: 0 }], { duration: LEAVE_MS, easing: 'ease-out', fill: 'forwards' });
+
+    await sleep(LEAVE_MS);
+
+    return () => fade.cancel();
+};
+
+// A table fed by AJAX that is not built yet, or still says "Loading...".
+const unfinished = (root) => [...root.querySelectorAll('table[data-endpoint]')].some((table) => !table.closest('.dt-container')
+    || !table.querySelector('tbody tr')
+    || table.querySelector('td.dt-empty')?.textContent.trim().startsWith('Loading'));
+
+/**
+ * Wait until the new page's tables have their rows, so it is shown once, finished, instead of as a bare
+ * table that jumps into shape. A slow server is not waited for: the table then shows its own "Loading...".
+ */
+const settled = async (root, signal) => {
+    const until = Date.now() + WAIT_FOR_ROWS_MS;
+
+    while (!signal.aborted && Date.now() < until && unfinished(root)) {
+        await sleep(30);
+    }
+};
+
+const reveal = (element) => {
+    element.style.opacity = '';
+
+    if (!reducedMotion()) {
+        element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ENTER_MS, easing: 'ease-out' });
+    }
 };
 
 /* ---- visiting a page --------------------------------------------------------------- */
@@ -283,6 +311,19 @@ const visit = async (target, { push = true, scrollY = 0 } = {}) => {
         return fullLoad(response.url || target);
     }
 
+    const names = namesIn(doc);
+
+    await preload(names);
+
+    const appear = await leave(outgoing);
+
+    // A newer click came in during the fade: it takes over.
+    if (mine.signal.aborted) {
+        appear();
+
+        return undefined;
+    }
+
     const destination = finalUrl.pathname + finalUrl.search + (finalUrl.hash || new URL(target, location.href).hash);
 
     if (push) {
@@ -295,7 +336,12 @@ const visit = async (target, { push = true, scrollY = 0 } = {}) => {
     unmount();
 
     document.title = doc.title;
+    // Hidden while its script builds it (below). `data-swapped` switches off the CSS entrance of a full
+    // page load, which would otherwise run unseen.
+    outgoing.style.opacity = '0';
+    outgoing.dataset.swapped = '';
     outgoing.replaceChildren(...document.adoptNode(incoming).childNodes);
+    appear();
     currentPath = location.pathname + location.search;
 
     const anchor = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
@@ -315,13 +361,20 @@ const visit = async (target, { push = true, scrollY = 0 } = {}) => {
         main.focus({ preventScroll: true });
     }
 
-    progress.done();
-
     // One tick, so Alpine has initialised the new markup (x-data drawers, modals) before the
     // page module looks for it, as it has on a full page load.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await sleep(0);
 
-    await mount(namesIn(doc));
+    await mount(names);
+    await settled(outgoing, mine.signal);
+
+    // A newer visit owns the page area (and the progress bar) now.
+    if (mine.signal.aborted) {
+        return undefined;
+    }
+
+    reveal(outgoing);
+    progress.done();
 
     document.dispatchEvent(new CustomEvent('soft-nav:load', { detail: { url: destination } }));
 

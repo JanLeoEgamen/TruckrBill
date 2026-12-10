@@ -36,7 +36,8 @@ $widthClasses = [
 ][$size ?? 'lg'];
 
 $side  = $placement === 'right' ? 'right-0' : 'left-0';
-$slide = $placement === 'right' ? 'translate-x-full' : '-translate-x-full';
+// A little further than its own width, so neither the closed panel nor its shadow shows at the screen's edge.
+$slide = $placement === 'right' ? 'translate-x-[calc(100%+4rem)]' : '-translate-x-[calc(100%+4rem)]';
 @endphp
 
 <div

@@ -19,8 +19,8 @@
  */
 import { forgetChanges } from './unsaved-guard';
 
-const SIGNED_OUT = 'truckerbill.signed-out';
-const PENDING = 'truckerbill.sign-out-pending';
+const SIGNED_OUT = 'truckrbill.signed-out';
+const PENDING = 'truckrbill.sign-out-pending';
 
 const loginUrl = () => document.querySelector('meta[name="login-url"]')?.content || null;
 

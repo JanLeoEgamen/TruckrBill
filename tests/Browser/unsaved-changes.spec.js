@@ -43,16 +43,16 @@ test('closing a drawer or leaving the page asks only when something was typed', 
     await expect(backdrop).toHaveAttribute('aria-hidden', 'true');
 
     // A form on a page, left through the sidebar and with Back.
-    await page.locator('#app-sidebar a[title="System Configuration"]').click();
+    await page.locator('#app-sidebar a[data-label="System Configuration"]').click();
     await page.locator('#settings-form input[name="app_name"]').fill('Changed name');
-    await page.locator('#app-sidebar a[title="Dashboard"]').click();
+    await page.locator('#app-sidebar a[data-label="Dashboard"]').click();
     await dialog.locator('[data-confirm-no]').click();
     await expect(page).toHaveURL(/settings/);
     await page.goBack();
     await dialog.locator('[data-confirm-no]').click();
     await expect(page).toHaveURL(/settings/);
     await expect(page.locator('#settings-form input[name="app_name"]')).toHaveValue('Changed name');
-    await page.locator('#app-sidebar a[title="Dashboard"]').click();
+    await page.locator('#app-sidebar a[data-label="Dashboard"]').click();
     await dialog.locator('[data-confirm-yes]').click();
     await expect(page).toHaveURL(/dashboard/);
 });

@@ -1,6 +1,6 @@
 # Architecture
 
-**Truckerbill** is a new product built on the platform shell of the Cucina Ordering Management System: the same architecture and development style, with the ordering domain removed. The shell holds everything a business app needs before its own domain exists: sign in (form, Google, email invites), users, roles and permissions, System Configuration (branding, colour theme, notification switches, public pages), notifications, the audit trail, soft navigation and the themed UI. **The product's own domain is not designed yet**; when it is, it is added as modules on top of this shell (see *Adding a module*).
+**TruckrBill** is a new product built on the platform shell of the Cucina Ordering Management System: the same architecture and development style, with the ordering domain removed. The shell holds everything a business app needs before its own domain exists: sign in (form, Google, email invites), users, roles and permissions, System Configuration (branding, colour theme, notification switches, public pages), notifications, the audit trail, soft navigation and the themed UI. **The product's own domain is not designed yet**; when it is, it is added as modules on top of this shell (see *Adding a module*).
 
 ## Stack
 

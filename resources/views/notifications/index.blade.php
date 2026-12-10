@@ -1,12 +1,12 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex items-center justify-between gap-3">
+        <div class="mx-auto flex max-w-[44rem] items-center justify-between gap-3">
             <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                    <h2 class="text-xl font-semibold text-gray-900 dark:text-white">{{ __('Notifications') }}</h2>
+                <div class="flex min-h-11 items-center gap-2">
+                    <h2 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{{ __('Notifications') }}</h2>
                     <x-module-guide />
                 </div>
-                <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                <p class="-mt-1 text-sm text-gray-500 dark:text-gray-400">
                     {{ $unread > 0 ? trans_choice('{1} 1 unread|[2,*] :count unread', $unread, ['count' => $unread]) : __('You are all caught up.') }}
                 </p>
             </div>
@@ -15,7 +15,7 @@
                 <form method="POST" action="{{ route('notifications.read-all') }}" class="shrink-0">
                     @csrf
                     <button type="submit"
-                            class="header-pill header-pill-quiet">
+                            class="header-pill border-transparent bg-indigo-600 text-white">
                         {{ __('Mark all as read') }}
                     </button>
                 </form>
@@ -25,7 +25,7 @@
 
     <div class="container mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
         @if ($notifications->isEmpty() && $notifications->currentPage() === 1)
-            <div class="rounded-xl border border-gray-200 bg-white p-10 text-center dark:border-gray-700 dark:bg-gray-800">
+            <div class="rounded-2xl bg-white p-10 text-center shadow-card dark:bg-gray-800">
                 <svg class="mx-auto h-10 w-10 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
                 </svg>

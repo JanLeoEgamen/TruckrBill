@@ -22,7 +22,7 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+                sans: ['Inter', ...defaultTheme.fontFamily.sans],
             },
 
             /*
@@ -69,17 +69,20 @@ export default {
                     on: 'rgb(var(--accent-on) / <alpha-value>)',
                 },
 
+                // Cool, near-neutral grays: the page is a pale wash of the THEME colour (app.css, body::before), so the
+                // neutrals underneath must not fight it with a warm cast.
                 gray: {
-                    50: '#f7f6f2',
-                    100: '#efede7',
-                    200: '#e4e1d8',
-                    300: '#d0ccc0',
-                    400: '#9a9793',
-                    500: '#6b6a64',
-                    600: '#55544e',                    700: '#3a3933',
-                    800: '#23221e',
-                    900: '#141413',
-                    950: '#0d0d0c',
+                    50: '#f5f7fa',
+                    100: '#edf0f4',
+                    200: '#e0e5eb',
+                    300: '#cbd2db',
+                    400: '#98a2b0',
+                    500: '#677282',
+                    600: '#4f5967',
+                    700: '#353d49',
+                    800: '#1f252e',
+                    900: '#131820',
+                    950: '#0b0e13',
                 },
 
                 // The BRAND scale. Its values are CSS variables printed on every page by the Theme class (app/Support)
@@ -100,10 +103,16 @@ export default {
                 },
             },
 
-            // Softer, warmer than Tailwind's greys: cards float on the paper.
+            // Rounder cards with a thin edge in the THEME colour (--brand-500) and a faint tinted drop, so the colour
+            // picked in System Configuration shows on the borders.
+            borderRadius: {
+                '2xl': '1.25rem',
+                '3xl': '1.5rem',
+            },
+
             boxShadow: {
-                card: '0 1px 2px rgb(23 23 15 / 0.04), 0 8px 24px -8px rgb(23 23 15 / 0.10)',
-                'card-lift': '0 2px 4px rgb(23 23 15 / 0.05), 0 16px 32px -12px rgb(23 23 15 / 0.18)',
+                card: '0 0 0 1px rgb(var(--brand-500) / 0.24), 0 12px 30px -22px rgb(var(--brand-600) / 0.3)',
+                'card-lift': '0 0 0 1px rgb(var(--brand-500) / 0.55), 0 20px 40px -24px rgb(var(--brand-600) / 0.35)',
             },
 
             /*

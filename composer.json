@@ -2,7 +2,7 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "laravel/laravel",
     "type": "project",
-    "description": "Truckerbill: a Laravel platform shell (accounts, roles, settings, audit trail, notifications) that a new domain is built on.",
+    "description": "TruckrBill: a Laravel platform shell (accounts, roles, settings, audit trail, notifications) that a new domain is built on.",
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {

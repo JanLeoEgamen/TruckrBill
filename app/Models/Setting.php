@@ -36,7 +36,7 @@ class Setting
 
     // What the name is until an admin changes it: the name of the product, not .env's APP_NAME
     // (which is Laravel's "Laravel" on a fresh install).
-    public const DEFAULT_APP_NAME = 'Truckerbill';
+    public const DEFAULT_APP_NAME = 'TruckrBill';
 
     // The colour theme (a key of config/themes.php), read through the Theme class in App\Support.
     public const THEME_ACCENT = 'theme.accent';
@@ -84,7 +84,7 @@ class Setting
         self::APP_NAME => self::DEFAULT_APP_NAME,
         self::APP_LOGO => '',
         // The original ink look until an admin picks a colour (an unknown value also reads as this).
-        self::THEME_ACCENT => 'ink',
+        self::THEME_ACCENT => 'sky',
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',

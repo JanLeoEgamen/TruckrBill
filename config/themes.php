@@ -8,7 +8,7 @@
 // text on it. The page itself (the warm paper / gray scale) never changes. Dark mode has its own accent
 // (a lighter shade, so a solid button does not vanish on the dark page) and its own text on it.
 //
-// `ink` is the original look (no colour: near-black on paper, mist on the dark page) and the default.
+// `sky` is the default: a light blue. `ink` is the original look (no colour: near-black, mist on the dark page).
 // The others come from Tailwind's own palettes; the shade used as 600 is the first one (600..800) that
 // keeps white text at 4.5:1 or better, so every button stays readable. `hero` (the big dark panels) is optional: without it
 // it is the accent DEEPENED (Theme::deepen(), 45% towards black), so a panel is a rich shade of the colour, not near-black. A theme may also carry a `gradient` (from / to for the light page,
@@ -16,7 +16,7 @@
 // and the hero panels are painted with it, and `accent` stays its first colour for borders, rings and text. To add a theme add a block here:
 // nothing else needs to change (the dropdown, the preview and the validation read this file).
 return [
-    'default' => 'ink',
+    'default' => 'sky',
 
     'themes' => [
         'ink' => [

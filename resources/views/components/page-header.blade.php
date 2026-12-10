@@ -20,8 +20,9 @@
     'actionId' => null,
 ])
 
-<div class="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-    <div class="flex items-center gap-2">
+<div class="flex flex-wrap items-center justify-between gap-3">
+    {{-- min-h-11 = the buttons' height: the title sits at the same place with or without them. --}}
+    <div class="flex min-h-11 items-center gap-2">
         <h2 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{{ $title }}</h2>
         <x-module-guide />
     </div>
@@ -29,13 +30,13 @@
     {{-- Optional secondary actions (e.g. the masterlist's "Manage Types"); they are
          not the page's primary action, so they must not carry `data-fab`. --}}
     @if (! $slot->isEmpty())
-        <div class="flex items-center gap-2 sm:ml-auto sm:mr-3">{{ $slot }}</div>
+        <div class="ml-auto flex items-center gap-3">{{ $slot }}</div>
     @endif
 
     @if ($actionLabel && $actionId)
         <button type="button" id="{{ $actionId }}" data-fab
                 aria-label="{{ $actionLabel }}" title="{{ $actionLabel }}"
-                class="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 z-40 inline-flex h-14 w-14 animate-pop items-center justify-center gap-2 rounded-full sm:rounded-xl border border-accent bg-accent text-sm font-normal text-accent-on shadow-card-lift sm:shadow-md transition duration-200 hover:-translate-y-0.5 hover:bg-accent-hover sm:animate-none focus:outline-none focus:ring-4 focus:ring-gray-300 sm:static sm:z-auto sm:h-auto sm:w-auto sm:px-6 sm:py-3.5 dark:focus:ring-gray-600">
+                class="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 z-40 inline-flex h-14 w-14 animate-pop items-center justify-center gap-2 rounded-full border border-accent bg-accent text-sm font-normal text-accent-on shadow-card-lift sm:shadow-md transition duration-200 hover:-translate-y-0.5 hover:bg-accent-hover sm:animate-none focus:outline-none focus:ring-4 focus:ring-gray-300 sm:static sm:z-auto sm:h-11 sm:w-auto sm:px-5 dark:focus:ring-gray-600">
             <svg class="h-6 w-6 sm:h-5 sm:w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M12 4v16m8-8H4" />
             </svg>

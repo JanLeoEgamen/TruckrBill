@@ -5,9 +5,9 @@
 --}}
 @php
     $signedIn = auth()->check();
-    // The two buttons on the ink hero: mist fill, and a white outline.
-    $heroPrimary = 'inline-flex items-center justify-center gap-2 rounded-full bg-mist px-6 py-3 text-sm font-semibold text-ink shadow-sm transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-white/30';
-    $heroOutline = 'inline-flex items-center justify-center gap-2 rounded-full border border-white/30 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10 focus:outline-none focus:ring-4 focus:ring-white/20';
+    // The two buttons on the hero: the one with the theme's border, and a quiet one.
+    $heroPrimary = 'inline-flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-on shadow-sm transition focus:outline-none focus:ring-4 focus:ring-indigo-200';
+    $heroOutline = 'inline-flex items-center justify-center gap-2 rounded-full border border-gray-300 px-6 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="motion-safe:scroll-smooth">
@@ -20,7 +20,7 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
 
         @include('layouts.theme-script')
 
@@ -32,7 +32,7 @@
 
         <main class="mx-auto max-w-6xl space-y-6 px-4 pb-16 pt-4 sm:px-6 lg:px-8">
             {{-- Hero --}}
-            <section class="relative overflow-hidden rounded-3xl bg-hero p-7 text-white shadow-card sm:p-12 lg:p-14 dark:bg-gray-800 dark:ring-1 dark:ring-white/10">
+            <section class="accent-frame relative overflow-hidden rounded-3xl p-7 sm:p-12 lg:p-14">
                 <div class="relative z-10 max-w-2xl">
                     <h1 class="animate-fade-up text-4xl font-bold leading-[1.1] tracking-tight sm:text-6xl lg:text-7xl">
                         {{ \App\Models\Setting::appName() }}
@@ -57,8 +57,8 @@
                 </div>
 
                 {{-- Soft rings behind the content, so the hero is not a flat block. --}}
-                <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full border border-white/10" aria-hidden="true"></div>
-                <div class="pointer-events-none absolute -bottom-32 right-16 h-80 w-80 rounded-full border border-white/10" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full border border-indigo-200 dark:border-gray-700" aria-hidden="true"></div>
+                <div class="pointer-events-none absolute -bottom-32 right-16 h-80 w-80 rounded-full border border-indigo-200 dark:border-gray-700" aria-hidden="true"></div>
             </section>
         </main>
 

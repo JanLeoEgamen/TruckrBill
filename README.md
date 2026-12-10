@@ -1,4 +1,4 @@
-# Truckerbill
+# TruckrBill
 
 A Laravel 12 platform shell: sign-in (form, Google, email invites), users and roles with a privilege
 ceiling, System Configuration (name, logo, colour theme, notifications, public pages), an audit trail,
