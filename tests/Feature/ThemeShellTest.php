@@ -122,12 +122,12 @@ class ThemeShellTest extends TestCase
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
 
-        foreach (['dashboard', 'roles.index', 'users.index', 'settings.index', 'audit-logs.index'] as $route) {
+        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'audit-logs.index'] as $route) {
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // Five pages, and the logo above them that also leads home.
-        $this->assertSame(6, substr_count($sidebar, '<a '));
+        // Nine pages, and the logo above them that also leads home.
+        $this->assertSame(10, substr_count($sidebar, '<a '));
         $this->assertStringContainsString('sidebar-brand', $sidebar);
         $this->assertStringContainsString(Setting::appName(), $sidebar);
         // The one button is the circle that collapses the menu.

@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
         // from .env, and the developer login on a local setup). A module with starter data of its
         // own (lookup lists, default rows) adds its seeder here.
         $this->call(PermissionSeeder::class);
+        $this->call(BusinessRoleSeeder::class);
         $this->call(UserSeeder::class);
     }
 }

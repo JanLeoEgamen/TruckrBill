@@ -16,7 +16,7 @@
 // and the hero panels are painted with it, and `accent` stays its first colour for borders, rings and text. To add a theme add a block here:
 // nothing else needs to change (the dropdown, the preview and the validation read this file).
 return [
-    'default' => 'sky',
+    'default' => 'emerald',
 
     'themes' => [
         'ink' => [

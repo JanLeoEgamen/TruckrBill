@@ -1,0 +1,312 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Bill;
+use App\Models\Role;
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\BillFlow;
+use App\Support\BosExport;
+use Database\Seeders\BusinessRoleSeeder;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\MakesTruckingData;
+use Tests\TestCase;
+
+class BillingFlowTest extends TestCase
+{
+    use MakesTruckingData;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seedPermissions();
+        $this->seed(BusinessRoleSeeder::class);
+        $this->makeTruckingData();
+        Storage::fake('local');
+        $this->travelTo('2026-12-09 09:00:00'); // a Wednesday
+    }
+
+    public function test_the_whole_process_from_schedule_to_payment(): void
+    {
+        $logistics = $this->person('Logistics');
+        $depot = $this->person('Depot');
+        $manager = $this->person('Manager');
+        $finance = $this->person('Finance');
+        $trucker = $this->person('Trucker', $this->truckerId);
+
+        // 1-2. Logistics uploads the schedule.
+        $csv = "delivery_date,depot,plate_number,store_code,total_boxes\n12/4/2026,STA ROSA,ABC 1234,100,50\n12/4/2026,STA ROSA,ABC 1234,100,\n12/4/2026,STA ROSA,ABC 1234,200,\n";
+        $preview = $this->actingAs($logistics)->post(route('schedule.preview'), ['file' => UploadedFile::fake()->createWithContent('schedule.csv', $csv)]);
+        parse_str(parse_url($preview->headers->get('Location'), PHP_URL_QUERY), $query);
+        $this->get(route('schedule.create', $query))->assertOk()->assertSee('Everything checks out.');
+        $this->post(route('schedule.store'), ['token' => $query['preview']])->assertRedirect();
+
+        $trip = DB::table('trips')->sole();
+        $this->assertSame('pending', $trip->status);
+        // The repeated row is one stop, and the trip takes the higher of the two prices.
+        $this->assertSame(2, DB::table('trip_stops')->where('trip_id', $trip->id)->count());
+        $this->assertEquals(4400, $trip->rate);
+
+        // 3. The trucker confirms.
+        $this->actingAs($trucker)->post(route('trips.confirm', $trip->id))->assertSessionHasNoErrors();
+
+        // 4. The depot dispatches (signature), marks the stores and closes.
+        $png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        $this->actingAs($depot)->post(route('trips.dispatch', $trip->id), ['signature' => $png])->assertSessionHasNoErrors();
+        $stops = DB::table('trip_stops')->where('trip_id', $trip->id)->pluck('id');
+        $this->post(route('trips.close', $trip->id))->assertSessionHasErrors('trip');
+        $this->post(route('trips.results', $trip->id), ['results' => [$stops[0] => 'served', $stops[1] => 'backload']])->assertSessionHasNoErrors();
+        $this->post(route('trips.close', $trip->id))->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('trip_stops')->whereNull('trip_id')->count(), 'The backload waits for a new truck.');
+
+        // 5. The Wednesday run.
+        $this->artisan('bills:generate')->assertSuccessful();
+        $bill = DB::table('bills')->sole();
+        $this->assertSame('TST000001', $bill->number);
+        $this->assertEquals(4400, $bill->subtotal);
+        $this->assertEquals(528, $bill->vat_amount);
+        $this->assertEquals(4928, $bill->total);
+        $this->assertEquals(88, $bill->wtax_amount);
+
+        // 6-9. Trucker, Logistics, Manager, Finance.
+        $this->step($trucker, $bill->id, 'confirm', 'for_logistics');
+        $this->step($logistics, $bill->id, 'approve', 'for_manager');
+        $this->step($manager, $bill->id, 'final-approve', 'for_check');
+        $this->step($finance, $bill->id, 'check', 'awaiting_si');
+
+        // 10. The invoice.
+        $this->step($trucker, $bill->id, 'invoice', 'for_process', ['si_number' => '0148', 'invoice' => UploadedFile::fake()->image('si.jpg')]);
+
+        // 11. BOS file, RFP number, release.
+        $rows = BosExport::rows();
+        $this->assertCount(2, $rows);
+        $this->assertSame('TST000001', $rows[1][19]);
+        $this->assertEquals(4400, $rows[1][12]);
+        $this->actingAs($finance)->get(route('bills.bos-export'))->assertOk()->assertDownload();
+        $this->step($finance, $bill->id, 'process', 'for_release', ['rfp_number' => '88808']);
+        $this->step($finance, $bill->id, 'release', 'for_closing');
+
+        // 12. The trucker has the money.
+        $this->step($trucker, $bill->id, 'receive', 'closed');
+        $this->assertSame(9, DB::table('bill_events')->where('bill_id', $bill->id)->count());
+
+        // Every page of the finished flow renders.
+        $this->actingAs($finance)->get(route('bills.index'))->assertOk()->assertSee('TST000001');
+        $this->get(route('bills.show', $bill->id))->assertOk()->assertSee('4,928.00');
+        $this->actingAs($depot)->get(route('trips.show', $trip->id))->assertOk();
+        $this->actingAs($logistics)->get(route('trips.unassigned'))->assertOk();
+        $this->actingAs($trucker)->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_monday_to_wednesday_deliveries_are_billed_the_following_wednesday(): void
+    {
+        $this->assertSame(['2026-12-03', '2026-12-06'], $this->period());
+
+        // Thursday and Sunday of last week, then Monday and Wednesday of this one.
+        foreach (['2026-12-03', '2026-12-06', '2026-12-07', '2026-12-09'] as $day) {
+            $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => $day]);
+        }
+
+        $billed = fn () => DB::table('trips')->whereNotNull('bill_id')->orderBy('delivery_date')->pluck('delivery_date')
+            ->map(fn ($date) => substr($date, 0, 10))->all();
+
+        $this->artisan('bills:generate')->assertSuccessful();
+        $this->assertSame(['2026-12-03', '2026-12-06'], $billed());
+
+        $this->travelTo('2026-12-16 06:00:00'); // the following Wednesday
+        $this->artisan('bills:generate')->assertSuccessful();
+        $this->assertSame(['2026-12-03', '2026-12-06', '2026-12-07', '2026-12-09'], $billed());
+    }
+
+    public function test_a_trip_outside_the_billing_days_is_pointed_out_and_can_be_billed_by_hand(): void
+    {
+        Setting::setBilling(Setting::BILLING_INCLUDE_OLDER, '0');
+        $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-02']);
+        $logistics = $this->person('Logistics');
+
+        $this->actingAs($logistics)->get(route('bills.index'))->assertOk()->assertSee('1 closed trip delivered before Dec 3 is not billed yet.');
+
+        $this->post(route('bills.generate'), ['from' => '2026-12-07', 'to' => '2026-12-06'])->assertSessionHasErrors('from');
+        $this->post(route('bills.generate'), ['from' => '2026-12-01', 'to' => '2026-12-06'])->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DB::table('bills')->count());
+        $this->get(route('bills.index'))->assertDontSee('not billed yet');
+    }
+
+    public function test_the_billing_days_come_from_system_configuration(): void
+    {
+        Setting::setBilling(Setting::BILLING_FROM_DAY, '1');
+        Setting::setBilling(Setting::BILLING_TO_DAY, '6');
+        $this->assertSame(['2026-11-30', '2026-12-05'], $this->period());
+
+        // Run on the same weekday as the last day: that day is not over, so it is last week's.
+        Setting::setBilling(Setting::BILLING_TO_DAY, '3');
+        $this->assertSame(['2026-11-30', '2026-12-02'], $this->period());
+
+        // One day only.
+        Setting::setBilling(Setting::BILLING_FROM_DAY, '3');
+        $this->assertSame(['2026-12-02', '2026-12-02'], $this->period());
+    }
+
+    public function test_with_the_switch_off_only_the_billing_days_are_taken(): void
+    {
+        Setting::setBilling(Setting::BILLING_INCLUDE_OLDER, '0');
+        $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-02']);
+
+        $this->artisan('bills:generate')->expectsOutputToContain('1 trip(s) delivered before 2026-12-03 are still not billed.')->assertSuccessful();
+
+        $this->assertNull(DB::table('trips')->value('bill_id'));
+    }
+
+    public function test_the_schedule_runs_on_the_chosen_day(): void
+    {
+        $event = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'bills:generate'));
+
+        $this->assertSame('0 6 * * *', $event->expression);
+        $this->assertTrue($event->filtersPass($this->app), 'Wednesday is the default');
+
+        $this->travelTo('2026-12-11 06:00:00'); // Friday
+        $this->assertFalse($event->filtersPass($this->app));
+
+        Setting::setBilling(Setting::BILLING_RUN_DAY, '5');
+        $this->assertTrue($event->filtersPass($this->app));
+    }
+
+    public function test_request_adjustment_returns_the_bill_and_resubmit_starts_the_approvals_again(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $logistics = $this->person('Logistics');
+        $manager = $this->person('Manager');
+        $tripId = DB::table('trips')->value('id');
+
+        DB::table('bills')->where('id', $billId)->update(['status' => 'for_manager']);
+
+        // A reason is required.
+        $this->actingAs($manager)->post(route('bills.request-adjustment', $billId))->assertSessionHasErrors('reason');
+        $this->step($manager, $billId, 'request-adjustment', 'returned', ['reason' => 'Rate is wrong']);
+
+        $this->actingAs($logistics)->get(route('bills.show', $billId))->assertOk()->assertSee('Save adjustment');
+        $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasNoErrors();
+        $this->assertEquals(3920, DB::table('bills')->value('total'));
+
+        $this->step($logistics, $billId, 'resubmit', 'waiting_trucker', ['reason' => 'Rate fixed']);
+    }
+
+    public function test_disapprove_archives_the_bill_and_frees_its_trips(): void
+    {
+        $billId = $this->billedTrip(4000);
+        DB::table('bills')->where('id', $billId)->update(['status' => 'for_logistics']);
+
+        $this->step($this->person('Logistics'), $billId, 'disapprove', 'archived', ['reason' => 'Wrong week']);
+
+        $this->assertNull(DB::table('trips')->value('bill_id'));
+
+        // The trip can be billed again, under a new number.
+        $result = Bill::generate(...Bill::weeklyRange());
+        $this->assertSame('TST000002', $result['bills'][0]['number']);
+    }
+
+    public function test_a_trucker_without_vat_and_a_changed_vat_rate(): void
+    {
+        Setting::setBilling(Setting::BILLING_WTAX_RATE, '5');
+        DB::table('truckers')->update(['vat_code' => 'VATIX']);
+
+        $this->billedTrip(1000);
+        $bill = DB::table('bills')->sole();
+
+        $this->assertEquals(0, $bill->vat_amount);
+        $this->assertEquals(1000, $bill->total);
+        $this->assertEquals(50, $bill->wtax_amount);
+    }
+
+    public function test_a_trip_with_no_rate_or_after_the_billing_days_is_not_billed(): void
+    {
+        $this->trip(['status' => 'closed', 'rate' => null, 'delivery_date' => '2026-12-04']);
+        $this->trip(['status' => 'closed', 'rate' => 900, 'delivery_date' => '2026-12-08']);
+
+        $result = Bill::generate(...Bill::weeklyRange());
+
+        $this->assertSame([], $result['bills']);
+        $this->assertSame(1, $result['no_rate']);
+    }
+
+    public function test_a_step_is_refused_without_its_permission_or_in_the_wrong_status(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $nobody = $this->userWith();
+        $viewer = $this->userWith('view bills');
+
+        foreach (array_keys(BillFlow::STEPS) as $step) {
+            $this->actingAs($nobody)->post(route('bills.' . $step, $billId))->assertForbidden();
+            $this->actingAs($viewer)->post(route('bills.' . $step, $billId))->assertForbidden();
+        }
+
+        // The bill waits for the trucker: Logistics cannot approve it yet, nor confirm it for them.
+        $logistics = $this->person('Logistics');
+        $this->actingAs($logistics)->post(route('bills.approve', $billId))->assertSessionHasErrors('bill');
+        $this->post(route('bills.confirm', $billId))->assertForbidden();
+
+        $this->actingAs($viewer)->post(route('bills.generate'), ['to' => '2026-12-06'])->assertForbidden();
+        $this->get(route('bills.bos-export'))->assertForbidden();
+        $this->post(route('bills.adjustment', $billId))->assertForbidden();
+        $this->post(route('bills.trips.rate', [$billId, 1]))->assertForbidden();
+        $this->delete(route('bills.trips.destroy', [$billId, 1]))->assertForbidden();
+
+        $this->assertSame('waiting_trucker', DB::table('bills')->value('status'));
+    }
+
+    public function test_a_trucker_only_reaches_their_own_company(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $tripId = DB::table('trips')->value('id');
+        $otherCompany = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+        $stranger = $this->person('Trucker', $otherCompany);
+        $unlinked = $this->person('Trucker');
+
+        foreach ([$stranger, $unlinked] as $user) {
+            $this->actingAs($user)->get(route('bills.show', $billId))->assertNotFound();
+            $this->post(route('bills.confirm', $billId))->assertNotFound();
+            $this->get(route('trips.show', $tripId))->assertNotFound();
+            $this->get(route('bills.index'))->assertOk()->assertDontSee('TST000001');
+            $this->get(route('trips.index'))->assertOk()->assertDontSee('ABC 1234');
+        }
+    }
+
+    private function period(): array
+    {
+        return array_map(fn ($date) => $date->toDateString(), Bill::period());
+    }
+
+    private function person(string $role, ?int $truckerId = null): User
+    {
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        if ($truckerId) {
+            DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
+        }
+
+        return $user->fresh();
+    }
+
+    private function step(User $user, int $billId, string $step, string $expected, array $input = []): void
+    {
+        $this->actingAs($user)->post(route('bills.' . $step, $billId), $input)->assertSessionHasNoErrors();
+
+        $this->assertSame($expected, DB::table('bills')->where('id', $billId)->value('status'), "After {$step}");
+    }
+
+    private function billedTrip(float $rate): int
+    {
+        $this->trip(['status' => 'closed', 'rate' => $rate, 'delivery_date' => '2026-12-04']);
+
+        return Bill::generate(...Bill::weeklyRange())['bills'][0]['id'];
+    }
+}

@@ -1,0 +1,109 @@
+<x-app-layout>
+    @php
+        $canEdit = auth()->user()->can('edit masterlists');
+        $listed = array_filter($definition['fields'], fn (array $field) => $field['list'] ?? false);
+        $columns = [];
+
+        foreach ($listed as $name => $field) {
+            $columns[] = ['data' => isset($field['from']) ? $name . '_label' : $name, 'type' => $field['type']];
+        }
+
+        $th = 'border-b border-gray-100 bg-transparent px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 whitespace-nowrap dark:border-gray-700 dark:text-gray-400';
+        $cancelButton = 'rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200';
+        $singular = $definition['singular'];
+    @endphp
+
+    <x-slot name="header">
+        <x-page-header title="{{ __($definition['title']) }}"
+                       :action-label="$canEdit ? __('Add :record', ['record' => mb_strtolower($singular)]) : null"
+                       :action-id="$canEdit ? 'create-record' : null" />
+    </x-slot>
+
+    <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+        <nav data-soft-nav aria-label="{{ __('Master data') }}" class="flex flex-wrap gap-2">
+            @foreach (config('masterlists.types') as $slug => $other)
+                <a href="{{ route($slug . '.index') }}" @if ($slug === $type) aria-current="page" @endif
+                   class="rounded-full border px-4 py-2 text-sm font-medium transition {{ $slug === $type ? 'border-accent bg-accent text-accent-on' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">{{ __($other['title']) }}</a>
+            @endforeach
+        </nav>
+
+        <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
+            <x-ui.table-toolbar :export-title="__($definition['title'])" :views="[]" />
+
+            <div class="overflow-x-auto">
+            <table id="masterlist-table" data-endpoint="{{ route($type . '.index') }}" data-paged="{{ $paged ? '1' : '0' }}" data-fields='@json($columns)'
+                   class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <thead class="bg-gray-50/70 dark:bg-gray-900/40">
+                    <tr>
+                        <th scope="col" data-no-export class="{{ $th }} w-12">#</th>
+                        @foreach ($listed as $field)
+                            <th scope="col" class="{{ $th }}">{{ __($field['label']) }}</th>
+                        @endforeach
+                        <th scope="col" data-no-export class="{{ $th }} text-right">{{ __('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 bg-white dark:divide-gray-700 dark:bg-gray-800"></tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+
+    @if ($canEdit)
+        @foreach (['create' => __('Add :record', ['record' => mb_strtolower($singular)]), 'edit' => __('Edit :record', ['record' => mb_strtolower($singular)])] as $mode => $heading)
+            <x-ui.drawer name="{{ $mode }}-record-drawer" placement="right" size="lg">
+                <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ $heading }}</h3>
+                    <button type="button" class="rounded-full border border-gray-200 p-2.5 text-gray-500 transition hover:bg-gray-100 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700" x-on:click="show = false">
+                        <span class="sr-only">{{ __('Close') }}</span>
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12" /></svg>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-6">
+                    <div id="{{ $mode }}-record-errors" class="mb-4 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"></div>
+
+                    <form id="{{ $mode }}-record-form" method="POST" action="{{ route($type . '.store') }}" data-drawer="{{ $mode }}-record-drawer"
+                          data-confirm-title="{{ $mode === 'create' ? __('Confirm add') : __('Confirm changes') }}"
+                          data-confirm-message="{{ $mode === 'create' ? __('Add this record?') : __('Save the changes to this record?') }}"
+                          data-confirm-label="{{ $mode === 'create' ? __('Add') : __('Save') }}"
+                          class="space-y-4">
+                        @csrf
+                        @if ($mode === 'edit')
+                            <input type="hidden" name="_method" value="PUT">
+                        @endif
+
+                        @foreach ($definition['fields'] as $name => $field)
+                            @php($required = str_contains($field['rules'], 'required'))
+                            <div>
+                                <label for="{{ $mode }}-{{ $name }}" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __($field['label']) }}</label>
+                                @if ($field['type'] === 'select')
+                                    <select name="{{ $name }}" id="{{ $mode }}-{{ $name }}" @required($required) class="work-input pr-10">
+                                        <option value="">{{ __('Choose…') }}</option>
+                                        @foreach ($options[$name] as $value => $label)
+                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input type="{{ $field['type'] }}" name="{{ $name }}" id="{{ $mode }}-{{ $name }}" @required($required)
+                                           @if ($field['type'] === 'number') step="any" min="0" @endif autocomplete="off" class="work-input">
+                                @endif
+                            </div>
+                        @endforeach
+
+                        <div class="flex justify-end gap-3 pt-2">
+                            <button type="button" class="{{ $cancelButton }}" x-on:click="show = false">{{ __('Cancel') }}</button>
+                            <x-work.button>{{ $mode === 'create' ? __('Add') : __('Save') }}</x-work.button>
+                        </div>
+                    </form>
+                </div>
+            </x-ui.drawer>
+        @endforeach
+
+        <x-edit-confirmation-modal />
+        <x-delete-confirmation-modal />
+    @endif
+
+    @push('scripts')
+        <x-page-module name="masterlists" />
+    @endpush
+</x-app-layout>

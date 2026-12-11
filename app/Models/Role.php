@@ -22,13 +22,32 @@ class Role extends SpatieRole
         'view audit-logs',
         // The search box that jumps to a page. Not for the Customer role.
         'view quick-links',
+        'view masterlists', 'edit masterlists',
+        // "view trips" / "view bills" see every company; "confirm …" is the trucker side (own company only).
+        // (No apostrophes in this list: scripts/harness.php reads every quoted string as a permission.)
+        'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips',
+        'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
+        'view work-queue',
     ];
 
     // How the roles page groups the permissions: section => the resources in it
     // (the words after the action in a permission name). Only the picker's layout;
     // nothing is checked against it.
     public const PERMISSION_SECTIONS = [
+        'Operations' => ['trips', 'bills', 'masterlists', 'work-queue'],
         'Administration' => ['roles', 'users', 'settings', 'audit-logs', 'quick-links'],
+    ];
+
+    // The account of a trucking company (users.trucker_id says which).
+    public const TRUCKER = 'Trucker';
+
+    // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
+    public const BUSINESS_ROLES = [
+        self::TRUCKER => ['confirm trips', 'confirm bills', 'view work-queue'],
+        'Logistics' => ['view trips', 'upload trips', 'manage trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view work-queue'],
+        'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'view masterlists', 'view work-queue'],
+        'Manager' => ['view trips', 'view bills', 'approve-final bills', 'view work-queue'],
+        'Finance' => ['view bills', 'process bills', 'view masterlists', 'view work-queue'],
     ];
 
     // The seeded role that holds every permission.

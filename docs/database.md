@@ -28,10 +28,28 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 | `cache`, `cache_locks` | Used only when `CACHE_STORE=database` (default is `file`). |
 | `jobs`, `job_batches`, `failed_jobs` | The queue (`QUEUE_CONNECTION=database`): notifications, emails, Google Chat messages, invitations. `failed_jobs` is the first place to look for "I got no notification"; failed rows are pruned after a week. |
 
+### Trucking
+Money is `decimal(10,2)`. Master data is soft deleted.
+
+| Table | Columns / notes |
+|---|---|
+| `depots` | `name` (unique), `profit_center` (the BOS cost center). |
+| `truckers` | The trucking companies: `code` (unique; starts the bill number), `company_name`, `address`, `bos_code`, `vat_code`, `vat_code_name`, `wtax_code`, `wtax_name`, `gl_account_number`, `gl_account_description`, `contact_name`, `contact_email`. |
+| `drivers` | Drivers and helpers: `code` (unique), `trucker_id`, `name`, `role`, `mobile`, `email`. |
+| `trucks` | `plate_number` (unique), `trucker_id`, `truck_type`, `capacity_pcs`, `capacity_box`, `driver_id`. |
+| `stores` | `code` (unique; the `store_code` of a schedule file), `name`, `address`, `city`, `province`, `location`, `sale_type`. |
+| `rates` | `depot_id`, `truck_type`, `location`, `province`, `city?` (null = whole province), `amount`, `effective_date`. Which one applies: `App\Support\RateFinder`. |
+| `trips` | One truck on one day: `delivery_date`, `depot_id`, `truck_id`, `trucker_id`, `driver_id`, `helper`, `call_time`, `group_number`, `total_boxes`, `total_pcs`, `rate?` (null = no rate found), `rate_locked` (typed by a person: repricing leaves it), `requested_rate`, `status` (`pending`, `rate_requested`, `confirmed`, `declined`, `dispatched`, `closed`, `cancelled`), `reason`, `signature_path`, who / when for confirm, dispatch and close, `bill_id?`. |
+| `trip_stops` | `trip_id?` (null = waiting for a truck), `store_id`, `depot_id`, `delivery_date`, `rate`, `result` (null, `served`, `backload`), `remarks`. |
+| `bills` | `number` (unique: trucker code + 6 digits), `trucker_id`, `period_start` / `period_end`, `status` (`App\Support\BillFlow::STATUSES`), `is_vat`, `vat_rate`, `wtax_rate` (**copied** from the settings when the bill is made), `subtotal`, `vat_amount`, `total`, `wtax_amount`, `adjustment_amount`, `adjustment_remarks`, `si_number`, `si_path`, `rfp_number`, `reason`. |
+| `bill_events` | The history of a bill: `bill_id` (cascade), `user_id?` (null = the app), `action`, `status`, `remarks`, `created_at`. |
+
+`users.trucker_id?` says which company an account signs in for.
+
 ### Settings, notifications, audit
 | Table | Columns / notes |
 |---|---|
-| `settings` | System configuration, one row per key: `key` (primary), `value?` (text), timestamps. **No soft delete**: a setting is replaced, and an unsaved key falls back to `Setting::DEFAULTS`. Read through `Setting::get()` (ONE cached array, never `DB::table('settings')` for a read). Keys: `app.name` (default *TruckrBill*), `app.logo` (path on the `public` disk, empty = built-in mark), `theme.accent` (default `sky`; a key of `config/themes.php`), `notifications.watchers` (JSON list of user ids), `notifications.email_enabled`, `notifications.google_chat_enabled` (`0` / `1`, default `0`), `support.content` / `support.email` / `support.phone` / `support.hours`, `privacy_policy.content` / `privacy_policy.contact_email`, `terms_of_service.content` / `terms_of_service.contact_email` (empty content = the built-in text). A module adds its keys to `Setting::DEFAULTS`. |
+| `settings` | System configuration, one row per key: `key` (primary), `value?` (text), timestamps. **No soft delete**: a setting is replaced, and an unsaved key falls back to `Setting::DEFAULTS`. Read through `Setting::get()` (ONE cached array, never `DB::table('settings')` for a read). Keys: `app.name` (default *TruckrBill*), `app.logo` (path on the `public` disk, empty = built-in mark), `theme.accent` (default `emerald`; a key of `config/themes.php`), `billing.vat_rate` (`12`), `billing.wtax_rate` (`2`), `billing.vat_code` (`VATINP-S`: truckers with this VAT code get VAT added), `billing.run_day` (`3` = Wednesday), `billing.from_day` (`4` = Thursday) and `billing.to_day` (`7` = Sunday) as ISO weekdays, `billing.include_older` (`1` = the weekly run also takes older unbilled trips, so Monday to Wednesday deliveries are billed the following Wednesday; `0` = only the delivery days), `notifications.watchers` (JSON list of user ids), `notifications.email_enabled`, `notifications.google_chat_enabled` (`0` / `1`, default `0`), `support.content` / `support.email` / `support.phone` / `support.hours`, `privacy_policy.content` / `privacy_policy.contact_email`, `terms_of_service.content` / `terms_of_service.contact_email` (empty content = the built-in text). A module adds its keys to `Setting::DEFAULTS`. |
 | `user_notifications` | In-app notifications, one row per person told (`UserNotification`; **not** Laravel's own `notifications` table): `id`, `user_id` → users (cascade), `type` (≤ 40: `user_registered`, `role_changed`, `password_reset_by_staff`, …), `title` (160), `body?` (500), `url?` (255, a local path), `record_id?`, `read_at?`, `created_at`. Indexes serve the bell's poll (`user_id, read_at, id`) and the list (`user_id, id`); `created_at` serves the daily prune. Every write must `Cache::forget('notifications.state.' . $id)`. |
 | `audit_logs` | The audit trail, one row per thing a person did (`AuditLog`, append only): `id`, `user_id?` + `user_name?` (160) + `user_email?` (191) (**copies**, so the row reads right after the account is deleted; no foreign key), `event` (`auth` / `action` / `view` / `system`), `action` (route name or `METHOD path`), `description` (255, the readable sentence), `subject_type?` / `subject_id?` / `subject_label?` (the record, label copied before the request ran), `method?`, `path?`, `outcome` (`success` / `failed` / `denied` / `error`), `status?` (HTTP), `message?`, `changes?` (JSON `{field: [before, after]}`), `input?` (JSON, secrets `[hidden]`), `ip?`, `user_agent?`, `created_at`. Indexes: user, subject, created_at, event, outcome (each with `id` where it helps sorting). |
 
@@ -42,13 +60,18 @@ users *─* roles *─* permissions         (spatie pivots)
 users 1─* user_notifications            (cascade)
 users 1─* invitations (invited_by)      invitations *─1 roles
 audit_logs → users                      (no foreign key: copies of name / email)
+truckers 1─* trucks, drivers, trips, bills, users
+depots 1─* rates, trips        trips 1─* trip_stops *─1 stores
+bills 1─* trips, bill_events
 ```
-
-A module draws its own tables here when it arrives.
 
 ## Seeding
 
 `php artisan migrate:fresh --seed` (or `db:seed`) runs `DatabaseSeeder`: `PermissionSeeder` (every permission in `Role::PERMISSIONS`, the *Super Admin* role with all of them and the *Customer* role with `Role::CUSTOMER_PERMISSIONS`; it gives **no account** a role) → `UserSeeder` (the owner from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` in `config/seed.php`, and `test@example.com` / `password` only when `APP_ENV` is `local` or `testing`; each becomes Super Admin only when the seeder just created the account). Seeders use `firstOrCreate` / `insertOrIgnore`, so they can be re-run. **Never `env()` in a seeder** (null once config is cached): add a `config/` key.
+
+`DatabaseSeeder` also runs `BusinessRoleSeeder`: the job roles (only the missing ones) and the five depots with their profit centers.
+
+**Starting data** comes from the spreadsheets: `php artisan truckrbill:import <folder> [--dry-run]` reads `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx`. It matches by code / plate / name, so it can be run again. It imports no users or PINs.
 
 **A server with no Super Admin** whose owner address already has an account: after checking that the account really is yours, promote it from the console: `php artisan tinker --execute="App\Models\User::where('email', 'you@your-company.com')->firstOrFail()->assignRole('Super Admin');"`.
 

@@ -45,7 +45,7 @@ class SettingTest extends TestCase
     // and the form must not let the browser refuse a submit over a field in a hidden tab.
     public function test_the_page_is_tabs_in_one_form_and_every_panel_is_in_it(): void
     {
-        $tabs = ['branding', 'notifications', 'public-pages'];
+        $tabs = ['branding', 'billing', 'notifications', 'public-pages'];
 
         foreach ([$this->userWith('view settings'), $this->userWith('view settings', 'edit settings')] as $user) {
             $html = $this->actingAs($user)->get(route('settings.index'))->assertOk()->getContent();
@@ -66,9 +66,38 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'vat_rate', 'wtax_rate', 'vat_code', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
+    }
+
+    public function test_the_billing_days_default_to_a_wednesday_run_of_thursday_to_sunday_and_can_be_changed(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+        $days = fn () => [Setting::billingRunDay(), Setting::billingFromDay(), Setting::billingToDay(), Setting::billingIncludesOlder()];
+
+        $this->assertSame([3, 4, 7, true], $days());
+
+        $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '1', 'bill_from_day' => '1', 'bill_to_day' => '6', 'bill_include_older' => '0']))->assertOk();
+        $this->assertSame([1, 1, 6, false], $days());
+
+        $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '8', 'bill_from_day' => '0']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['bill_run_day', 'bill_from_day']);
+        $this->assertSame([1, 1, 6, false], $days());
+    }
+
+    public function test_the_billing_taxes_can_be_changed_within_limits(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+
+        $this->assertSame([12.0, 2.0, 'VATINP-S'], [Setting::vatRate(), Setting::wtaxRate(), Setting::vatCode()]);
+
+        $this->putJson(route('settings.update'), $this->payload(['vat_rate' => '10', 'wtax_rate' => '1.5', 'vat_code' => 'VAT-X']))->assertOk();
+        $this->assertSame([10.0, 1.5, 'VAT-X'], [Setting::vatRate(), Setting::wtaxRate(), Setting::vatCode()]);
+
+        $this->putJson(route('settings.update'), $this->payload(['vat_rate' => '101', 'wtax_rate' => '-1']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['vat_rate', 'wtax_rate']);
+        $this->assertSame(10.0, Setting::vatRate());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void

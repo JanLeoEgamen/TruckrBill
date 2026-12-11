@@ -1,10 +1,9 @@
 # TruckrBill
 
-Laravel 12 / PHP 8.2 monolith (Blade + Alpine + Tailwind 3 + Vite). It is built on the **platform shell** of the Cucina Ordering
-Management System: the same architecture and development style, with Cucina's ordering domain removed. The shell holds sign in
-(form, Google, email invites), users, roles and permissions (spatie), System Configuration, notifications, the audit trail,
-soft navigation and the themed UI. **The product's own domain is not designed yet**: new modules are added on top of the shell
-(checklist: "Adding a module" in @docs/architecture.md). Overview and conventions: @docs/architecture.md
+Laravel 12 / PHP 8.2 monolith (Blade + Alpine + Tailwind 3 + Vite). **TruckrBill runs a trucking process from delivery
+schedule to payment** (upload, confirm, dispatch, weekly billing, approvals, invoice, payment). It is a new app that does what
+the AppSheet app of the same name does; the two do not sync. Built on the **platform shell** of the Cucina Ordering Management
+System. Plan and business rules: @docs/plan.md . Overview and conventions: @docs/architecture.md
 
 ## Working loop (mandatory)
 
@@ -23,7 +22,9 @@ cp .env.example .env && php artisan key:generate
 php artisan migrate --seed          # owner = SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD in .env; local also gets test@example.com / password (Super Admin)
 php artisan storage:link            # needed for the uploaded logo
 composer dev                        # server + queue worker (notifications,default) + pail logs + vite
-php artisan test                    # PHPUnit (baseline: 404 tests)
+php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
+php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
+php artisan test                    # PHPUnit (baseline: 434 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 php scripts/harness.php             # docs-drift check + tests;  --docs = drift only
@@ -32,6 +33,7 @@ php artisan perf:check              # ON THE SERVER: times a DB commit, a cache 
 php scripts/profile-endpoints.php   # ms + number of DB queries of every GET endpoint; --only=users --sql
 npm run build                       # must pass after frontend changes
 php artisan db:seed --class=PermissionSeeder   # after adding a permission
+php artisan db:seed --class=BusinessRoleSeeder # job roles (Trucker, Logistics, ...) and depots, only what is missing
 php artisan google-chat:test user@example.com  # Chat DMs not arriving? names the failing step (key, token, DM space, test message)
 ```
 
@@ -61,7 +63,12 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 
 - **Handing out access goes through `App\Support\AccessGuard`** (security.md, Privilege rules): a new way to write users, roles or their pivots must ask it, or it reopens privilege escalation (a hidden button is not the check). Never promote an account by its email (registration does not verify it), and never `env()` in a seeder (null once config is cached): add a `config/` key.
 - **"Customer" and its empty permission set are placeholders.** Self-registered users (form or Google) get the Customer role through `User::giveCustomerRole()`; if `PermissionSeeder` has not run the role does not exist and they stay role-less (403 on every gated page), so seed before opening registration. Rename / fill them when the product's end users are known (known-issues P1).
-- **The product has no domain yet.** There is no dashboard widget, no domain page and no domain table: do not assume Cucina's models (`Dish`, `Order`, sessions, companies) exist; the only models are `User`, `Role`, `Setting`, `UserNotification`, `AuditLog`, `Invitation`.
+- **A trucker only sees their own company** (`users.trucker_id`, `Concerns\ScopesToTrucker`): any new page or file route about trips or bills must call `truckerScope()` / `ensureOwn()`. `view trips` / `view bills` mean ALL companies, so never give them to the Trucker role.
+- **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
+- Schedule CSVs from the real source **repeat a store on several rows**: that is one stop, not an error (`ScheduleImport`).
+- **Never `data-columns` (or any DataTables option name) as a data attribute on a `<table>`**: DataTables reads it as configuration and the table silently never fills. PHPUnit cannot see it: open the page.
+- yajra escapes every column by default. A table whose script escapes must call `->escapeColumns([])`, or `A & E` shows as `A &amp; E`.
+- `scripts/harness.php` reads every quoted string inside `Role::PERMISSIONS` as a permission: an apostrophe in a comment there breaks it.
 - Users have `first_name` + `last_name`, **no `name` column**: read `$user->name` (accessor) in PHP and use `User::fullNameSql($alias)` in query builder selects; never select `users.name`.
 - `users.email` is unique **including soft deleted rows**: any code that creates a user from an outside email (Google sign-in) must look with `User::withTrashed()` and refuse a deleted account, or the insert throws a duplicate-key error.
 - `User` is not `MustVerifyEmail`, so the `verified` middleware does nothing.
@@ -102,4 +109,4 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **Email invites** (`Invitation`, `UserController::invite`, `RegisteredUserController`): the role comes from the one-time token in the link, never from the email address, and `AccessGuard` is asked when sending AND when the link is used. A bad token must fail, never fall back to a Customer sign-up. The input is named `invite_token` so the audit trail hides it, and `SendInvitations` stays encrypted and `tries = 1`.
 - **Dashboard widgets** (`config/dashboard.php`, `App\Support\Dashboard`; none yet): every graph / card has its own permission. `@can` only hides markup; **read a widget's data only through `Dashboard::widgetsFor()`**, and give each line that links to a page that page's permission too. Add a permission only together with its widget. A widget query is cached with **no clock inside** (filter by time after the cache); a personal widget takes the user it is given, never an id from a request.
 - **Browser tests** (`tests/Browser/`): every PHP entry point must get the app from `support/app.php`, whose guard keeps them off any real database (never add a script that boots `bootstrap/app.php` itself). They need their own storage folder, not only their own database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
-- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (12 today). Tests set the app name through `config`, never from `.env` (a developer's `GOOGLE_CHAT_APP_NAME` leaked into a test once).
+- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (27 today). Tests set the app name through `config`, never from `.env` (a developer's `GOOGLE_CHAT_APP_NAME` leaked into a test once).

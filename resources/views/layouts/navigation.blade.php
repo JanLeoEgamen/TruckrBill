@@ -11,6 +11,10 @@
 @php
     $links = [
         ['route' => 'dashboard', 'active' => 'dashboard', 'permission' => null, 'icon' => 'dashboard', 'label' => __('Dashboard')],
+        ['route' => 'trips.index', 'active' => 'trips.*', 'permission' => ['view trips', 'confirm trips'], 'icon' => 'trips', 'label' => __('Trips')],
+        ['route' => 'schedule.create', 'active' => 'schedule.*', 'permission' => 'upload trips', 'icon' => 'upload', 'label' => __('Upload Schedule')],
+        ['route' => 'bills.index', 'active' => 'bills.*', 'permission' => ['view bills', 'confirm bills'], 'icon' => 'bills', 'label' => __('Bills')],
+        ['route' => 'truckers.index', 'active' => ['truckers.*', 'trucks.*', 'drivers.*', 'stores.*', 'rates.*', 'depots.*'], 'permission' => 'view masterlists', 'icon' => 'masterlists', 'label' => __('Master Data')],
         ['route' => 'roles.index', 'active' => 'roles.*', 'permission' => 'view roles', 'icon' => 'roles', 'label' => __('Roles')],
         ['route' => 'users.index', 'active' => 'users.*', 'permission' => 'view users', 'icon' => 'users', 'label' => __('Users')],
         ['route' => 'settings.index', 'active' => 'settings.*', 'permission' => 'view settings', 'icon' => 'settings', 'label' => __('System Configuration')],
@@ -60,12 +64,12 @@
 
     <nav data-soft-nav class="relative" aria-label="{{ __('Main navigation') }}">
         @foreach ($links as $link)
-            @if ($link['permission'] === null || auth()->user()->can($link['permission']))
+            @if ($link['permission'] === null || auth()->user()->canAny((array) $link['permission']))
                 <a href="{{ route($link['route']) }}"
                    data-label="{{ $link['label'] }}"
                    aria-label="{{ $link['label'] }}"
-                   @if (request()->routeIs($link['active'])) aria-current="page" @endif
-                   class="sidebar-link flex items-center gap-3 rounded-2xl text-sm font-medium transition {{ request()->routeIs($link['active']) ? 'bg-accent text-accent-on shadow-sm' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white' }}">
+                   @if (request()->routeIs(...(array) $link['active'])) aria-current="page" @endif
+                   class="sidebar-link flex items-center gap-3 rounded-2xl text-sm font-medium transition {{ request()->routeIs(...(array) $link['active']) ? 'bg-accent text-accent-on shadow-sm' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white' }}">
                     <x-ui.nav-icon :name="$link['icon']" />
                     <span class="sidebar-label">{{ $link['label'] }}</span>
                 </a>

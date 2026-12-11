@@ -1,6 +1,12 @@
 <?php
 
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BillController;
+use App\Http\Controllers\Masterlists\MasterlistController;
+use App\Http\Controllers\Masterlists\TruckerAccountController;
+use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\TripController;
+use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
@@ -63,6 +69,63 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');
     Route::get('/audit-logs/{id}', [AuditLogController::class, 'show'])
         ->whereNumber('id')->name('audit-logs.show');
+
+    // Master data: one controller for all six lists (config/masterlists.php). view / edit masterlists.
+    foreach (array_keys(config('masterlists.types')) as $type) {
+        Route::get("/{$type}", [MasterlistController::class, 'index'])->defaults('type', $type)->name("{$type}.index");
+        Route::post("/{$type}", [MasterlistController::class, 'store'])->defaults('type', $type)->name("{$type}.store");
+        Route::get("/{$type}/{id}/edit", [MasterlistController::class, 'edit'])->defaults('type', $type)->whereNumber('id')->name("{$type}.edit");
+        Route::put("/{$type}/{id}", [MasterlistController::class, 'update'])->defaults('type', $type)->whereNumber('id')->name("{$type}.update");
+        Route::delete("/{$type}/{id}", [MasterlistController::class, 'destroy'])->defaults('type', $type)->whereNumber('id')->name("{$type}.destroy");
+    }
+
+    // Which accounts sign in for a trucking company. Permission: edit users.
+    Route::get('/truckers/{id}/accounts', [TruckerAccountController::class, 'index'])->whereNumber('id')->name('truckers.accounts');
+    Route::post('/truckers/{id}/accounts', [TruckerAccountController::class, 'store'])->whereNumber('id')->name('truckers.accounts.store');
+    Route::delete('/truckers/{id}/accounts/{user}', [TruckerAccountController::class, 'destroy'])->whereNumber(['id', 'user'])->name('truckers.accounts.destroy');
+
+    // Upload the delivery schedule. Permission: upload trips.
+    Route::get('/schedule', [ScheduleController::class, 'create'])->name('schedule.create');
+    Route::get('/schedule/template', [ScheduleController::class, 'template'])->name('schedule.template');
+    Route::post('/schedule/preview', [ScheduleController::class, 'preview'])->name('schedule.preview');
+    Route::post('/schedule', [ScheduleController::class, 'store'])->name('schedule.store');
+
+    // Trips: permissions are checked in the controller; a trucker account only reaches its own.
+    Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
+    Route::get('/trips/unassigned', [TripController::class, 'unassigned'])->name('trips.unassigned');
+    Route::post('/stops/{id}/assign', [TripController::class, 'assign'])->whereNumber('id')->name('stops.assign');
+    Route::prefix('/trips/{id}')->whereNumber('id')->name('trips.')->group(function () {
+        Route::get('/', [TripController::class, 'show'])->name('show');
+        Route::get('/signature', [TripController::class, 'signature'])->name('signature');
+        Route::post('/confirm', [TripController::class, 'confirm'])->name('confirm');
+        Route::post('/decline', [TripController::class, 'decline'])->name('decline');
+        Route::post('/ask-rate', [TripController::class, 'askRate'])->name('ask-rate');
+        Route::post('/answer-rate', [TripController::class, 'answerRate'])->name('answer-rate');
+        Route::post('/rate', [TripController::class, 'rate'])->name('rate');
+        Route::post('/reassign', [TripController::class, 'reassign'])->name('reassign');
+        Route::post('/cancel', [TripController::class, 'cancel'])->name('cancel');
+        Route::post('/stops', [TripController::class, 'addStop'])->name('stops.store');
+        Route::delete('/stops/{stop}', [TripController::class, 'removeStop'])->whereNumber('stop')->name('stops.destroy');
+        Route::post('/dispatch', [TripController::class, 'dispatchTrip'])->name('dispatch');
+        Route::post('/results', [TripController::class, 'results'])->name('results');
+        Route::post('/close', [TripController::class, 'close'])->name('close');
+    });
+
+    // Bills. The buttons of a bill are one route per step of App\Support\BillFlow.
+    Route::get('/bills', [BillController::class, 'index'])->name('bills.index');
+    Route::post('/bills/generate', [BillController::class, 'generate'])->name('bills.generate');
+    Route::get('/bills/bos-export', [BillController::class, 'bosExport'])->name('bills.bos-export');
+    Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
+        Route::get('/', [BillController::class, 'show'])->name('show');
+        Route::get('/invoice-file', [BillController::class, 'invoice'])->name('invoice-file');
+        Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');
+        Route::delete('/trips/{trip}', [BillController::class, 'removeTrip'])->whereNumber('trip')->name('trips.destroy');
+        Route::post('/adjustment', [BillController::class, 'adjustment'])->name('adjustment');
+
+        foreach (array_keys(BillFlow::STEPS) as $step) {
+            Route::post("/{$step}", [BillController::class, 'step'])->defaults('step', $step)->name($step);
+        }
+    });
 
     // Users
     Route::get('/users', [UserController::class, 'index'])->name('users.index');

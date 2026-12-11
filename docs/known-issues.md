@@ -2,13 +2,17 @@
 
 Living list. Add a row when you find a problem you do not fix in the same change; delete the row (and log it in
 [changelog.md](changelog.md)) when it is fixed. Security items (S numbers) live in [security.md](security.md).
-Priority: **P0** fix before any real use · **P1** before go-live · **P2** next sprint · **P3** hygiene. Last review: 2026-12-09 (when the platform shell was cut out of the Cucina ordering system).
+Priority: **P0** fix before any real use · **P1** before go-live · **P2** next sprint · **P3** hygiene. Last review: 2026-12-11 (the trucking modules were added).
 
 ## Product / platform gaps
 
 | ID | Pri | Gap | Evidence |
 |---|---|---|---|
-| P1 | **P1** | **The product's domain is undefined.** The shell has no domain pages, no dashboard widgets, no domain permissions and no seeded domain data. The *Customer* role (what a self-registered account gets) and its empty permission set are **placeholders**: rename `Role::CUSTOMER` / fill `Role::CUSTOMER_PERMISSIONS` when the product's end users are known (the name is looked up by `User::giveCustomerRole()` and `Role::NAME_LOCKED`). Until then a self-registered account signs in and sees an empty dashboard. The landing page, the built-in FAQ and the built-in legal texts are generic shell text. | `Role`, `welcome.blade.php`, `resources/support`, `resources/legal` |
+| P1 | **P2** | **The shell's end-user texts are still generic.** The *Customer* role (what a self-registered account gets) has no permissions; truckers are given the *Trucker* role by staff. Decide whether self-registration stays open. The landing page, the built-in FAQ and the built-in legal texts do not mention trucking, signatures or invoices yet. | `Role`, `welcome.blade.php`, `resources/support`, `resources/legal` |
+| T1 | **P1** | **Business rules to confirm with the team** (the open questions of [plan.md](plan.md) §6): the BOS template's swapped VAT code columns, whether an on-screen signature is enough, how a second trip is priced. | `Bill::generate`, `BosExport` |
+| T2 | **P2** | **Not built yet:** a screen for second-trip uploads, a printable / PDF bill, reminder emails, reports, import of past trips and bills, page guides (`config/guides.php`) for the new pages. | [plan.md](plan.md) |
+| T3 | **P2** | **A trucker is only emailed through a linked account** (Master Data → Truckers → Accounts) and only when email notifications are switched on. A company's contact email alone gets nothing. | `Notifier::work` |
+| T4 | **P3** | Store data from the spreadsheets has broken characters in some addresses ("PARAÃ‘AQUE") and many rows without a customer number (skipped by the import: those stores cannot be used in an upload until added). | `ImportMasterData` |
 | F27 | **P2** | **No erasure of a closed account.** Deleting an account (own or by staff) keeps the row and audit entries, and the email cannot be used again; the Profile page says so. Decide what must be kept and for how long, then build an anonymise step. A module that stores personal records (ID pictures, addresses) needs its own retention rule and prune command (like `audit:prune`) before go-live. | `User::deleteUser` |
 
 ## Functional gaps
@@ -42,10 +46,10 @@ Priority: **P0** fix before any real use · **P1** before go-live · **P2** next
 | Q6 | **P3** | No code-style config; Pint disagrees with the house style, so formatting is manual. |
 | Q9 | **P2** | Google Chat DMs are **unverified against a real Workspace**: the code follows Google's Chat API docs (service account, `chat.bot`, `spaces.findDirectMessage` with `users/{google_id}`) and is tested with Google faked. If `findDirectMessage` does not accept the Google sign-in `sub` as the user id, nobody is messaged (a warning is logged). It also reaches only people who signed in with Google AND added the Chat app. |
 | Q11 | **P3** | The **colour theme** (System Configuration → Branding) is covered by feature tests but **never clicked through in a real browser**: nobody has looked at each theme in light and dark on the tables, drawers and sign in pages, nor pressed Save once to see the page reload. Known leftovers on purpose: the warm gray page / card / text scale and the status dots never change. Look for any hard-coded `bg-gray-900 … dark:bg-mist` pair that was missed (grep) and swap it for `bg-accent text-accent-on`. |
-| Q14 | **P3** | **Everything in the shell was verified on SQLite only** (PHPUnit) plus the Playwright suite on SQLite. A MySQL / MariaDB database (`trucker_bill` in the first developer's `.env`) has not been migrated or seeded by the cleanup; run `migrate --seed` once and click through the pages before relying on it. |
+| Q14 | **P3** | **The tests run on SQLite only** (PHPUnit and Playwright). The local MySQL database was migrated, seeded and imported on 2026-12-11 and the new list queries were run on it; the writing flows (upload, dispatch, billing) have not been run on MySQL. No Playwright spec covers the trucking pages yet. |
 
 ## Suggested order of work
 
-1. **P1:** define the product's domain, then name the end-user role and its permissions.
+1. **T1:** confirm the billing rules with the team, then try the app with real users.
 2. **S3, S8** (security.md): accounts and production defaults before any real server.
 3. **Q2, Q3, Q4**, then the P2 and P3 rows.

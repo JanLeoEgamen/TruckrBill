@@ -13,6 +13,7 @@
         // The tabs, in the order they are drawn. The first one is open until settings.js reads the URL hash.
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
+            'billing' => [__('Billing'), __('Billing days and taxes')],
             'notifications' => [__('Notifications'), __('Email, Google Chat, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -198,6 +199,48 @@
                       </x-settings.card>
 
                       {{-- A module with its own notifications adds a card here, beside the one above. --}}
+                    </x-settings.panel>
+
+                    {{-- When bills are made, which trips they take and their tax rates (App\Models\Bill). --}}
+                    <x-settings.panel id="billing" :title="__('Billing')"
+                        :description="__('Used when a bill is made. Bills that already exist do not change.')">
+                        <x-settings.section :title="__('Weekly billing')"
+                            :description="__('Bills are made automatically once a week, at 6:00 AM, for the closed trips delivered on the days below.')">
+                            @foreach ([
+                                ['bill_run_day', 'bill-run-day', __('Make the bills every'), __('The day the bills are made.'), $billing['run_day']],
+                                ['bill_from_day', 'bill-from-day', __('Bill trips delivered from'), __('The first delivery day, in the days before the bills are made.'), $billing['from_day']],
+                                ['bill_to_day', 'bill-to-day', __('Up to'), __('The last delivery day.'), $billing['to_day']],
+                            ] as [$name, $id, $label, $hint, $chosen])
+                                <x-settings.field :label="$label" :for="$id" :hint="$hint">
+                                    <select name="{{ $name }}" id="{{ $id }}" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                        @foreach (\App\Models\Setting::WEEKDAYS as $number => $weekday)
+                                            <option value="{{ $number }}" @selected($number === $chosen)>{{ __($weekday) }}</option>
+                                        @endforeach
+                                    </select>
+                                </x-settings.field>
+                            @endforeach
+
+                            <x-settings.field :label="__('Also bill older trips')" for="bill-include-older" switch
+                                :hint="__('Include earlier trips that were never billed, such as Monday to Wednesday deliveries.')"
+                                :detail="__('Off: only trips delivered on the days above are billed. Others wait until someone bills them on the Bills page. On: every closed trip that was never billed is included, up to the last day.')">
+                                <x-settings.switch name="bill_include_older" id="bill-include-older" :checked="$billing['include_older']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Taxes')">
+                            <x-settings.field :label="__('VAT rate (%)')" for="vat-rate" :hint="__('Added on top for VAT registered truckers.')">
+                                <input type="number" step="0.01" min="0" max="100" name="vat_rate" id="vat-rate" required
+                                       value="{{ $billing['vat_rate'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                            <x-settings.field :label="__('VAT code of VAT truckers')" for="vat-code" :hint="__('A trucker with this VAT code is charged VAT.')">
+                                <input type="text" name="vat_code" id="vat-code" required maxlength="20"
+                                       value="{{ $billing['vat_code'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                            <x-settings.field :label="__('Withholding tax (%)')" for="wtax-rate" :hint="__('Worked out on the amount before VAT.')">
+                                <input type="number" step="0.01" min="0" max="100" name="wtax_rate" id="wtax-rate" required
+                                       value="{{ $billing['wtax_rate'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                        </x-settings.section>
                     </x-settings.panel>
 
                     {{-- The three public text pages. Each is a collapsible block (Markdown; empty = the built-in text). --}}

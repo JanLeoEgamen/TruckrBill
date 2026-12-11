@@ -5,6 +5,10 @@
     // The places this user may open, with a line on what each is for. Each is behind the same
     // permission its controller checks, so no tile 403s. A new module adds its page here.
     $tiles = collect([
+        ['permission' => ['view trips', 'confirm trips'], 'route' => 'trips.index', 'icon' => 'trips', 'title' => __('Trips'), 'text' => __('Schedules, dispatch and delivery.')],
+        ['permission' => 'upload trips', 'route' => 'schedule.create', 'icon' => 'upload', 'title' => __('Upload Schedule'), 'text' => __('Add the next deliveries.')],
+        ['permission' => ['view bills', 'confirm bills'], 'route' => 'bills.index', 'icon' => 'bills', 'title' => __('Bills'), 'text' => __('Approvals, invoices and payment.')],
+        ['permission' => 'view masterlists', 'route' => 'truckers.index', 'icon' => 'masterlists', 'title' => __('Master Data'), 'text' => __('Truckers, trucks, stores and rates.')],
         ['permission' => 'view roles', 'route' => 'roles.index', 'icon' => 'roles', 'title' => __('Roles'), 'text' => __('Who may do what.')],
         ['permission' => 'view users', 'route' => 'users.index', 'icon' => 'users', 'title' => __('Users'), 'text' => __('Accounts and their roles.')],
         ['permission' => 'view settings', 'route' => 'settings.index', 'icon' => 'settings', 'title' => __('System Configuration'), 'text' => __('Name, logo and notifications.')],

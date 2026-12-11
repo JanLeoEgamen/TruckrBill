@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\ServerTable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+// The master data tables (truckers, trucks, drivers, stores, rates, depots), described by
+// config/masterlists.php. Static query builder methods, like the other models; deletes are soft.
+class Masterlist
+{
+    public static function definition(string $type): array
+    {
+        return config('masterlists.types')[$type] ?? abort(404);
+    }
+
+    // The list's query: the record's own columns, plus "<field>_label" for each field that points at another table.
+    protected static function query(string $type): Builder
+    {
+        $definition = self::definition($type);
+        $table = $definition['table'];
+        $query = DB::table($table)->whereNull($table . '.deleted_at')->select($table . '.*');
+
+        foreach ($definition['fields'] as $column => $field) {
+            if (isset($field['from'])) {
+                [$other, $label] = $field['from'];
+                $alias = $column . '_ref';
+                $query->leftJoin($other . ' as ' . $alias, $alias . '.id', '=', $table . '.' . $column)
+                    ->addSelect($alias . '.' . $label . ' as ' . $column . '_label');
+            }
+        }
+
+        return $query;
+    }
+
+    public static function getAll(string $type): Collection
+    {
+        $definition = self::definition($type);
+
+        return self::query($type)
+            ->orderBy($definition['table'] . '.' . $definition['order'])
+            ->orderBy($definition['table'] . '.id')
+            ->get();
+    }
+
+    // One page for a server side table: [rows, total, matching].
+    public static function page(string $type, array $params): array
+    {
+        $definition = self::definition($type);
+        $table = $definition['table'];
+        $query = self::query($type);
+        $total = DB::table($table)->whereNull('deleted_at')->count();
+
+        // Searchable and sortable: the listed columns, by their position in the table (0 is "#").
+        $columns = [];
+
+        foreach ($definition['fields'] as $column => $field) {
+            if ($field['list'] ?? false) {
+                $columns[] = isset($field['from']) ? $column . '_ref.' . $field['from'][1] : $table . '.' . $column;
+            }
+        }
+
+        ServerTable::search($query, $params['words'], $columns);
+        $matching = $params['words'] === [] ? $total : (clone $query)->count();
+
+        $sort = $columns[$params['column'] - 1] ?? null;
+        $query->orderBy($sort ?? $table . '.' . $definition['order'], $sort ? $params['dir'] : 'asc')->orderBy($table . '.id');
+
+        return [$query->offset($params['start'])->limit($params['length'])->get(), $total, $matching];
+    }
+
+    public static function find(string $type, int $id): ?object
+    {
+        return DB::table(self::definition($type)['table'])->whereNull('deleted_at')->where('id', $id)->first();
+    }
+
+    public static function create(string $type, array $attributes): int
+    {
+        return (int) DB::table(self::definition($type)['table'])
+            ->insertGetId($attributes + ['created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public static function update(string $type, int $id, array $attributes): int
+    {
+        return DB::table(self::definition($type)['table'])->where('id', $id)->update($attributes + ['updated_at' => now()]);
+    }
+
+    public static function delete(string $type, int $id): void
+    {
+        DB::table(self::definition($type)['table'])->where('id', $id)->update(['deleted_at' => now()]);
+    }
+
+    // What still uses the record ("trucks", "trips"), or null when it may be deleted.
+    public static function usedBy(string $type, int $id): ?string
+    {
+        foreach (config('masterlists.in_use')[$type] ?? [] as [$table, $column, $what]) {
+            $query = DB::table($table)->where($column, $id);
+
+            // Master data that was deleted no longer counts.
+            if (in_array($table, ['trucks', 'drivers', 'rates'], true)) {
+                $query->whereNull('deleted_at');
+            }
+
+            if ($query->exists()) {
+                return $what;
+            }
+        }
+
+        return null;
+    }
+
+    // id => name, for a dropdown.
+    public static function options(string $table, string $label): array
+    {
+        return DB::table($table)->whereNull('deleted_at')->orderBy($label)->pluck($label, 'id')->all();
+    }
+}

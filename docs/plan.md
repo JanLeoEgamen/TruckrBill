@@ -1,0 +1,80 @@
+# TruckrBill — build plan
+
+A new web app that does what the TruckrBill AppSheet app does, with fixes. The AppSheet app stays; the two do not sync.
+AppSheet's files are only the source of starting data and of the business rules.
+
+Sources: `TruckrBill_WebApp.pptx` (modules, mockups), `TruckrBill_Current_Process_v4.pptx` (the 12-step flow),
+the AppSheet *Application Documentation* PDF (formulas and buttons), and the master data spreadsheets.
+
+## 1. Look and feel
+
+Cucina's UI and UX (this app already runs on its shell): sidebar, top bar, bell, tables with search and export, slide-in
+drawers, confirm dialogs, page guides, dark mode. **Theme: Emerald** (green, as in the mockups). Cucina's default is Ink.
+An admin can change it in System Configuration → Branding.
+
+Truckers and depot staff use the same pages on a phone: lists are cards with large buttons, not wide tables.
+
+## 2. The process
+
+| # | Who | Step | Trip / bill status afterwards |
+|---|---|---|---|
+| 1 | Logistics | Upload the schedule (CSV) | trip *Pending* |
+| 2 | App | Email the trucker | |
+| 3 | Trucker | Confirm, decline, or ask for a new rate | *Confirmed* / *Declined* |
+| 4 | Depot | Dispatch, mark each stop Served or Backload, close | *Dispatched* → *Closed* |
+| 5 | App | Every Wednesday, one bill per trucker for the Thursday to Sunday before | bill *Waiting for trucker* |
+| 6 | Trucker | Confirm the bill | *For 1st approval* |
+| 7 | Logistics | 1st approval | *For 2nd approval* |
+| 8 | Manager | 2nd approval | *For check* |
+| 9 | Finance | Check the bill | *Awaiting SI* |
+| 10 | Trucker | Upload the sales invoice | *For process* |
+| 11 | Finance | Export to BOS, type the RFP number, release the check | *For release* → *For closing* |
+| 12 | Trucker | Confirm the payment | *Closed* |
+
+When someone says no:
+
+- **Request adjustment** (any reviewer): the bill is *Returned*; Logistics fixes it and resubmits it under the same number; all approvals start again.
+- **Disapprove** (staff): the bill is *Archived* and its trips are released, so they can be billed again.
+- Wrong invoice: back to *Awaiting SI*. Payment not received: back to *For release*.
+
+## 3. Roles
+
+| Role | Does |
+|---|---|
+| Trucker | Own company only: confirm trips, confirm bills, upload invoices, confirm payment |
+| Logistics | Upload schedules, reassign trips, fix bills, 1st approval, master data |
+| Depot | Dispatch, delivery results, close trips |
+| Manager | 2nd approval |
+| Finance | Check, BOS export, RFP number, release |
+| Super Admin | Everything (the BIU team) |
+
+## 4. Business rules
+
+- **Rate of a stop:** depot + truck type, using the price in effect on the delivery date: city price, else province-wide price, else the area's lowest price. No match shows **No rate** (never ₱0).
+- **Rate of a trip:** the highest of its stop rates.
+- **VAT** 12% is added for truckers whose VAT code is `VATINP-S`. **Withholding** 2% of the amount before VAT. Both rates are settings.
+- **Bill number:** trucker code + running number (`ADRT000003`).
+- **Weekly run** (confirmed 2026-12-11): every Wednesday, the closed trips delivered **Thursday to Sunday** of the week before. The run day and both delivery days can be changed in System Configuration → Billing. **Monday to Wednesday deliveries are billed the following Wednesday** (confirmed 2026-12-11), as is any older trip that was closed late: the switch *Also bill older trips* is on by default. With it off, only the delivery days are billed and the Bills page warns about older trips.
+- A bill's adjustment (amount and remarks) is recorded beside the total, as AppSheet does; it does not change the total, VAT or withholding.
+- A trip keeps the rate it was given; later price changes do not alter it.
+
+## 5. Phases
+
+| Phase | Delivers | Screens |
+|---|---|---|
+| 1. Master data | Depots, truckers, trucks, drivers, stores, rates; import from the Excel files; roles; theme | Master data pages |
+| 2. Scheduling | CSV upload with row checks, trucker emails, confirm / decline / new rate | Upload schedule, Trips, Trip |
+| 3. Delivery | Dispatch with driver signature, served / backload, unassigned stops, close | Trip |
+| 4. Billing | Wednesday run, trucker confirmation, two approvals, adjustment, disapprove | Bills, Bill |
+| 5. Finance | Check, invoice upload, BOS file, RFP number, release, payment confirmation | Bill, Bills queues |
+| 6. Dashboard | What is waiting for you | Dashboard |
+
+Later: second trip uploader as its own screen, bill PDF, reports, reminder emails, import of past trips.
+
+## 6. To confirm with the team
+
+1. Are "Request adjustment" and "Disapprove" meant as in §2?
+2. The BOS template puts the VAT code under "Vat Code Name" and the name under "Vat Code". The app copies that. Is it intended?
+3. Is a signature on screen enough at dispatch?
+4. How is a second trip priced?
+5. What changes between Consignment and Outright stores?

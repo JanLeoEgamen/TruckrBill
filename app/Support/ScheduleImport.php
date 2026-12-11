@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Trip;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+// The schedule CSV Logistics uploads: one row per store, with the columns of today's template.
+// read() turns the file into rows, check() fills in the store, driver and rate and names every
+// problem, create() saves the trips. check() runs again inside create(), so a preview that went
+// stale (a truck deleted, the same file sent twice) cannot save bad trips.
+class ScheduleImport
+{
+    public const COLUMNS = ['delivery_date', 'depot', 'plate_number', 'call_time', 'group_number', 'total_boxes', 'pcs', 'store_code', 'store_name', 'store_address', 'location', 'driver', 'helper'];
+
+    private const REQUIRED = ['delivery_date', 'depot', 'plate_number', 'store_code'];
+
+    private const MAX_ROWS = 2000;
+
+    public static function read(string $path): array
+    {
+        $handle = fopen($path, 'r');
+        $header = fgetcsv($handle, null, ',', '"', '');
+
+        if (! $header) {
+            throw new RuleViolation('The file is empty.');
+        }
+
+        // Excel puts a byte order mark before the first header.
+        $header = array_map(fn ($name) => mb_strtolower(trim(str_replace("\xEF\xBB\xBF", '', (string) $name))), $header);
+
+        if ($missing = array_diff(self::REQUIRED, $header)) {
+            throw new RuleViolation('The file has no column: ' . implode(', ', $missing) . '. Use the CSV template.');
+        }
+
+        $rows = [];
+        $line = 1;
+
+        while (($values = fgetcsv($handle, null, ',', '"', '')) !== false) {
+            $line++;
+            $row = [];
+
+            foreach (self::COLUMNS as $column) {
+                $index = array_search($column, $header, true);
+                $value = $index === false ? '' : trim((string) ($values[$index] ?? ''));
+                // A file saved by Excel is often not UTF-8 (the ñ in a name).
+                $row[$column] = mb_check_encoding($value, 'UTF-8') ? $value : mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+            }
+
+            if (implode('', $row) === '') {
+                continue;
+            }
+
+            $rows[] = $row + ['line' => $line];
+
+            if (count($rows) > self::MAX_ROWS) {
+                throw new RuleViolation('The file has more than ' . self::MAX_ROWS . ' rows. Split it by delivery date.');
+            }
+        }
+
+        fclose($handle);
+
+        if ($rows === []) {
+            throw new RuleViolation('The file has no rows.');
+        }
+
+        return $rows;
+    }
+
+    // Each row gets: ok, problem, repeat, date, depot_id, truck, store, rate, driver_name, key (its trip).
+    // Today's files list a store on several rows: those are ONE stop (`repeat` marks the extra rows).
+    public static function check(array $rows): array
+    {
+        $depots = DB::table('depots')->whereNull('deleted_at')->get()->keyBy(fn ($d) => self::plain($d->name));
+
+        $trucks = DB::table('trucks')
+            ->leftJoin('drivers', 'drivers.id', '=', 'trucks.driver_id')
+            ->whereNull('trucks.deleted_at')
+            ->get(['trucks.*', 'drivers.name as driver_name'])
+            ->keyBy(fn ($t) => self::plain($t->plate_number));
+
+        $stores = DB::table('stores')->whereNull('deleted_at')
+            ->whereIn('code', array_values(array_unique(array_column($rows, 'store_code'))))
+            ->get()->keyBy('code');
+
+        $dates = array_values(array_unique(array_filter(array_map(fn ($r) => self::date($r['delivery_date']), $rows))));
+
+        // Trips already saved for these days: sending the same file twice must not double them.
+        $scheduled = [];
+
+        if ($dates !== []) {
+            DB::table('trips')->where('status', '!=', 'cancelled')
+                ->whereBetween('delivery_date', [min($dates), max($dates) . ' 23:59:59'])
+                ->get(['delivery_date', 'depot_id', 'truck_id', 'group_number'])
+                ->each(function ($trip) use (&$scheduled) {
+                    $scheduled[self::key(substr($trip->delivery_date, 0, 10), $trip->depot_id, $trip->truck_id, $trip->group_number)] = true;
+                });
+        }
+
+        $finder = new RateFinder();
+        $seen = [];
+
+        return array_map(function (array $row) use ($depots, $trucks, $stores, $scheduled, $finder, &$seen) {
+            $date = self::date($row['delivery_date']);
+            $depot = $depots->get(self::plain($row['depot']));
+            $truck = $trucks->get(self::plain($row['plate_number']));
+            $store = $stores->get($row['store_code']);
+            $key = $date && $depot && $truck ? self::key($date, $depot->id, $truck->id, $row['group_number']) : null;
+
+            $problem = match (true) {
+                $date === null => 'Delivery date is not a date',
+                $depot === null => 'Unknown depot',
+                $truck === null => 'Plate not in masterlist',
+                $store === null => 'Unknown store code',
+                isset($scheduled[$key]) => 'Truck already scheduled that day',
+                default => null,
+            };
+
+            // The same truck, day and store again, with or without a problem: one line to fix, not one per copy.
+            $line = implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+            $repeat = isset($seen[$line]);
+            $seen[$line] = true;
+
+            return array_merge($row, [
+                'ok' => $problem === null,
+                'problem' => $problem,
+                'repeat' => $repeat,
+                'date' => $date,
+                'depot_id' => $depot?->id,
+                'truck_id' => $truck?->id,
+                'trucker_id' => $truck?->trucker_id,
+                'driver_id' => $truck?->driver_id,
+                'driver_name' => $truck?->driver_name,
+                'store_id' => $store?->id,
+                'store_label' => $store?->name,
+                'area' => $store?->city ?: $store?->province,
+                'rate' => $problem === null ? $finder->find((int) $depot->id, $truck->truck_type, $store, $date) : null,
+                'key' => $key,
+            ]);
+        }, $rows);
+    }
+
+    // Save every trip of a file with no problem rows. Returns [trucker_id => number of trips].
+    public static function create(array $rows): array
+    {
+        return DB::transaction(function () use ($rows) {
+            // One upload at a time, so two people sending the same file cannot both pass the check.
+            DB::table('depots')->orderBy('id')->lockForUpdate()->get(['id']);
+
+            $rows = self::check($rows);
+
+            if (collect($rows)->contains('ok', false)) {
+                throw new RuleViolation('Some rows have problems now. Upload the file again.');
+            }
+
+            $made = [];
+            $now = now();
+
+            foreach (collect($rows)->groupBy('key') as $stops) {
+                $first = $stops->first();
+                // Boxes, pieces, call time and helper are typed once per truck, on any of its rows.
+                $any = fn (string $column) => $stops->pluck($column)->first(fn ($value) => $value !== '') ?: null;
+                $number = fn (string $column) => ($value = $any($column)) === null ? null : (int) preg_replace('/\D/', '', $value);
+
+                $tripId = DB::table('trips')->insertGetId([
+                    'delivery_date' => $first['date'],
+                    'depot_id' => $first['depot_id'],
+                    'truck_id' => $first['truck_id'],
+                    'trucker_id' => $first['trucker_id'],
+                    'driver_id' => $first['driver_id'],
+                    'helper' => mb_substr((string) $any('helper'), 0, 150) ?: null,
+                    'call_time' => mb_substr((string) $any('call_time'), 0, 20) ?: null,
+                    'group_number' => mb_substr((string) $first['group_number'], 0, 20),
+                    'total_boxes' => $number('total_boxes'),
+                    'total_pcs' => $number('pcs'),
+                    'rate' => $stops->max('rate'),
+                    'status' => 'pending',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
+                DB::table('trip_stops')->insert($stops->where('repeat', false)->map(fn (array $stop) => [
+                    'trip_id' => $tripId,
+                    'store_id' => $stop['store_id'],
+                    'depot_id' => $stop['depot_id'],
+                    'delivery_date' => $stop['date'],
+                    'rate' => $stop['rate'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->values()->all());
+
+                $made[$first['trucker_id']] = ($made[$first['trucker_id']] ?? 0) + 1;
+            }
+
+            return $made;
+        });
+    }
+
+    // 5/20/2026 (the template) or 2026-05-20, as Y-m-d; null when it is neither.
+    public static function date(string $value): ?string
+    {
+        foreach (['n/j/Y', 'Y-m-d'] as $format) {
+            try {
+                $date = Carbon::createFromFormat('!' . $format, $value);
+            } catch (Throwable) {
+                continue;
+            }
+
+            // 2/30 would roll over into March: only accept a date that reads back the same.
+            if ($date && ($date->format($format) === $value || $date->format('m/d/Y') === $value)) {
+                return $date->toDateString();
+            }
+        }
+
+        return null;
+    }
+
+    private static function plain(?string $value): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $value));
+    }
+
+    private static function key(string $date, int|string $depotId, int|string $truckId, ?string $group): string
+    {
+        return $date . '|' . $depotId . '|' . $truckId . '|' . trim((string) $group);
+    }
+}

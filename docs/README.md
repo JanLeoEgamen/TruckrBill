@@ -2,6 +2,7 @@
 
 | Doc | What it holds | Updated when |
 |---|---|---|
+| [plan.md](plan.md) | The build plan: process, roles, business rules, open questions | a rule or the scope changes |
 | [harness.md](harness.md) | The mandatory change loop + doc-sync rules | the process changes |
 | [architecture.md](architecture.md) | Stack, conventions, domain model, directory map | conventions/domain change |
 | [api.md](api.md) | Every HTTP/AJAX endpoint, permissions, payloads | any route / payload change |

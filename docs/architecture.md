@@ -1,6 +1,6 @@
 # Architecture
 
-**TruckrBill** is a new product built on the platform shell of the Cucina Ordering Management System: the same architecture and development style, with the ordering domain removed. The shell holds everything a business app needs before its own domain exists: sign in (form, Google, email invites), users, roles and permissions, System Configuration (branding, colour theme, notification switches, public pages), notifications, the audit trail, soft navigation and the themed UI. **The product's own domain is not designed yet**; when it is, it is added as modules on top of this shell (see *Adding a module*).
+**TruckrBill** runs a trucking process from delivery schedule to payment: Logistics uploads a schedule, truckers confirm, the depot dispatches and closes trips, the app bills every Wednesday, and the bill is approved, checked and paid. It is a new web app that does what the TruckrBill AppSheet app does (they do not sync; see [plan.md](plan.md)), built on the platform shell of the Cucina Ordering Management System: sign in (form, Google, email invites), users, roles and permissions, System Configuration, notifications, the audit trail, soft navigation and the themed UI.
 
 ## Stack
 
@@ -49,9 +49,18 @@ Route (routes/web.php, group: auth + profile.complete)
 - **Audit trail** (`AuditLog`, `AuditTrail` middleware): see below.
 - Today's events in `Notifier`: `user_registered` (staff only: the watchers hear that someone signed up, by form or Google), `role_changed` (the person is told their access changed), `password_reset_by_staff`.
 
+## Domain model (trucking)
+
+- **Master data** (`Masterlist`, one model + one controller for all six lists, described in `config/masterlists.php`: a new field is an entry there plus a column): truckers, trucks, drivers, stores, rates, depots.
+- **Trip** (`Trip`, `TripController`): one truck, one day, many stops. `ScheduleImport` turns the CSV into trips; `RateFinder` prices a stop (depot + truck type, price in effect that day: city, else province, else the area's lowest), a trip takes its highest stop rate, no match is null and shown as "No rate".
+- **Bill** (`Bill`, `BillController`, `BillFlow`): one per trucker per run. `bills:generate` is scheduled daily at 06:00 and only passes on the run day set in System Configuration (default Wednesday); it bills the delivery days set there (default Thursday to Sunday before the run, `Bill::period()`), plus every older unbilled trip (a switch, on by default: Monday to Wednesday deliveries are billed the following Wednesday). **`BillFlow::STEPS` is the whole workflow**: each button, the status it moves from and to, and the permission. Routes are made from it, so a new step is one entry.
+- State changes go through `Trip::change()` / `Bill::change()`: lock the row, re-check the status, then write. Refusals throw `RuleViolation`.
+- People are told through `Notifier::work()` (one generic event with a recipient rule: a trucker company or a permission), called after the transaction.
+- `BosExport` builds the 20 column BOS upload sheet; `Xlsx` reads and writes `.xlsx` without a library.
+
 ## Adding a module
 
-The first real module is written like the rest. In one change:
+A module is written like the rest. In one change:
 
 1. Migration(s) (never edit an applied one), model (static query builder), factory, seeder data if needed → [database.md](database.md).
 2. Permissions in `Role::PERMISSIONS` (+ `PERMISSION_SECTIONS` for the Roles page layout), `PermissionSeeder` rerun, a data migration for existing databases, a row in security.md's catalogue.
@@ -89,7 +98,7 @@ In-app notifications (a bell with an unread badge and a **Notifications** page),
 
 ## Dashboard widgets
 
-The dashboard is built from **widgets**, each behind its own permission, listed in **`config/dashboard.php`** (one entry per graph, list or number card: `permission`, optional `requires`, `row` / `label` for the Roles page, `view`, `data` = a `[class, method]` callable; no closures, `config:cache` cannot store them). **There are none yet**: the dashboard shows the greeting and "Jump to" links. `DashboardController` passes `App\Support\Dashboard::widgetsFor($user)` to the view: **only the widgets the user may see, and only their data is read**, so `@can` in the view is presentation and this class is the gate. A data method returns `null` for "nothing to show" and the widget is left out. **Adding a widget:** registry entry → permission in `Role::PERMISSIONS` (a new `row` also in `Role::PERMISSION_SECTIONS`) → data method (a class under `App\Support\Dashboard\`) → partial in `resources/views/dashboard/widgets/` → `@can` block in `dashboard.blade.php` → tests both ways → security.md. A personal widget takes the user it is given, never an id from a request. Add a permission only together with its widget. Queries a widget shares should be read once through `App\Support\Memo` (read-only passes only) and cached with `TableCache` with **no clock inside** (filter by time after the cache). Date SQL that differs between SQLite and MySQL goes in `App\Support\Sql`.
+The dashboard is built from **widgets**, each behind its own permission, listed in **`config/dashboard.php`** (one entry per graph, list or number card: `permission`, optional `requires`, `row` / `label` for the Roles page, `view`, `data` = a `[class, method]` callable; no closures, `config:cache` cannot store them). **There is one**: *Waiting for you* (`Dashboard\WorkQueue`: counts of the trips and bills this person has to act on). `DashboardController` passes `App\Support\Dashboard::widgetsFor($user)` to the view: **only the widgets the user may see, and only their data is read**, so `@can` in the view is presentation and this class is the gate. A data method returns `null` for "nothing to show" and the widget is left out. **Adding a widget:** registry entry → permission in `Role::PERMISSIONS` (a new `row` also in `Role::PERMISSION_SECTIONS`) → data method (a class under `App\Support\Dashboard\`) → partial in `resources/views/dashboard/widgets/` → `@can` block in `dashboard.blade.php` → tests both ways → security.md. A personal widget takes the user it is given, never an id from a request. Add a permission only together with its widget. Queries a widget shares should be read once through `App\Support\Memo` (read-only passes only) and cached with `TableCache` with **no clock inside** (filter by time after the cache). Date SQL that differs between SQLite and MySQL goes in `App\Support\Sql`.
 
 ## Audit trail
 
@@ -123,7 +132,7 @@ app/Http/Controllers/   Users, Roles, Settings, Audit logs, Notifications, Invit
 app/Models/             query-builder models (User, Role as Eloquent for the package) + Setting, UserNotification, AuditLog, Invitation
 app/Support/            AccessGuard (nobody hands out more access than they have), Notifier (who is told what), GoogleChat (Chat API client), Audit (the audit trail's logic), SafeMarkdown, Theme (the colour theme as CSS variables), Dashboard (which widgets a user gets), ServerTable, TableCache / AuthCache / Memo (cached reads), Sql (per-driver date SQL)
 app/Auth/               CachedUserProvider
-app/Console/Commands/   notifications:prune, audit:prune, google-chat:test, perf:check
+app/Console/Commands/   bills:generate, truckrbill:import, notifications:prune, audit:prune, google-chat:test, perf:check
 app/Http/Middleware/    AuditTrail (every request), EnsureProfileIsComplete, ServerTiming        app/Listeners/  AuditAuthEvents
 app/Jobs/               DeliverNotification, SendNotificationEmails, SendGoogleChatMessages, SendInvitations (queued)   app/Mail/  NotificationMail, InvitationMail
 config/                 seed.php (the owner account), themes.php (colour themes), dashboard.php (widget registry), audit.php, notifications.php, guides.php (page guides)

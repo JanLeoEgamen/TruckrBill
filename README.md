@@ -1,9 +1,8 @@
 # TruckrBill
 
-A Laravel 12 platform shell: sign-in (form, Google, email invites), users and roles with a privilege
-ceiling, System Configuration (name, logo, colour theme, notifications, public pages), an audit trail,
-notifications (bell, email, Google Chat) and soft navigation between pages. It is the base a new domain
-is built on, in the architecture and style of the Cucina ordering system; **it has no domain of its own yet**.
+A web app that runs a trucking process from delivery schedule to payment: schedule upload, trucker
+confirmation, dispatch and delivery, weekly billing, two approvals, invoice and payment. Built with Laravel 12
+on the platform shell of the Cucina ordering system. The process and business rules: [docs/plan.md](docs/plan.md).
 
 Start with [CLAUDE.md](CLAUDE.md) (commands, conventions, traps) and [docs/README.md](docs/README.md).
 
@@ -13,7 +12,10 @@ Start with [CLAUDE.md](CLAUDE.md) (commands, conventions, traps) and [docs/READM
 composer install && npm install
 cp .env.example .env && php artisan key:generate
 php artisan migrate --seed          # the owner account comes from SEED_OWNER_* in .env
+php artisan storage:link
+php artisan truckrbill:import <folder>   # starting data from the two Excel files
 composer dev                        # server + queue worker + logs + vite
+php artisan schedule:work           # the weekly billing run
 php artisan test                    # PHPUnit
 npm run test:browser                # Playwright (an installed Chrome / Edge), throwaway database
 php scripts/harness.php             # docs drift check + tests

@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\BillFlow;
+use App\Support\Notifier;
+use App\Support\RuleViolation;
+use Closure;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+// Bills and their history. Static query builder methods. A bill's trips are the trips whose
+// bill_id points at it; every change of a bill locks its row and re-checks the status.
+class Bill
+{
+    protected static function query(): Builder
+    {
+        return DB::table('bills')
+            ->join('truckers', 'truckers.id', '=', 'bills.trucker_id')
+            ->select(['bills.*', 'truckers.company_name', 'truckers.contact_name']);
+    }
+
+    public static function find(int $id): ?object
+    {
+        return self::query()->where('bills.id', $id)->first();
+    }
+
+    public static function paginate(?int $truckerId, ?string $status, ?string $search): LengthAwarePaginator
+    {
+        return self::query()
+            ->selectSub(DB::table('trips')->selectRaw('count(*)')->whereColumn('bill_id', 'bills.id'), 'trips_count')
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
+            ->when($status, fn (Builder $q) => $q->where('bills.status', $status))
+            ->when($search, function (Builder $q) use ($search) {
+                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+                $q->where(fn (Builder $any) => $any
+                    ->whereRaw("LOWER(bills.number) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
+            })
+            ->orderByDesc('bills.id')
+            ->paginate(20)
+            ->withQueryString();
+    }
+
+    // status => how many bills sit there.
+    public static function countsByStatus(?int $truckerId): array
+    {
+        return DB::table('bills')
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as total')
+            ->pluck('total', 'status')
+            ->all();
+    }
+
+    public static function trips(int $billId): Collection
+    {
+        return DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('depots', 'depots.id', '=', 'trips.depot_id')
+            ->where('trips.bill_id', $billId)
+            ->orderBy('trips.delivery_date')
+            ->orderBy('trips.id')
+            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center'])
+            ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
+            ->get();
+    }
+
+    public static function events(int $billId): Collection
+    {
+        return DB::table('bill_events')
+            ->leftJoin('users', 'users.id', '=', 'bill_events.user_id')
+            ->where('bill_id', $billId)
+            ->orderByDesc('bill_events.id')
+            ->select(['bill_events.*'])
+            ->selectRaw(User::fullNameSql('users') . ' as user_name')
+            ->get();
+    }
+
+    public static function addEvent(int $billId, ?int $userId, string $action, string $status, ?string $remarks = null): void
+    {
+        DB::table('bill_events')->insert([
+            'bill_id' => $billId, 'user_id' => $userId, 'action' => $action, 'status' => $status,
+            'remarks' => $remarks, 'created_at' => now(),
+        ]);
+    }
+
+    public static function update(int $id, array $attributes): void
+    {
+        DB::table('bills')->where('id', $id)->update($attributes + ['updated_at' => now()]);
+    }
+
+    // Lock the bill, check it is still in one of $statuses, run $change(bill). Throws RuleViolation.
+    public static function change(int $id, array $statuses, Closure $change): void
+    {
+        DB::transaction(function () use ($id, $statuses, $change) {
+            $bill = DB::table('bills')->where('id', $id)->lockForUpdate()->first();
+
+            if (! $bill || ! in_array($bill->status, $statuses, true)) {
+                throw new RuleViolation('This bill has moved on. Reload the page to see where it is now.');
+            }
+
+            $change($bill);
+        });
+    }
+
+    // Subtotal = the trip rates. VAT is added on top for a VAT trucker; withholding is a share of the
+    // amount before VAT. The adjustment is recorded beside the total and changes neither.
+    public static function amounts(float $subtotal, float $vatRate, float $wtaxRate): array
+    {
+        $subtotal = round($subtotal, 2);
+        $vat = round($subtotal * $vatRate / 100, 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'vat_amount' => $vat,
+            'total' => round($subtotal + $vat, 2),
+            'wtax_amount' => round($subtotal * $wtaxRate / 100, 2),
+        ];
+    }
+
+    public static function recalculate(int $billId): void
+    {
+        $bill = DB::table('bills')->where('id', $billId)->first();
+        $subtotal = (float) DB::table('trips')->where('bill_id', $billId)->sum('rate');
+
+        self::update($billId, self::amounts($subtotal, (float) $bill->vat_rate, (float) $bill->wtax_rate));
+    }
+
+    // The billing run: one bill per trucker for every closed, unbilled trip delivered from $from (null =
+    // however old) up to $to. A trip with no rate is left for next time and counted. Safe to run twice:
+    // a billed trip is skipped.
+    public static function generate(?Carbon $from, Carbon $to, ?int $userId = null): array
+    {
+        $unbilled = fn () => DB::table('trips')->where('status', 'closed')->whereNull('bill_id')
+            ->when($from, fn (Builder $q) => $q->where('delivery_date', '>=', $from->toDateString()))
+            ->where('delivery_date', '<=', $to->toDateString() . ' 23:59:59');
+
+        $noRate = $unbilled()->whereNull('rate')->count();
+        $truckerIds = $unbilled()->whereNotNull('rate')->distinct()->pluck('trucker_id');
+        $made = [];
+
+        foreach ($truckerIds as $truckerId) {
+            $bill = DB::transaction(function () use ($truckerId, $unbilled, $userId) {
+                // The trucker's row is the lock: two runs at once cannot take the same number or trips.
+                $trucker = DB::table('truckers')->where('id', $truckerId)->lockForUpdate()->first();
+                $trips = $unbilled()->whereNotNull('rate')->where('trucker_id', $truckerId)->lockForUpdate()->get(['id', 'delivery_date']);
+
+                if ($trips->isEmpty()) {
+                    return null;
+                }
+
+                $next = 1 + (int) DB::table('bills')->where('trucker_id', $truckerId)->count();
+
+                do {
+                    $number = mb_strtoupper($trucker->code) . str_pad((string) $next++, 6, '0', STR_PAD_LEFT);
+                } while (DB::table('bills')->where('number', $number)->exists());
+
+                $isVat = trim((string) $trucker->vat_code) === Setting::vatCode();
+
+                $billId = (int) DB::table('bills')->insertGetId([
+                    'number' => $number,
+                    'trucker_id' => $truckerId,
+                    'period_start' => substr($trips->min('delivery_date'), 0, 10),
+                    'period_end' => substr($trips->max('delivery_date'), 0, 10),
+                    'status' => 'waiting_trucker',
+                    'is_vat' => $isVat,
+                    'vat_rate' => $isVat ? Setting::vatRate() : 0,
+                    'wtax_rate' => Setting::wtaxRate(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('trips')->whereIn('id', $trips->pluck('id'))->update(['bill_id' => $billId, 'updated_at' => now()]);
+                self::recalculate($billId);
+                self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker', $trips->count() . ' trips');
+
+                return ['id' => $billId, 'number' => $number, 'trucker_id' => (int) $truckerId];
+            });
+
+            if ($bill) {
+                $made[] = $bill;
+
+                Notifier::work('bill_ready', BillFlow::waitingFor('waiting_trucker', $bill['trucker_id']),
+                    'Bill ' . $bill['number'] . ' is ready', 'Check the trips and confirm the billing.',
+                    route('bills.show', $bill['id'], false), $bill['id']);
+            }
+        }
+
+        return ['bills' => $made, 'no_rate' => $noRate, 'older' => $from ? self::unbilledBefore($from) : 0];
+    }
+
+    // The delivery days a run made today bills, from System Configuration (by default Thursday to Sunday):
+    // the last "up to" weekday before today, and the "from" weekday on or before it. [from, to]
+    public static function period(): array
+    {
+        $to = today()->subDay();
+
+        while ($to->dayOfWeekIso !== Setting::billingToDay()) {
+            $to = $to->subDay();
+        }
+
+        $from = $to->copy();
+
+        while ($from->dayOfWeekIso !== Setting::billingFromDay()) {
+            $from = $from->subDay();
+        }
+
+        return [$from, $to];
+    }
+
+    // What the weekly run passes to generate(): the period, open at the start when older trips are included.
+    public static function weeklyRange(): array
+    {
+        [$from, $to] = self::period();
+
+        return [Setting::billingIncludesOlder() ? null : $from, $to];
+    }
+
+    // Closed trips from before $day that are on no bill: nobody is paid for them until someone bills them.
+    public static function unbilledBefore(Carbon $day): int
+    {
+        return DB::table('trips')->where('status', 'closed')->whereNull('bill_id')
+            ->where('delivery_date', '<', $day->toDateString())->count();
+    }
+}

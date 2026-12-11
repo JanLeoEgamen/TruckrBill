@@ -1,0 +1,281 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\ScopesToTrucker;
+use App\Models\Bill;
+use App\Support\BillFlow;
+use App\Support\BosExport;
+use App\Support\Notifier;
+use App\Support\RuleViolation;
+use App\Support\Xlsx;
+use Closure;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+// Steps 5 to 12: make the bills, confirm, approve twice, check, take the invoice, pay and close.
+// Which button exists when is App\Support\BillFlow.
+class BillController extends Controller implements HasMiddleware
+{
+    use ScopesToTrucker;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice']),
+            new Middleware('permission:generate bills', only: ['generate']),
+            new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment']),
+            new Middleware('permission:process bills', only: ['bosExport']),
+            // Which of these a step needs depends on the bill's status: checked again in step().
+            new Middleware('permission:confirm bills|approve-first bills|approve-final bills|process bills|adjust bills', only: ['step']),
+        ];
+    }
+
+    public function index(Request $request)
+    {
+        $scope = $this->truckerScope($request->user(), 'view bills');
+        $status = array_key_exists((string) $request->query('status'), BillFlow::STATUSES) ? $request->query('status') : null;
+        $search = mb_substr(trim((string) $request->query('search')), 0, 60) ?: null;
+        [$from, $to] = Bill::weeklyRange();
+
+        return view('bills.index', [
+            'bills' => Bill::paginate($scope, $status, $search),
+            'counts' => Bill::countsByStatus($scope),
+            'status' => $status,
+            'search' => $search,
+            'from' => $from?->toDateString(),
+            'to' => $to->toDateString(),
+            // Closed trips the weekly run will not reach, shown to those who can bill them.
+            'olderFrom' => $from,
+            'older' => $from && $request->user()->can('generate bills') ? Bill::unbilledBefore($from) : 0,
+        ]);
+    }
+
+    public function show(Request $request, $id)
+    {
+        $bill = $this->bill($request, (int) $id);
+        $user = $request->user();
+
+        // The buttons this person gets on this bill now.
+        $steps = array_filter(BillFlow::STEPS, function (array $step) use ($bill, $user) {
+            $permission = $step['from'][$bill->status] ?? null;
+
+            return $permission !== null && $user->can($permission);
+        });
+
+        return view('bills.show', [
+            'bill' => $bill,
+            'trips' => Bill::trips((int) $bill->id),
+            'events' => Bill::events((int) $bill->id),
+            'steps' => $steps,
+            'editable' => $bill->status === 'returned' && $user->can('adjust bills'),
+        ]);
+    }
+
+    // The same run the weekly schedule does, by hand, for any dates.
+    public function generate(Request $request)
+    {
+        $validated = $request->validate([
+            'from' => ['nullable', 'date', 'before_or_equal:to'],
+            'to' => ['required', 'date', 'before_or_equal:today'],
+        ], [], ['from' => 'first date', 'to' => 'last date']);
+
+        $from = empty($validated['from']) ? null : Carbon::parse($validated['from']);
+        $result = Bill::generate($from, Carbon::parse($validated['to']), $request->user()->id);
+        $count = count($result['bills']);
+        $message = $count === 0 ? 'No closed trips are waiting to be billed.' : $count . ($count === 1 ? ' bill made.' : ' bills made.');
+
+        if ($result['no_rate'] > 0) {
+            $message .= ' ' . $result['no_rate'] . ' trip(s) have no rate and were left out.';
+        }
+
+        if ($result['older'] > 0) {
+            $message .= ' ' . $result['older'] . ' trip(s) delivered before ' . $from->format('M j') . ' are still not billed.';
+        }
+
+        return redirect()->route('bills.index')->with($count ? 'success' : 'info', $message);
+    }
+
+    // One button of the bill page.
+    public function step(Request $request, $id)
+    {
+        $step = $request->route('step');
+        $definition = BillFlow::STEPS[$step] ?? abort(404);
+        $bill = $this->bill($request, (int) $id);
+        $permission = BillFlow::permission($step, $bill->status);
+
+        if ($permission === null) {
+            return back()->withErrors(['bill' => 'This bill has moved on. Reload the page to see where it is now.']);
+        }
+
+        abort_unless($request->user()->can($permission), 403);
+
+        $rules = [];
+
+        if (isset($definition['reason'])) {
+            $rules['reason'] = ['required', 'string', 'max:500'];
+        }
+
+        if ($step === 'invoice') {
+            $rules['si_number'] = ['required', 'string', 'max:60'];
+            $rules['invoice'] = ['required', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:8192'];
+        }
+
+        if ($step === 'process') {
+            $rules['rfp_number'] = ['required', 'string', 'max:60'];
+        }
+
+        $input = $request->validate($rules, [], ['si_number' => 'sales invoice number', 'invoice' => 'photo of the invoice', 'rfp_number' => 'RFP number']);
+        $file = $step === 'invoice' ? $request->file('invoice')->store('invoices', 'local') : null;
+        $reason = $input['reason'] ?? null;
+
+        try {
+            // Only the status the permission was checked for: a bill that moved meanwhile is refused.
+            Bill::change((int) $id, [$bill->status], function (object $locked) use ($request, $step, $definition, $input, $reason, $file) {
+                $changes = ['status' => $definition['to'], 'reason' => in_array($step, ['request-adjustment', 'disapprove', 'return-invoice', 'not-received'], true) ? $reason : null];
+                $remarks = $reason;
+
+                if ($step === 'invoice') {
+                    $changes += ['si_number' => $input['si_number'], 'si_path' => $file];
+                    $remarks = 'Invoice ' . $input['si_number'];
+                }
+
+                if ($step === 'process') {
+                    $changes['rfp_number'] = $input['rfp_number'];
+                    $remarks = 'RFP ' . $input['rfp_number'];
+                }
+
+                $trips = DB::table('trips')->where('bill_id', $locked->id);
+
+                if ($step === 'resubmit' && ! (clone $trips)->exists()) {
+                    throw new RuleViolation('This bill has no trips left. Disapprove it instead.');
+                }
+
+                // A disapproved bill is archived; its trips are free to be billed again. The history
+                // keeps what was on it.
+                if ($step === 'disapprove') {
+                    $list = Bill::trips((int) $locked->id)
+                        ->map(fn ($trip) => substr($trip->delivery_date, 0, 10) . ' ' . $trip->plate_number . ' ' . number_format((float) $trip->rate, 2))
+                        ->implode('; ');
+                    $remarks = $reason . ($list ? ' (Released trips: ' . $list . ')' : '');
+                    $trips->update(['bill_id' => null, 'updated_at' => now()]);
+                }
+
+                Bill::update((int) $locked->id, $changes);
+                Bill::addEvent((int) $locked->id, $request->user()->id, $definition['label'], $definition['to'], $remarks);
+            });
+        } catch (RuleViolation $violation) {
+            if ($file) {
+                Storage::disk('local')->delete($file);
+            }
+
+            return back()->withErrors(['bill' => $violation->getMessage()]);
+        }
+
+        if ($to = BillFlow::waitingFor($definition['to'], (int) $bill->trucker_id)) {
+            Notifier::work('bill_' . $definition['to'], $to, 'Bill ' . $bill->number . ': ' . BillFlow::STATUSES[$definition['to']],
+                $reason ?: $bill->company_name, route('bills.show', $bill->id, false), (int) $bill->id);
+        }
+
+        return back()->with('success', 'Bill ' . $bill->number . ' is now: ' . BillFlow::STATUSES[$definition['to']] . '.');
+    }
+
+    /* -------- Fixing a returned bill -------- */
+
+    public function tripRate(Request $request, $id, $trip)
+    {
+        $rate = (float) $request->validate(['rate' => ['required', 'numeric', 'min:1', 'max:99999999']])['rate'];
+
+        return $this->edit((int) $id, function () use ($request, $id, $trip, $rate) {
+            $row = $this->tripOnBill((int) $id, (int) $trip);
+            DB::table('trips')->where('id', $row->id)->update(['rate' => $rate, 'rate_locked' => true, 'updated_at' => now()]);
+            Bill::addEvent((int) $id, $request->user()->id, 'Rate changed', 'returned',
+                substr($row->delivery_date, 0, 10) . ': ' . number_format((float) $row->rate, 2) . ' to ' . number_format($rate, 2));
+        }, 'Rate changed.');
+    }
+
+    public function removeTrip(Request $request, $id, $trip)
+    {
+        return $this->edit((int) $id, function () use ($request, $id, $trip) {
+            $row = $this->tripOnBill((int) $id, (int) $trip);
+            DB::table('trips')->where('id', $row->id)->update(['bill_id' => null, 'updated_at' => now()]);
+            Bill::addEvent((int) $id, $request->user()->id, 'Trip removed', 'returned',
+                substr($row->delivery_date, 0, 10) . ', ' . number_format((float) $row->rate, 2));
+        }, 'Trip removed. It can be billed again.');
+    }
+
+    public function adjustment(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'adjustment_amount' => ['required', 'numeric', 'between:-99999999,99999999'],
+            'adjustment_remarks' => ['required_unless:adjustment_amount,0', 'nullable', 'string', 'max:500'],
+        ], [], ['adjustment_amount' => 'adjustment', 'adjustment_remarks' => 'remarks']);
+
+        return $this->edit((int) $id, function () use ($request, $id, $validated) {
+            Bill::update((int) $id, $validated);
+            Bill::addEvent((int) $id, $request->user()->id, 'Adjustment set', 'returned',
+                number_format((float) $validated['adjustment_amount'], 2) . ' ' . ($validated['adjustment_remarks'] ?? ''));
+        }, 'Adjustment saved.');
+    }
+
+    /* -------- Files -------- */
+
+    public function invoice(Request $request, $id)
+    {
+        $bill = $this->bill($request, (int) $id);
+        abort_unless($bill->si_path && Storage::disk('local')->exists($bill->si_path), 404);
+
+        return Storage::disk('local')->response($bill->si_path);
+    }
+
+    public function bosExport()
+    {
+        $rows = BosExport::rows();
+
+        if (count($rows) === 1) {
+            return back()->withErrors(['bill' => 'No bill is waiting in "For process".']);
+        }
+
+        return response()->download(Xlsx::write($rows), 'bos_upload_' . now()->format('Y_m_d_His') . '.xlsx')->deleteFileAfterSend();
+    }
+
+    /* -------- Helpers -------- */
+
+    private function bill(Request $request, int $id): object
+    {
+        $bill = Bill::find($id) ?? abort(404);
+
+        // A staff role that acts on bills sees them all, with or without `view bills`.
+        if (! $request->user()->canAny(['approve-first bills', 'approve-final bills', 'process bills', 'adjust bills'])) {
+            $this->ensureOwn($request->user(), 'view bills', $bill);
+        }
+
+        return $bill;
+    }
+
+    private function tripOnBill(int $billId, int $tripId): object
+    {
+        return DB::table('trips')->where('id', $tripId)->where('bill_id', $billId)->first()
+            ?? throw new RuleViolation('That trip is not on this bill.');
+    }
+
+    // A change to a returned bill, then its amounts again.
+    private function edit(int $id, Closure $change, string $done): RedirectResponse
+    {
+        try {
+            Bill::change($id, ['returned'], function () use ($id, $change) {
+                $change();
+                Bill::recalculate($id);
+            });
+        } catch (RuleViolation $violation) {
+            return back()->withErrors(['bill' => $violation->getMessage()]);
+        }
+
+        return back()->with('success', $done);
+    }
+}

@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Http\Controllers\Masterlists;
+
+use App\Http\Controllers\Controller;
+use App\Models\Masterlist;
+use App\Support\ServerTable;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Validation\Rule;
+use Yajra\DataTables\Facades\DataTables;
+
+// Truckers, trucks, drivers, stores, rates and depots. The routes carry which one in the `type` default.
+class MasterlistController extends Controller implements HasMiddleware
+{
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view masterlists', only: ['index']),
+            new Middleware('permission:edit masterlists', only: ['store', 'edit', 'update', 'destroy']),
+        ];
+    }
+
+    public function index(Request $request)
+    {
+        $type = $request->route('type');
+        $definition = Masterlist::definition($type);
+        $paged = $definition['paged'] ?? false;
+
+        if ($request->ajax()) {
+            if ($paged && $request->has('draw')) {
+                [$rows, $total, $matching] = Masterlist::page($type, ServerTable::params($request));
+
+                return $this->feed($request, $type, $rows)
+                    ->filter(fn () => null)->order(fn () => null)->skipPaging()
+                    ->setTotalRecords($total)->setFilteredRecords($matching)
+                    ->toJson();
+            }
+
+            return $this->feed($request, $type, Masterlist::getAll($type))->skipPaging()->toJson();
+        }
+
+        $options = [];
+
+        foreach ($definition['fields'] as $column => $field) {
+            if (isset($field['from'])) {
+                $options[$column] = Masterlist::options(...$field['from']);
+            } elseif (isset($field['options'])) {
+                $options[$column] = array_combine($field['options'], $field['options']);
+            }
+        }
+
+        return view('masterlists.index', [
+            'type' => $type,
+            'definition' => $definition,
+            'paged' => $paged,
+            'options' => $options,
+        ]);
+    }
+
+    // The text columns go out as they are: masterlists.js escapes every cell it draws (escaping here too
+    // showed "A &amp; E" and put it in the export). `action` is HTML built here, with e() on every value.
+    private function feed(Request $request, string $type, $rows)
+    {
+        $user = $request->user();
+        $canEdit = $user->can('edit masterlists');
+        $canLink = $type === 'truckers' && $user->can('edit users');
+
+        return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink) {
+            $button = 'mx-0.5 inline-block rounded-full border px-3 py-1.5 font-medium transition focus:outline-none focus:ring-2 ';
+            $edit = $button . 'border-gray-300 text-indigo-600 hover:bg-indigo-50 focus:ring-indigo-300 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30';
+            $delete = $button . 'border-red-200 text-red-600 hover:bg-red-50 focus:ring-red-300 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/30';
+            $html = '';
+
+            if ($canLink) {
+                $html .= '<a href="' . e(route('truckers.accounts', $row->id)) . '" class="' . $edit . '">' . e(__('Accounts')) . '</a>';
+            }
+
+            if ($canEdit) {
+                $html .= '<button type="button" data-row-action="edit" data-edit-url="' . e(route($type . '.edit', $row->id)) . '"'
+                    . ' data-update-url="' . e(route($type . '.update', $row->id)) . '" class="' . $edit . '">' . e(__('Edit')) . '</button>'
+                    . '<button type="button" data-row-action="delete" data-delete-url="' . e(route($type . '.destroy', $row->id)) . '"'
+                    . ' class="' . $delete . '">' . e(__('Delete')) . '</button>';
+            }
+
+            return $html;
+        })->escapeColumns([]);
+    }
+
+    private function validateRecord(Request $request, ?int $id = null): array
+    {
+        $type = $request->route('type');
+        $definition = Masterlist::definition($type);
+        $rules = [];
+        $names = [];
+
+        foreach ($definition['fields'] as $column => $field) {
+            $rule = explode('|', $field['rules']);
+
+            if ($field['unique'] ?? false) {
+                $rule[] = Rule::unique($definition['table'], $column)->ignore($id);
+            }
+
+            if (isset($field['from'])) {
+                $rule[] = Rule::exists($field['from'][0], 'id')->whereNull('deleted_at');
+            }
+
+            if (isset($field['options'])) {
+                $rule[] = Rule::in($field['options']);
+            }
+
+            $rules[$column] = $rule;
+            $names[$column] = mb_strtolower($field['label']);
+        }
+
+        // Plates and codes are kept in upper case.
+        foreach (['plate_number', 'code'] as $key) {
+            if (isset($rules[$key]) && is_string($request->input($key))) {
+                $request->merge([$key => mb_strtoupper(trim($request->input($key)))]);
+            }
+        }
+
+        $validated = $request->validate($rules, [], $names);
+
+        // A field the form left out is stored empty, not skipped.
+        return array_merge(array_fill_keys(array_keys($rules), null), $validated);
+    }
+
+    public function store(Request $request)
+    {
+        $type = $request->route('type');
+        Masterlist::create($type, $this->validateRecord($request));
+
+        return $this->successResponse(Masterlist::definition($type)['singular'] . ' added.');
+    }
+
+    public function edit(Request $request, $id)
+    {
+        $record = Masterlist::find($request->route('type'), (int) $id);
+
+        if (! $record) {
+            return $this->errorResponse('Record not found.', 404);
+        }
+
+        if (isset($record->effective_date)) {
+            $record->effective_date = substr($record->effective_date, 0, 10);
+        }
+
+        return response()->json($record);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $type = $request->route('type');
+
+        if (! Masterlist::find($type, (int) $id)) {
+            return $this->errorResponse('Record not found.', 404);
+        }
+
+        Masterlist::update($type, (int) $id, $this->validateRecord($request, (int) $id));
+
+        return $this->successResponse(Masterlist::definition($type)['singular'] . ' saved.');
+    }
+
+    public function destroy(Request $request, $id)
+    {
+        $type = $request->route('type');
+        $singular = Masterlist::definition($type)['singular'];
+
+        if (! Masterlist::find($type, (int) $id)) {
+            return $this->errorResponse('Record not found.', 404);
+        }
+
+        if ($what = Masterlist::usedBy($type, (int) $id)) {
+            return $this->errorResponse($singular . ' cannot be deleted: it still has ' . $what . '.');
+        }
+
+        Masterlist::delete($type, (int) $id);
+
+        return $this->successResponse($singular . ' deleted.');
+    }
+}

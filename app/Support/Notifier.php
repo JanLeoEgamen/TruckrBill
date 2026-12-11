@@ -67,6 +67,54 @@ class Notifier
         self::later($userId, self::PASSWORD_RESET_BY_STAFF);
     }
 
+    /* -------- Work: trips and bills -------- */
+
+    // Something about a trip or bill needs someone. $to is ['trucker_id' => n] (that company's
+    // accounts) or ['permission' => name] (the staff who hold it). Watchers get a copy.
+    public static function work(string $type, array $to, string $title, string $body, string $url, ?int $recordId = null): void
+    {
+        rescue(fn () => Bus::dispatch(new DeliverNotification('work', compact('type', 'to', 'title', 'body', 'url', 'recordId'), auth()->id())));
+    }
+
+    // Run by the queue worker. Whoever caused the event is not told about it.
+    public static function deliverWork(array $data, ?int $actorId): void
+    {
+        $to = $data['to'];
+
+        $addressed = isset($to['trucker_id'])
+            ? User::query()->where('trucker_id', $to['trucker_id'])->pluck('id')
+            : User::permission($to['permission'])->pluck('id');
+
+        $addressed = $addressed->map(fn ($id) => (int) $id)->all();
+        $ids = array_values(array_unique(array_merge($addressed, Setting::notificationWatchers())));
+
+        $rows = [];
+        $mails = [];
+
+        foreach (User::query()->whereIn('id', $ids)->get() as $person) {
+            if ((int) $person->id === (int) $actorId) {
+                continue;
+            }
+
+            // A watcher who is not addressed may not have the page: no link for them.
+            $url = in_array((int) $person->id, $addressed, true) ? $data['url'] : null;
+
+            $rows[] = [
+                'user_id' => $person->id,
+                'type' => $data['type'],
+                'title' => $data['title'],
+                'body' => $data['body'],
+                'url' => $url,
+                'record_id' => $data['recordId'],
+            ];
+
+            $mails[] = self::mailRow($person, $data['title'], $data['body'], $url, $data['recordId'], $data['type']);
+        }
+
+        UserNotification::insertMany($rows);
+        self::copies($mails);
+    }
+
     /* -------- Delivery -------- */
 
     // Remember who caused the event now (the request is still the request) and hand

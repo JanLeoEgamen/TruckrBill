@@ -28,7 +28,7 @@ A module added later documents its endpoints in its own section below, in the sa
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /settings` `` | `view settings` | Page (three tabs in one form). Read only (no Save button) without `edit settings`. |
+| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`), `vat_rate`, `wtax_rate` (0–100) and `vat_code`). Read only (no Save button) without `edit settings`. |
 | `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` / `google_chat_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
 
 ## Notifications — no permission (every query is scoped to the signed-in user)
@@ -75,6 +75,90 @@ No route creates, edits or deletes an entry (`POST` / `PUT` / `DELETE` on these 
 | `` `GET /audit-logs` `` | `view audit-logs` | Page: newest first, a page at a time with a numbered pager and a "Showing x–y of z" line. Query: the filters above, plus `page` and **`per_page`** (one of **10 / 25 / 50 / 100**, default 25; anything else is a 422 / session error). A page past the end redirects to the last page. **With `X-Requested-With: XMLHttpRequest`** (what `pages/audit-logs.js` sends) the answer is only the list and pager HTML (`audit-logs/results.blade.php`, plus `data-export-url`); both answers carry `Vary: X-Requested-With`. |
 | `` `GET /audit-logs/export` `` | `view audit-logs` | CSV of the filtered list, newest first, **at most 10 000 rows** (`text/csv`, `audit-log-YYYYMMDD-HHMMSS.csv`); cells starting with `= + - @` get a leading `'`. The export is itself logged (`audit-logs.export`). |
 | `` `GET /audit-logs/{id}` `` | `view audit-logs` | One entry: who, when, result, the app's message, the record, what changed (before / after) and what was sent. **404** for an unknown id. |
+
+## Trucking: forms, not AJAX
+
+Trips and bills are ordinary pages and form posts: a success redirects back with a flash message, a refused business rule redirects back with an error (so the audit trail reads it as `failed`). A user without `view trips` / `view bills` sees **their own trucking company only** (`users.trucker_id`); another company's record answers **404**.
+
+## Schedule upload — permission `upload trips`
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /schedule` `` | Upload page. `?preview=<token>` shows the checked rows of an uploaded file. |
+| `` `GET /schedule/template` `` | CSV template download. |
+| `` `POST /schedule/preview` `` | `file` (CSV, ≤ 2 MB, ≤ 2000 rows; needs `delivery_date`, `depot`, `plate_number`, `store_code`). Saves nothing: the rows are cached one hour per user. Repeated rows of one store are combined. |
+| `` `POST /schedule` `` | `token`. Re-checks, then saves every trip, or nothing when any row has a problem. Tells each trucker. |
+
+## Trips
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /trips` `` | `view trips` or `confirm trips` | Cards, filters `search`, `date`, `status`. |
+| `` `GET /trips/{id}` `` | `view trips` or `confirm trips` | One trip: stops, progress, the actions this person has. |
+| `` `GET /trips/{id}/signature` `` | `view trips` or `confirm trips` | The driver's signature (PNG, private disk). |
+| `` `POST /trips/{id}/confirm` `` | `confirm trips` | From *Pending*. |
+| `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. |
+| `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate`, `reason`. From *Pending*. |
+| `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
+| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill. |
+| `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. |
+| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
+| `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
+| `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
+| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. |
+| `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
+| `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
+| `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. |
+| `` `POST /trips/{id}/close` `` | `dispatch trips` | Every stop needs a result. A backload becomes a new waiting stop. |
+
+## Bills
+
+Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on the step **and the bill's status** (`App\Support\BillFlow`); a step that does not fit the status redirects back with an error.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status; `status`, `search`. |
+| `` `GET /bills/{id}` `` | `view bills` or `confirm bills`, or a staff bill permission | Trips, amounts, history, the buttons this person has. |
+| `` `GET /bills/{id}/invoice-file` `` | same as the bill | The uploaded sales invoice (private disk). |
+| `` `POST /bills/generate` `` | `generate bills` | `from` (optional date, empty = however old) and `to` (date, not in the future): bill the closed, unbilled trips delivered between them. The page prefills the days set in System Configuration; with older trips switched off it also asks for `from` and warns about closed trips older than that. |
+| `` `GET /bills/bos-export` `` | `process bills` | Excel file for BOS of the bills in *For process*. |
+| `` `POST /bills/{id}/confirm` `` | `confirm bills` | Waiting for trucker → For 1st approval. |
+| `` `POST /bills/{id}/approve` `` | `approve-first bills` | → For 2nd approval. |
+| `` `POST /bills/{id}/final-approve` `` | `approve-final bills` | → For check. |
+| `` `POST /bills/{id}/check` `` | `process bills` | → Awaiting SI. |
+| `` `POST /bills/{id}/invoice` `` | `confirm bills` | `si_number`, `invoice` (jpg / png / webp / pdf ≤ 8 MB) → For process. |
+| `` `POST /bills/{id}/process` `` | `process bills` | `rfp_number` → For release. |
+| `` `POST /bills/{id}/release` `` | `process bills` | → For closing. |
+| `` `POST /bills/{id}/receive` `` | `confirm bills` | → Closed. |
+| `` `POST /bills/{id}/request-adjustment` `` | the reviewer of the current status | `reason` → Returned. |
+| `` `POST /bills/{id}/disapprove` `` | staff reviewer / `adjust bills` | `reason` → Archived; its trips are released. |
+| `` `POST /bills/{id}/resubmit` `` | `adjust bills` | `reason`. Returned → Waiting for trucker. |
+| `` `POST /bills/{id}/return-invoice` `` | `process bills` | `reason`. For process → Awaiting SI. |
+| `` `POST /bills/{id}/not-received` `` | `confirm bills` | `reason`. For closing → For release. |
+| `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate`. Only a *Returned* bill. |
+| `` `DELETE /bills/{id}/trips/{trip}` `` | `adjust bills` | Only a *Returned* bill; the trip can be billed again. |
+| `` `POST /bills/{id}/adjustment` `` | `adjust bills` | `adjustment_amount`, `adjustment_remarks`. Recorded beside the total. |
+
+## Master data — `view masterlists` (page and feed), `edit masterlists` (the rest)
+
+AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlists.js` escapes it). Deleting is a soft delete and is refused (422) while another record uses it.
+
+| List | Endpoints |
+|---|---|
+| Truckers | `` `GET /truckers` `` · `` `POST /truckers` `` · `` `GET /truckers/{id}/edit` `` · `` `PUT /truckers/{id}` `` · `` `DELETE /truckers/{id}` `` |
+| Trucks | `` `GET /trucks` `` · `` `POST /trucks` `` · `` `GET /trucks/{id}/edit` `` · `` `PUT /trucks/{id}` `` · `` `DELETE /trucks/{id}` `` |
+| Drivers and crew | `` `GET /drivers` `` · `` `POST /drivers` `` · `` `GET /drivers/{id}/edit` `` · `` `PUT /drivers/{id}` `` · `` `DELETE /drivers/{id}` `` |
+| Stores (paged by the server) | `` `GET /stores` `` · `` `POST /stores` `` · `` `GET /stores/{id}/edit` `` · `` `PUT /stores/{id}` `` · `` `DELETE /stores/{id}` `` |
+| Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
+| Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
+
+**Trucker sign-ins** — permission `edit users` (and `AccessGuard` must cover the account):
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /truckers/{id}/accounts` `` | The accounts that sign in for this company. |
+| `` `POST /truckers/{id}/accounts` `` | `user_id`: an account with the *Trucker* role that has no company yet. |
+| `` `DELETE /truckers/{id}/accounts/{user}` `` | Unlink. |
 
 ## Account, auth and public pages
 

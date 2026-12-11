@@ -26,7 +26,14 @@
 return [
 
     'widgets' => [
-        // None yet: the first module that has something to show adds its widget here.
+        // The trips and bills waiting for this person.
+        'work-queue' => [
+            'permission' => 'view work-queue',
+            'row' => 'work-queue',
+            'label' => 'Waiting for me',
+            'view' => 'dashboard.widgets.work-queue',
+            'data' => [\App\Support\Dashboard\WorkQueue::class, 'forUser'],
+        ],
     ],
 
 ];

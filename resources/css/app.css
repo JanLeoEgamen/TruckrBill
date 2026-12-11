@@ -1085,8 +1085,43 @@ span[data-status='live'],
 span[data-status='verified'],
 span[data-status='approved'],
 span[data-status='completed'],
-span[data-status='ready'] {
+span[data-status='ready'],
+span[data-status='confirmed'],
+span[data-status='served'],
+span[data-status='closed'] {
     --status-dot: #3f9b6e;
+}
+
+/* Trips and bills: blue = on its way, amber = someone has to act, red = refused. */
+span[data-status='dispatched'],
+span[data-status='for_check'],
+span[data-status='for_process'],
+span[data-status='for_release'] {
+    --status-dot: #3b82f6;
+}
+
+span[data-status='rate_requested'],
+span[data-status='waiting_trucker'],
+span[data-status='for_logistics'],
+span[data-status='for_manager'],
+span[data-status='awaiting_si'],
+span[data-status='for_closing'],
+span[data-status='backload'] {
+    --status-dot: #c9962b;
+}
+
+span[data-status='declined'],
+span[data-status='returned'] {
+    --status-dot: #c0504d;
+}
+
+span[data-status='archived'] {
+    --status-dot: #9a9793;
+}
+
+/* The inputs of the work pages (trips, bills, master data). */
+.work-input {
+    @apply block w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm leading-5 text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-indigo-400/30;
 }
 
 span[data-status='pending'],
