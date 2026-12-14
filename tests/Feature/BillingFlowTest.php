@@ -99,7 +99,9 @@ class BillingFlowTest extends TestCase
 
         // Every page of the finished flow renders.
         $this->actingAs($finance)->get(route('bills.index'))->assertOk()->assertSee('TST000001');
-        $this->get(route('bills.show', $bill->id))->assertOk()->assertSee('4,928.00');
+        $this->get(route('bills.show', $bill->id))->assertOk()->assertSee('4,928.00')
+            // The invoice is there as a small picture, not only as a link.
+            ->assertSee('<img src="' . route('bills.invoice-file', $bill->id) . '"', false);
         $this->actingAs($depot)->get(route('trips.show', $trip->id))->assertOk();
         $this->actingAs($logistics)->get(route('trips.unassigned'))->assertOk();
         $this->actingAs($trucker)->get(route('dashboard'))->assertOk();

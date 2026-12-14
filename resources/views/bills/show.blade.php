@@ -164,7 +164,8 @@
                                 @endif
                             </div>
                             @if ($bill->si_path)
-                                · <a href="{{ route('bills.invoice-file', $bill->id) }}" target="_blank" rel="noopener" class="font-medium text-indigo-600 underline dark:text-indigo-400">{{ __('View file') }}</a>
+                                <x-work.file-preview name="invoice-file" :url="route('bills.invoice-file', $bill->id)"
+                                    :pdf="str_ends_with(strtolower($bill->si_path), '.pdf')" :title="__('Sales invoice') . ' ' . $bill->si_number" />
                             @endif
                         </div>
                     @endif
