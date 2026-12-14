@@ -52,6 +52,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
 | Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them) | `MasterlistSeederTest` |
+| The Trucker role (cannot be given `view trips` / `view bills`, by a rename either; the seeder removes them; an account with no company is told why its lists are empty) | `TruckerRoleTest` |
 | Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
 | Customer role on sign-up (form and Google; adds without replacing, idempotent, works before the roles are seeded); sign-up rate limit (5 a minute and 30 an hour per IP, invalid attempts count) | `Auth/RegistrationTest`, `Auth/GoogleAuthTest` |
 | Google sign-in (off by default, button, redirect, create / link / returning user, refusals: unverified, deleted, other Google id, failed exchange; Google is mocked through Socialite's `Provider`) | `Auth/GoogleAuthTest` |

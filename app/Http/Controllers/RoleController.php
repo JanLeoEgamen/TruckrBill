@@ -93,6 +93,8 @@ class RoleController extends Controller implements HasMiddleware
         ]);
 
         $lockedName = $request->route('id') ? Role::lockedName((int) $request->route('id')) : null;
+        $currentName = Role::accessById()[(int) $request->route('id')]['name'] ?? null;
+        $isTrucker = in_array(Role::TRUCKER, [$currentName, $request->input('name')], true);
 
         return $request->validate([
             'name' => [
@@ -107,11 +109,15 @@ class RoleController extends Controller implements HasMiddleware
                 },
             ],
             // Only permissions you have yourself (AccessGuard).
-            'permissions' => ['array', function (string $attribute, mixed $permissionIds, Closure $fail) use ($request) {
+            'permissions' => ['array', function (string $attribute, mixed $permissionIds, Closure $fail) use ($request, $isTrucker) {
                 $names = array_intersect_key(Role::permissionNamesById(), array_flip($permissionIds));
 
                 if (! AccessGuard::for($request->user())->coversPermissions($names)) {
                     $fail(__('You can only give permissions you have yourself.'));
+                }
+
+                if ($isTrucker && array_intersect($names, Role::NOT_FOR_TRUCKERS)) {
+                    $fail(__('The Trucker role cannot have View Trips or View Bills: truckers would see every company. To show an account its own company, link it under Master Data, Truckers, Accounts.'));
                 }
             }],
             'permissions.*' => ['integer', 'exists:permissions,id'],

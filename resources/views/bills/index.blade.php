@@ -84,6 +84,8 @@
                 <x-work.empty icon="bills" :message="__('No bills match.')">
                     <x-work.button variant="secondary" :href="route('bills.index')">{{ __('Show all bills') }}</x-work.button>
                 </x-work.empty>
+            @elseif (! auth()->user()->can('view bills') && ! auth()->user()->trucker_id)
+                <x-work.empty icon="bills" :message="__('Your account is not linked to a trucking company yet, so there is nothing to show. Ask your administrator to link it.')" />
             @else
                 <x-work.empty icon="bills" :message="__('No bills yet. The app makes them every week from closed trips.')" />
             @endif

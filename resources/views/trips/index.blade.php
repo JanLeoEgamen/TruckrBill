@@ -79,6 +79,8 @@
                 <x-work.empty :message="__('No trips match.')">
                     <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Show all trips') }}</x-work.button>
                 </x-work.empty>
+            @elseif (! auth()->user()->can('view trips') && ! auth()->user()->trucker_id)
+                <x-work.empty :message="__('Your account is not linked to a trucking company yet, so there is nothing to show. Ask your administrator to link it.')" />
             @else
                 <x-work.empty :message="auth()->user()->can('upload trips') ? __('No trips yet. They appear here after you upload a schedule.') : __('No trips yet.')">
                     @can('upload trips')

@@ -5,9 +5,11 @@ namespace Database\Seeders;
 use App\Models\Role;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 
 // The job roles (Trucker, Logistics, Depot, Manager, Finance) and the depots with their profit
-// centers. Each is created only when missing, so running it again never undoes an admin's change.
+// centers. Each is created only when missing, so running it again never undoes an admin's change,
+// except one: a permission in Role::NOT_FOR_TRUCKERS is taken off the Trucker role.
 // Run after PermissionSeeder.
 class BusinessRoleSeeder extends Seeder
 {
@@ -33,8 +35,23 @@ class BusinessRoleSeeder extends Seeder
             Role::syncRolePermissions($roleId, DB::table('permissions')->whereIn('name', $permissions)->pluck('id')->all());
         }
 
+        $this->repairTruckerRole();
+
         foreach (self::DEPOTS as $name => $profitCenter) {
             DB::table('depots')->insertOrIgnore(['name' => $name, 'profit_center' => $profitCenter, 'created_at' => $now, 'updated_at' => $now]);
+        }
+    }
+
+    private function repairTruckerRole(): void
+    {
+        $removed = DB::table('role_has_permissions')
+            ->whereIn('role_id', DB::table('roles')->where('name', Role::TRUCKER)->where('guard_name', 'web')->select('id'))
+            ->whereIn('permission_id', DB::table('permissions')->whereIn('name', Role::NOT_FOR_TRUCKERS)->select('id'))
+            ->delete();
+
+        if ($removed) {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $this->command?->warn('The Trucker role could see every company: ' . $removed . ' permission(s) removed.');
         }
     }
 }

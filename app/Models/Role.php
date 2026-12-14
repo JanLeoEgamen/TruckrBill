@@ -28,6 +28,7 @@ class Role extends SpatieRole
         'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips',
         'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
         'view work-queue',
+       
     ];
 
     // How the roles page groups the permissions: section => the resources in it
@@ -40,6 +41,10 @@ class Role extends SpatieRole
 
     // The account of a trucking company (users.trucker_id says which).
     public const TRUCKER = 'Trucker';
+
+    // Never on the Trucker role: either one shows every company, and a trucker may only see their
+    // own (the account is linked to it under Master Data, Truckers, Accounts).
+    public const NOT_FOR_TRUCKERS = ['view trips', 'view bills'];
 
     // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
     public const BUSINESS_ROLES = [

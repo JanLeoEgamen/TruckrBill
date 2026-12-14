@@ -69,7 +69,7 @@ bills 1─* trips, bill_events
 
 `php artisan migrate:fresh --seed` (or `db:seed`) runs `DatabaseSeeder`: `PermissionSeeder` (every permission in `Role::PERMISSIONS`, the *Super Admin* role with all of them and the *Customer* role with `Role::CUSTOMER_PERMISSIONS`; it gives **no account** a role) → `UserSeeder` (the owner from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` in `config/seed.php`, and `test@example.com` / `password` only when `APP_ENV` is `local` or `testing`; each becomes Super Admin only when the seeder just created the account). Seeders use `firstOrCreate` / `insertOrIgnore`, so they can be re-run. **Never `env()` in a seeder** (null once config is cached): add a `config/` key.
 
-`DatabaseSeeder` also runs `BusinessRoleSeeder`: the job roles (only the missing ones) and the five depots with their profit centers.
+`DatabaseSeeder` also runs `BusinessRoleSeeder`: the job roles (only the missing ones) and the five depots with their profit centers. It also takes `view trips` / `view bills` off the *Trucker* role if someone added them.
 
 `DatabaseSeeder` ends with `MasterlistSeeder`: when `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx` are in `storage/app/private/masterlist/` (ignored by git; another folder: `SEED_MASTERLIST_FOLDER`, empty = off) it runs the import below. Without the files it warns and carries on. It only loads when there are no truckers and no stores, so seeding again never overwrites a change made in the app.
 

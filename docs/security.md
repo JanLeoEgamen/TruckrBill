@@ -76,7 +76,7 @@ is not listed below.
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills`, `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
 | Dashboard | `view work-queue` |
 
-`BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run.
+`BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.
 
 ### Trucking records
 
