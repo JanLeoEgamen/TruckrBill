@@ -90,8 +90,10 @@ class TripController extends Controller implements HasMiddleware
         $trip = $this->trip($request, (int) $id);
         $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
 
-        return $this->attempt((int) $id, ['pending', 'rate_requested'], function () use ($id, $reason) {
+        return $this->attempt((int) $id, ['pending', 'rate_requested'], function (object $locked) use ($id, $reason) {
             Trip::update((int) $id, ['status' => 'declined', 'reason' => $reason, 'requested_rate' => null]);
+            // Kept apart: reassigning the trip wipes who declined it.
+            DB::table('trip_declines')->insert(['trip_id' => $locked->id, 'trucker_id' => $locked->trucker_id, 'reason' => $reason, 'created_at' => now()]);
         }, 'Trip declined.', fn () => $this->tellStaff($trip, 'trip_declined', 'declined a trip', $reason));
     }
 

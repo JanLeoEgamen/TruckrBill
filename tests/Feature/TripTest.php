@@ -95,6 +95,9 @@ class TripTest extends TestCase
         $this->post(route('trips.reassign', $tripId), ['truck_id' => $this->truckId])->assertSessionHasNoErrors();
 
         $this->assertSame('pending', DB::table('trips')->value('status'));
+        // The trip forgot, the log did not. The refused attempt left nothing.
+        $this->assertSame([['trip_id' => $tripId, 'trucker_id' => $this->truckerId, 'reason' => 'Truck broke down']],
+            DB::table('trip_declines')->get(['trip_id', 'trucker_id', 'reason'])->map(fn ($row) => (array) $row)->all());
     }
 
     public function test_an_accepted_rate_request_changes_the_rate(): void

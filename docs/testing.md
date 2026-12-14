@@ -83,6 +83,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | No migration may add a timestamp column the server could rewrite on update (SQLite cannot show the bug itself) | `TimestampColumnTest` |
 | Markup contracts: soft navigation (`#page-root`, `data-soft-nav`, `asset-hash` meta, `<x-page-module>`, every `pages/*.js` ends in `export default`), table toolbar, table export menu, export confirmation, image viewer, page guides, page search | `SoftNavigationTest`, `TableToolbarTest`, `TableExportTest`, `ExportConfirmationTest`, `ImageViewerTest`, `ModuleGuideTest`, `QuickLinksTest` |
 | Users and Roles CRUD (validation, soft delete, per-action 403s) | covered by `PlatformSmokeTest` (gates) and `PrivilegeRulesTest` (rules); **no dedicated CRUD test yet** (known-issues Q1) |
+| Dashboard cards (each needs its permission and a trips permission, a trucker counts only their own, the calendar month, the data migrations; the money totals, the bill pipeline's order and waiting days, the 8 week trend, the served share and the per-company comparison) and the trip list filters (including that a trucker cannot filter to another company) | `DashboardTest`, `WorkFilterTest` |
 
 ## Rules for new work
 

@@ -97,6 +97,15 @@ return [
             'view' => 'dashboard.widgets.delivery',
             'data' => [\App\Support\Dashboard\DeliverySuccess::class, 'forUser'],
         ],
+        // Trips, cost, backloads and declines of each trucking company.
+        'truckers' => [
+            'permission' => 'view dashboard-truckers',
+            'requires' => ['view bills'],
+            'row' => 'work-queue',
+            'label' => 'Trucker comparison',
+            'view' => 'dashboard.widgets.truckers',
+            'data' => [\App\Support\Dashboard\TruckerComparison::class, 'forUser'],
+        ],
     ],
 
 ];

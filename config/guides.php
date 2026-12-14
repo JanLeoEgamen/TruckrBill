@@ -42,6 +42,7 @@ return [
             ['Bills that are stuck', 'Each stage shows how much is in it and how long the oldest bill has waited. Press one to open it.', 'Open', ['list', 'Bills', 'row', ['For check|2 bills', 'Awaiting SI|1 bill'], null], 'view dashboard-pipeline'],
             ['Eight weeks side by side', 'One bar per week for trips and one for cost. Point at a bar to read it.', 'Open', ['list', 'By week', 'row', ['Last week|12 trips', 'This week|5 trips'], null], 'view dashboard-trend'],
             ['Did the stores get their delivery', 'The share of stops that were served. The rest came back as backloads.', 'Open', ['card', 'Stops', null, ['Served|46', 'Backload|4'], null], 'view dashboard-delivery'],
+            ['Who delivers and who says no', 'Each trucking company on one line: its trips, their cost, backloads and declines.', 'Open', ['list', 'By company', 'row', ['First company|24 trips', 'Second company|11 trips'], null], 'view dashboard-truckers'],
             ['Go to any page', 'The menu has every page you can use. On a phone it is at the bottom, and More opens the rest.', 'More', ['card', 'Menu', null, ['Home|', 'Trips|', 'Bills|'], null]],
         ],
     ],

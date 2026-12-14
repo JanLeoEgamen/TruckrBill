@@ -273,6 +273,73 @@ class DashboardTest extends TestCase
         $this->assertFalse(Role::findByName(Role::TRUCKER)->hasPermissionTo('view dashboard-delivery'));
     }
 
+    public function test_the_trucker_comparison_needs_its_permission_and_view_bills(): void
+    {
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-12-07']);
+
+        foreach ([['view bills'], ['view dashboard-truckers']] as $permissions) {
+            $this->actingAs($this->userWith(...$permissions))
+                ->get(route('dashboard'))
+                ->assertOk()
+                ->assertDontSee('Trucker comparison')
+                ->assertDontSee('Sample Trucking');
+        }
+
+        $this->actingAs($this->userWith('view bills', 'view dashboard-truckers'))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Trucker comparison')
+            ->assertSee('Sample Trucking')
+            // No "view trips", so the name is not a link to them.
+            ->assertDontSee('trucker=' . $this->truckerId, false);
+    }
+
+    public function test_the_trucker_comparison_counts_trips_cost_backloads_and_declines_per_company(): void
+    {
+        $user = $this->userWith('view bills', 'view dashboard-truckers');
+
+        $this->assertArrayNotHasKey('truckers', Dashboard::widgetsFor($user));
+
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+
+        $first = $this->trip(['status' => 'closed', 'delivery_date' => '2026-12-07', 'rate' => 3850]);
+        $this->stops($first, 'served', 'served', 'backload');
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-12-01', 'rate' => null]);
+        // Not closed, and too long ago.
+        $this->trip(['status' => 'pending', 'delivery_date' => '2026-12-08']);
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-10-18']);
+
+        // The other company only declined: once now, once before the 8 weeks.
+        foreach (['2026-12-02 08:00:00', '2026-10-18 08:00:00'] as $when) {
+            DB::table('trip_declines')->insert(['trip_id' => $first, 'trucker_id' => $other, 'created_at' => $when]);
+        }
+
+        $rows = Dashboard::widgetsFor($user)['truckers']['data']['rows'];
+
+        $this->assertSame(['Sample Trucking', 'Other Trucking'], array_column($rows, 'name'));
+        $this->assertSame([2, 0], array_column($rows, 'trips'));
+        $this->assertSame([3850.0, 0.0], array_column($rows, 'cost'));
+        $this->assertSame([1, 0], array_column($rows, 'backloads'));
+        $this->assertSame([3, 0], array_column($rows, 'stops'));
+        $this->assertSame([0, 1], array_column($rows, 'declines'));
+    }
+
+    public function test_the_trucker_comparison_is_given_to_the_roles_that_give_the_final_approval(): void
+    {
+        $this->seedPermissions();
+        $this->seed(BusinessRoleSeeder::class);
+
+        // A database from before the card existed.
+        DB::table('permissions')->where('name', 'view dashboard-truckers')->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        (require database_path('migrations/2026_12_11_000008_add_trucker_dashboard_permission.php'))->up();
+
+        $this->assertTrue(Role::findByName('Manager')->hasPermissionTo('view dashboard-truckers'));
+        $this->assertFalse(Role::findByName('Logistics')->hasPermissionTo('view dashboard-truckers'));
+        $this->assertFalse(Role::findByName(Role::TRUCKER)->hasPermissionTo('view dashboard-truckers'));
+    }
+
     // One stop on the trip for each result.
     private function stops(int $tripId, string ...$results): void
     {

@@ -97,7 +97,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `GET /trips/{id}` `` | `view trips` or `confirm trips` | One trip: stops, progress, the actions this person has. |
 | `` `GET /trips/{id}/signature` `` | `view trips` or `confirm trips` | The driver's signature (PNG, private disk). |
 | `` `POST /trips/{id}/confirm` `` | `confirm trips` | From *Pending*. |
-| `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. |
+| `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. Also logged in `trip_declines`, which a later reassign leaves alone. |
 | `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate`, `reason`. From *Pending*. |
 | `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
 | `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill. |
