@@ -81,6 +81,8 @@ bills 1─* trips, bill_events
 
 **Starting data** comes from the spreadsheets: `php artisan truckrbill:import <folder> [--dry-run]` reads `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx`. It matches by code / plate / name, so it can be run again. It imports no users or PINs.
 
+**Store sync** (after seeding): *Master Data → Stores → Sync* brings `stores` in line with the company customer list, view `customers_dbase` on the `items` connection (`ITEMS_DB_*`, read only, `App\Support\StoreSync`). Seed first: `MasterlistSeeder` only loads an empty table, and its rows hold areas the list mostly lacks (the sync refuses while there are no stores). Column mapping: [api.md](api.md). A customer number listed on several rows takes the row with the store's current name, else the most complete one. No migration: nothing new is stored.
+
 **A server with no Super Admin** whose owner address already has an account: after checking that the account really is yours, promote it from the console: `php artisan tinker --execute="App\Models\User::where('email', 'you@your-company.com')->firstOrFail()->assignRole('Super Admin');"`.
 
 Never run `migrate:fresh` against a database you want to keep, and never point `DB_DATABASE` at another system's database.

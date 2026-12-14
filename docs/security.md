@@ -86,6 +86,7 @@ is not listed below.
 - **Files** (driver signature, sales invoice) are stored on the private `local` disk with generated names and served only through the trip / bill routes. A signature must be a real PNG (magic bytes, ≤ 300,000 characters); an invoice is `jpg,png,webp,pdf` ≤ 8 MB.
 - **Schedule upload:** CSV only, ≤ 2 MB, ≤ 2000 rows; the preview is cached per user under a random token.
 - **BOS export** writes cells as text or numbers, never formulas.
+- **Store sync** needs `edit masterlists` and is throttled. It reads another system's database on the `items` connection, which every session opens `READ ONLY`; use a database user that can only read (`ITEMS_DB_*` in `.env`, never committed). A connection error goes to the log, not the screen (it holds the host and the SQL).
 
 A module adds its permissions here as a new row (area → names) in the same change as `Role::PERMISSIONS`. A permission with no page or widget that uses it is a dead checkbox on the Roles page: add one only together with what it guards.
 

@@ -119,6 +119,7 @@ return [
         'stores.store' => 'Added a store',
         'stores.update' => 'Edited a store',
         'stores.destroy' => 'Deleted a store',
+        'stores.sync' => 'Synced the stores with the customer list',
         'rates.store' => 'Added a rate',
         'rates.update' => 'Edited a rate',
         'rates.destroy' => 'Deleted a rate',

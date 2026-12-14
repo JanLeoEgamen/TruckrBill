@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-11: 434 tests)
+php artisan test                      # all (baseline 2026-12-11: 473 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -51,6 +51,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | The six master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
+| Store sync (add and update, a blank keeps the old value, preview, nothing removed, a repeated number, seed first, an unreadable or empty list, 403, place names with ñ price the same) | `StoreSyncTest` |
 | Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them) | `MasterlistSeederTest` |
 | The Trucker role (cannot be given `view trips` / `view bills`, by a rename either; the seeder removes them; an account with no company is told why its lists are empty) | `TruckerRoleTest` |
 | Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
@@ -92,5 +93,5 @@ npm run test:browser                  # builds the assets, then the browser test
 3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
 4. Use `Storage::fake('public')` for uploads.
 5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
-6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (12 today).
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (35 today).
 7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.

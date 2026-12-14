@@ -152,6 +152,14 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
 | Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
 
+**Store sync** — permission `edit masterlists`, 10 a minute:
+
+| Endpoint | Notes |
+|---|---|
+| `` `POST /stores/sync` `` | `preview=1` only says what would change; without it, does it. Reads the view `customers_dbase` of the `items` connection (read only) and answers `{status,message}`. 422 when `ITEMS_DB_*` is not set, there are no stores yet (seed first), or the list is empty or cannot be read. |
+
+A store is matched by `code` = `customer_number`: new numbers are added, known ones updated from `bos_customer_name` (name), `ship_to_address` (address), `city`, `province`, `bos_location` (location) and `distribution_channel` (sale type). A blank (or `-`) in the list keeps what the store has. No store is removed, and a deleted one stays deleted.
+
 **Trucker sign-ins** — permission `edit users` (and `AccessGuard` must cover the account):
 
 | Endpoint | Notes |

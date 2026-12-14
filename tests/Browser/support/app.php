@@ -30,6 +30,7 @@ $environment = [
     'DB_CONNECTION' => 'sqlite',
     'DB_DATABASE' => $database,
     'DB_URL' => '',
+    'ITEMS_DB_DATABASE' => '',
     'DB_PERSISTENT' => 'false',
     // In the temporary database, so nothing is shared with the developer's file cache.
     'CACHE_STORE' => 'database',

@@ -24,7 +24,7 @@ php artisan storage:link            # needed for the uploaded logo
 composer dev                        # server + queue worker (notifications,default) + pail logs + vite
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 434 tests)
+php artisan test                    # PHPUnit (baseline: 473 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 php scripts/harness.php             # docs-drift check + tests;  --docs = drift only
@@ -65,6 +65,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **"Customer" and its empty permission set are placeholders.** Self-registered users (form or Google) get the Customer role through `User::giveCustomerRole()`; if `PermissionSeeder` has not run the role does not exist and they stay role-less (403 on every gated page), so seed before opening registration. Rename / fill them when the product's end users are known (known-issues P1).
 - **A trucker only sees their own company** (`users.trucker_id`, `Concerns\ScopesToTrucker`): any new page or file route about trips or bills must call `truckerScope()` / `ensureOwn()`. `view trips` / `view bills` mean ALL companies, so never give them to the Trucker role.
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
+- **Store sync never blanks a value** (`App\Support\StoreSync`): the customer list is empty in many places the seeded stores are not. Its city and province drive trip prices (`RateFinder::key` ignores "City" and ñ): a new way of writing a place there can silently change a rate.
 - Schedule CSVs from the real source **repeat a store on several rows**: that is one stop, not an error (`ScheduleImport`).
 - **Never `data-columns` (or any DataTables option name) as a data attribute on a `<table>`**: DataTables reads it as configuration and the table silently never fills. PHPUnit cannot see it: open the page.
 - yajra escapes every column by default. A table whose script escapes must call `->escapeColumns([])`, or `A & E` shows as `A &amp; E`.
@@ -110,4 +111,4 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **Dashboard widgets** (`config/dashboard.php`, `App\Support\Dashboard`): every card has its own permission. `@can` only hides markup; **read a widget's data only through `Dashboard::widgetsFor()`**, and give each line that links to a page that page's permission too. Add a permission only together with its widget (and a data migration if existing roles should get it). A widget query is cached with **no clock inside** (filter by time after the cache); a personal widget takes the user it is given, never an id from a request.
 - **Browser tests** (`tests/Browser/`): every PHP entry point must get the app from `support/app.php`, whose guard keeps them off any real database (never add a script that boots `bootstrap/app.php` itself). They need their own storage folder, not only their own database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
 - **The tests wipe the database they run on.** A cached config (`php artisan optimize`) overrides `phpunit.xml`, and running it during a test run once emptied the local MariaDB database. `phpunit.xml` now points `APP_CONFIG_CACHE` at a file that never exists, and `TestCase::createApplication()` refuses anything but SQLite in memory: never remove either.
-- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (27 today). Tests set the app name through `config`, never from `.env` (a developer's `GOOGLE_CHAT_APP_NAME` leaked into a test once).
+- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (35 today). Tests set the app name through `config`, never from `.env` (a developer's `GOOGLE_CHAT_APP_NAME` leaked into a test once).

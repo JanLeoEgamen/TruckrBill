@@ -65,6 +65,25 @@ return [
             ]) : [],
         ],
 
+        // The company customer list Master data -> Stores -> Sync reads (view `customers_dbase`).
+        'items' => [
+            'driver' => 'mysql',
+            'host' => env('ITEMS_DB_HOST', '127.0.0.1'),
+            'port' => env('ITEMS_DB_PORT', '3306'),
+            'database' => env('ITEMS_DB_DATABASE'),
+            'username' => env('ITEMS_DB_USERNAME'),
+            'password' => env('ITEMS_DB_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            // READ ONLY: the server then refuses every write on this connection (DROP and CREATE too),
+            // whatever the user is granted. A migration, db:wipe or a typo cannot change that database.
+            'options' => extension_loaded('pdo_mysql') ? [
+                PDO::ATTR_TIMEOUT => 10,
+                PDO::MYSQL_ATTR_INIT_COMMAND => 'SET SESSION TRANSACTION READ ONLY',
+            ] : [],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

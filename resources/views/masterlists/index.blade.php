@@ -23,7 +23,11 @@
     <x-slot name="header">
         <x-page-header title="{{ __($definition['title']) }}"
                        :action-label="$canEdit ? __('Add :record', ['record' => mb_strtolower($singular)]) : null"
-                       :action-id="$canEdit ? 'create-record' : null" />
+                       :action-id="$canEdit ? 'create-record' : null">
+            @if ($canEdit && $type === 'stores')
+                <x-work.button type="button" variant="secondary" id="sync-stores">{{ __('Sync') }}</x-work.button>
+            @endif
+        </x-page-header>
     </x-slot>
 
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
@@ -116,6 +120,25 @@
                 </div>
             </x-ui.drawer>
         @endforeach
+
+        @if ($type === 'stores')
+            <x-ui.modal name="sync-stores-modal" size="lg">
+                <form id="sync-stores-form" method="POST" action="{{ route('stores.sync') }}" class="p-6"
+                      data-checking="{{ __('Checking the customer list. This can take a minute.') }}"
+                      data-syncing="{{ __('Syncing. Keep this page open.') }}"
+                      data-failed="{{ __('The sync did not run. Try again.') }}">
+                    @csrf
+                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Sync stores') }}</h3>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('Adds new stores from the customer list and updates the ones with the same store code. A blank in the list keeps what the store has, and no store is removed.') }}</p>
+                    <div id="sync-stores-errors" class="mt-4 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"></div>
+                    <p id="sync-stores-summary" aria-live="polite" class="mt-4 text-sm leading-6 text-gray-800 dark:text-gray-200"></p>
+                    <div class="mt-6 flex justify-end gap-3">
+                        <button type="button" class="{{ $cancelButton }}" x-on:click="show = false">{{ __('Cancel') }}</button>
+                        <x-work.button id="sync-stores-submit" disabled>{{ __('Confirm sync') }}</x-work.button>
+                    </div>
+                </form>
+            </x-ui.modal>
+        @endif
 
         <x-edit-confirmation-modal />
         <x-delete-confirmation-modal />

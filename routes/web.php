@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\Masterlists\MasterlistController;
+use App\Http\Controllers\Masterlists\StoreSyncController;
 use App\Http\Controllers\Masterlists\TruckerAccountController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TripController;
@@ -69,6 +70,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');
     Route::get('/audit-logs/{id}', [AuditLogController::class, 'show'])
         ->whereNumber('id')->name('audit-logs.show');
+
+    // Stores follow the company customer list. Permission: edit masterlists.
+    Route::post('/stores/sync', StoreSyncController::class)->name('stores.sync');
 
     // Master data: one controller for all six lists (config/masterlists.php). view / edit masterlists.
     foreach (array_keys(config('masterlists.types')) as $type) {

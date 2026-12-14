@@ -112,7 +112,8 @@ return [
 
     'drivers.index' => $masterlist('Drivers and crew', 'Add driver', 'Juan Cruz', 'Driver'),
 
-    'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila'),
+    'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila',
+        ['Get them from the customer list', 'Sync adds new stores from the company customer list and updates yours. It says what will change before you confirm, and a blank there never erases anything here.', 'Sync', ['card', 'Sync stores', null, ['To add|12', 'To update|5'], null], 'edit masterlists']),
 
     'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
         ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists']),

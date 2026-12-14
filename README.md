@@ -14,6 +14,7 @@ cp .env.example .env && php artisan key:generate
 php artisan migrate --seed          # the owner from SEED_OWNER_* in .env; master data if the spreadsheets are there
 php artisan storage:link
 php artisan truckrbill:import <folder>   # load / update the master data from the two Excel files by hand
+# then, to bring the stores up to date: set ITEMS_DB_* in .env and press Master Data -> Stores -> Sync
 composer dev                        # server + queue worker + logs + vite
 php artisan schedule:work           # the weekly billing run
 php artisan test                    # PHPUnit

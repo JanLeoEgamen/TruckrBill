@@ -219,6 +219,63 @@ const start = () => {
         table.ajax.reload(null, false);
     });
 
+    // Stores only: get them from the company customer list. A preview first, then the person confirms.
+    const syncForm = document.querySelector('#sync-stores-form');
+
+    if (syncForm) {
+        const summary = document.querySelector('#sync-stores-summary');
+        const errors = document.querySelector('#sync-stores-errors');
+        const submit = document.querySelector('#sync-stores-submit');
+        let syncing = false;
+
+        const runSync = async (preview) => {
+            if (syncing) {
+                return;
+            }
+
+            syncing = true;
+            submit.disabled = true;
+            showErrors(errors, {});
+            summary.textContent = preview ? syncForm.dataset.checking : syncForm.dataset.syncing;
+
+            const body = new FormData(syncForm);
+
+            body.set('preview', preview ? '1' : '0');
+
+            const { ok, payload } = await send(syncForm.action, { method: 'POST', body });
+
+            syncing = false;
+
+            if (!ok) {
+                summary.textContent = '';
+                showErrors(errors, payload.message ? payload : { message: syncForm.dataset.failed });
+
+                return;
+            }
+
+            if (preview) {
+                summary.textContent = payload.message;
+                submit.disabled = false;
+
+                return;
+            }
+
+            emit('close-modal', 'sync-stores-modal');
+            showToast(payload.message);
+            table.ajax.reload();
+        };
+
+        document.querySelector('#sync-stores').addEventListener('click', () => {
+            emit('open-modal', 'sync-stores-modal');
+            runSync(true);
+        });
+
+        syncForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            runSync(false);
+        });
+    }
+
     deleteForm.addEventListener('submit', async (event) => {
         event.preventDefault();
 
