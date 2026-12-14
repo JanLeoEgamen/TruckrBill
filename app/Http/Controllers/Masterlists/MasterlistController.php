@@ -68,7 +68,8 @@ class MasterlistController extends Controller implements HasMiddleware
         $canLink = $type === 'truckers' && $user->can('edit users');
 
         return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink) {
-            $button = 'mx-0.5 inline-block rounded-full border px-3 py-1.5 font-medium transition focus:outline-none focus:ring-2 ';
+            // `align-middle`: a link and a button sit at different heights on one line without it.
+            $button = 'mx-0.5 inline-block align-middle rounded-full border px-3 py-1.5 font-medium transition focus:outline-none focus:ring-2 ';
             $edit = $button . 'border-gray-300 text-indigo-600 hover:bg-indigo-50 focus:ring-indigo-300 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30';
             $delete = $button . 'border-red-200 text-red-600 hover:bg-red-50 focus:ring-red-300 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/30';
             $html = '';
