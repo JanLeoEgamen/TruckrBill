@@ -15,7 +15,7 @@ class BrandingTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const BUILT_IN_MARK = 'viewBox="0 0 48 48"';
+    private const BUILT_IN_MARK = 'images/logo.svg';
 
     protected function setUp(): void
     {

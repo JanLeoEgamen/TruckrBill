@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="107 60 256 256">
+    <!-- The built-in logo: a truck carrying a leaf. Shown until one is uploaded in System Configuration. -->
+    <g fill="none" stroke="#3b7f0f" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Cab and its window -->
+        <path d="M148 252H125Q119 252 119 245V173L159 120Q161 118 165 118H216"/>
+        <path d="M119 181H216"/>
+        <!-- Box -->
+        <path d="M216 181V93Q216 89 220 89H300Q307 89 311 94L348 142Q351 146 351 150V245Q351 252 344 252H329"/>
+        <path d="M211 252H264"/>
+        <!-- Wheels: the front one is whole, the leaf covers the top of the back one -->
+        <circle cx="179" cy="257" r="30"/>
+        <path d="M265 253A31 31 0 1 0 327 253"/>
+    </g>
+    <path fill="#4b9f12" d="M295 134C311 154 319 175 318 197C317 224 302 236 283 244C274 248 271 252 268 259C262 252 252 249 245 242C236 230 232 216 235 203C239 185 255 178 270 171C288 162 300 150 295 134Z"/>
+    <path fill="#3b7f0f" d="M311 163C316 174 319 186 318 197C317 224 302 236 283 244C274 248 271 252 268 259C263 253 257 251 252 247C251 238 253 227 259 219C281 213 302 193 311 163Z"/>
+    <path fill="#ffffff" d="M243 241C239 215 253 193 285 183C265 196 253 214 252 240Z"/>
+</svg>

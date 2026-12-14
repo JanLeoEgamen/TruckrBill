@@ -8,7 +8,11 @@
     (the Theme class in app/Support, Theme::css(): brand scale, accent, hero). The string is built only from config/themes.php
     colours turned into "r g b" numbers, never from a request value, so printing it raw is safe. The id lets
     the settings page find the block it previews against.
+
+    The browser tab's icon is here too, because every <head> includes this file: the uploaded logo,
+    else the built-in one.
 --}}
+<link rel="icon" href="{{ \App\Models\Setting::appLogoUrl() ?? asset('images/logo.svg') }}">
 <style id="theme-vars">{!! \App\Support\Theme::css() !!}</style>
 <script>
     (function () {
