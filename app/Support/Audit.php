@@ -209,6 +209,13 @@ class Audit
 
         $values = (array) $row;
 
+        // An id the config can name ([table, column]) reads as the name, in the label and in the diff.
+        foreach ($config['lookup'] ?? [] as $column => [$table, $name]) {
+            if (isset($values[$column])) {
+                $values[$column] = DB::table($table)->where('id', $values[$column])->value($name);
+            }
+        }
+
         $label = trim(implode(' ', array_filter(array_map(fn (string $column) => (string) ($values[$column] ?? ''), $config['label']))));
 
         foreach (array_merge($config['hide'], self::NOISE) as $column) {

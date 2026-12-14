@@ -15,6 +15,7 @@ Priority: **P0** fix before any real use · **P1** before go-live · **P2** next
 | T2 | **P2** | **Not built yet:** a screen for second-trip uploads, a printable / PDF bill, reminder emails, reports, import of past trips and bills, page guides (`config/guides.php`) for the new pages. | [plan.md](plan.md) |
 | T3 | **P2** | **A trucker is only emailed through a linked account** (Master Data → Truckers → Accounts) and only when email notifications are switched on. A company's contact email alone gets nothing. | `Notifier::work` |
 | T4 | **P3** | Store data from the spreadsheets has broken characters in some addresses ("PARAÃ‘AQUE") and many rows without a customer number (skipped by the import: those stores cannot be used in an upload until added). | `ImportMasterData` |
+| T7 | **P3** | **Truck types:** (a) a truck type corrected on a truck does not reach its open trips; reassign the trip to the same truck (the trucker confirms again). (b) The spreadsheet import matches types by name, so after a rename in the app a re-import adds the old name again and moves trucks back to it. |
 | F27 | **P2** | **No erasure of a closed account.** Deleting an account (own or by staff) keeps the row and audit entries, and the email cannot be used again; the Profile page says so. Decide what must be kept and for how long, then build an anonymise step. A module that stores personal records (ID pictures, addresses) needs its own retention rule and prune command (like `audit:prune`) before go-live. | `User::deleteUser` |
 
 ## Functional gaps

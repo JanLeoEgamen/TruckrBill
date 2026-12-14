@@ -25,7 +25,7 @@ trait MakesTruckingData
         ]);
 
         $this->truckId = (int) DB::table('trucks')->insertGetId([
-            'plate_number' => 'ABC 1234', 'trucker_id' => $this->truckerId, 'truck_type' => 'L300',
+            'plate_number' => 'ABC 1234', 'trucker_id' => $this->truckerId, 'truck_type_id' => $this->truckTypeId('L300'),
         ]);
 
         DB::table('stores')->insert([
@@ -34,7 +34,7 @@ trait MakesTruckingData
         ]);
 
         $rate = fn (string $province, ?string $city, string $location, float $amount, string $from = '2025-10-01') => [
-            'depot_id' => $this->depotId, 'truck_type' => 'L300', 'province' => $province, 'city' => $city,
+            'depot_id' => $this->depotId, 'truck_type_id' => $this->truckTypeId('L300'), 'province' => $province, 'city' => $city,
             'location' => $location, 'amount' => $amount, 'effective_date' => $from,
         ];
 
@@ -44,7 +44,12 @@ trait MakesTruckingData
         ]);
     }
 
-    // The tax codes come with the migration.
+    // The truck types and the tax codes come with the migrations.
+    protected function truckTypeId(string $name): int
+    {
+        return (int) DB::table('truck_types')->where('name', $name)->value('id');
+    }
+
     protected function taxCodeId(string $code): int
     {
         return (int) DB::table('tax_codes')->where('code', $code)->value('id');
@@ -54,7 +59,7 @@ trait MakesTruckingData
     {
         return (int) DB::table('trips')->insertGetId($attributes + [
             'delivery_date' => '2026-12-04', 'depot_id' => $this->depotId, 'truck_id' => $this->truckId,
-            'trucker_id' => $this->truckerId, 'status' => 'pending', 'rate' => 3850,
+            'trucker_id' => $this->truckerId, 'truck_type_id' => $this->truckTypeId('L300'), 'status' => 'pending', 'rate' => 3850,
             'created_at' => now(), 'updated_at' => now(),
         ]);
     }

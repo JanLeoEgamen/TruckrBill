@@ -7,7 +7,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// The master data tables (truckers, trucks, drivers, stores, rates, depots) and the tax codes, described
+// The master data tables (truckers, trucks, drivers, stores, rates, depots, truck types) and the tax codes, described
 // by config/masterlists.php. Static query builder methods, like the other models; deletes are soft.
 class Masterlist
 {
@@ -84,6 +84,14 @@ class Masterlist
     public static function find(string $type, int $id): ?object
     {
         return DB::table(self::definition($type)['table'])->whereNull('deleted_at')->where('id', $id)->first();
+    }
+
+    // The deleted record that still holds this value of a unique column.
+    public static function deletedId(string $type, string $column, string $value): ?int
+    {
+        $id = DB::table(self::definition($type)['table'])->whereNotNull('deleted_at')->where($column, $value)->value('id');
+
+        return $id === null ? null : (int) $id;
     }
 
     public static function create(string $type, array $attributes): int

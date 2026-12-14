@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 // Bring the starting data in from the AppSheet spreadsheets:
-//   truckrbill_masterlist.xlsx  depots, truckers, drivers, trucks, rates
+//   truckrbill_masterlist.xlsx  depots, truckers, drivers, trucks, rates (and any new truck type they name)
 //   DIR LIST v2.xlsx            stores (sheet "customers"; the code in an upload is its customer_number)
 // Safe to run again: a record is matched by its code / plate / name and updated, never duplicated.
 // Users and PINs are not imported: people get their own sign-in.
@@ -26,6 +26,9 @@ class ImportMasterData extends Command
 
     private array $skipped = [];
 
+    // Truck type name => id, as far as this run has needed it.
+    private array $truckTypes = [];
+
     public function handle(): int
     {
         $folder = rtrim($this->argument('folder'), '/\\') . DIRECTORY_SEPARATOR;
@@ -38,6 +41,7 @@ class ImportMasterData extends Command
             }
         }
 
+        $this->truckTypes = [];
         ini_set('memory_limit', '1G');
         DB::beginTransaction();
 
@@ -186,7 +190,7 @@ class ImportMasterData extends Command
 
             $this->save('trucks', ['plate_number' => $plate], [
                 'trucker_id' => $truckerId,
-                'truck_type' => $type,
+                'truck_type_id' => $this->truckTypeId($type),
                 'capacity_pcs' => (int) (float) ($row['truck_capacity_pcs/box'] ?? 0) ?: null,
                 'capacity_box' => (int) (float) ($row['truck_capacity_box'] ?? 0) ?: null,
                 'driver_id' => $drivers[mb_strtoupper($this->text($row['driver_id'] ?? ''))] ?? null,
@@ -216,7 +220,7 @@ class ImportMasterData extends Command
 
             $this->save('rates', [
                 'depot_id' => $depotId,
-                'truck_type' => $type,
+                'truck_type_id' => $this->truckTypeId($type),
                 'location' => $this->text($row['location'] ?? '') ?: null,
                 'province' => $this->text($row['province'] ?? '') ?: null,
                 'city' => $this->text($row['city'] ?? '') ?: null,
@@ -278,6 +282,25 @@ class ImportMasterData extends Command
         }
 
         $this->info('Stores: ' . $count);
+    }
+
+    // The sheets name a truck type: one the list does not have is added, a deleted one brought back.
+    private function truckTypeId(string $name): int
+    {
+        $name = mb_substr($name, 0, 30);
+
+        if (isset($this->truckTypes[$name])) {
+            return $this->truckTypes[$name];
+        }
+
+        $type = DB::table('truck_types')->where('name', $name)->first(['id', 'deleted_at']);
+
+        if (! $type || $type->deleted_at !== null) {
+            $this->info('Truck type added: ' . $name);
+            $this->save('truck_types', ['name' => $name], ['deleted_at' => null]);
+        }
+
+        return $this->truckTypes[$name] = (int) DB::table('truck_types')->where('name', $name)->value('id');
     }
 
     // Insert, or update the row that matches $match.

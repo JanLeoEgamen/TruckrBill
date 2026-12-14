@@ -151,6 +151,9 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | Stores (paged by the server) | `` `GET /stores` `` · `` `POST /stores` `` · `` `GET /stores/{id}/edit` `` · `` `PUT /stores/{id}` `` · `` `DELETE /stores/{id}` `` |
 | Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
 | Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
+| Truck types | `` `GET /truck-types` `` · `` `POST /truck-types` `` · `` `GET /truck-types/{id}/edit` `` · `` `PUT /truck-types/{id}` `` · `` `DELETE /truck-types/{id}` `` |
+
+Trucks and rates post `truck_type_id` (required; an id of a truck type that is not deleted, else 422). A truck type has one field, `name` (unique, stored upper case); one that trucks, rates or trips use cannot be deleted (422), and adding a deleted name again brings it back.
 
 Truckers post `vat_code_id` and `wtax_code_id` (optional; an id of a tax code of that type, else 422).
 

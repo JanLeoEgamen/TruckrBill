@@ -157,7 +157,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $truck) {
             Trip::update((int) $id, [
-                'truck_id' => $truck->id, 'trucker_id' => $truck->trucker_id, 'driver_id' => $truck->driver_id,
+                'truck_id' => $truck->id, 'truck_type_id' => $truck->truck_type_id, 'trucker_id' => $truck->trucker_id, 'driver_id' => $truck->driver_id,
                 'status' => 'pending', 'reason' => null, 'requested_rate' => null, 'rate_locked' => false,
                 'confirmed_by' => null, 'confirmed_at' => null,
             ]);

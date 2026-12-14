@@ -52,6 +52,7 @@ When someone says no:
 
 - **Rate of a stop:** depot + truck type, using the price in effect on the delivery date: city price, else province-wide price, else the area's lowest price. No match shows **No rate** (never ₱0).
 - **Rate of a trip:** the highest of its stop rates.
+- **Truck type** (2026-12-14): a list under Master Data. A trip keeps the type its truck had when it was uploaded or reassigned; changing the truck afterwards does not reprice it.
 - **Tax** (changed 2026-12-14): each trucker has a VAT code and a withholding code from the **Tax Codes** list, and a bill takes their rates. VAT is added on top of the trip rates; withholding is a share of the amount before VAT, shown on the bill and not subtracted from the total. A trucker missing either code is not billed until it is set (exempt is `VATIX` / `IC150`, not blank).
 - **Bill number:** trucker code + running number (`ADRT000003`).
 - **Weekly run** (confirmed 2026-12-11): every Wednesday, the closed trips delivered **Thursday to Sunday** of the week before. The run day and both delivery days can be changed in System Configuration → Billing. **Monday to Wednesday deliveries are billed the following Wednesday** (confirmed 2026-12-11), as is any older trip that was closed late: the switch *Also bill older trips* is on by default. With it off, only the delivery days are billed and the Bills page warns about older trips.
@@ -62,7 +63,7 @@ When someone says no:
 
 | Phase | Delivers | Screens |
 |---|---|---|
-| 1. Master data | Depots, truckers, trucks, drivers, stores, rates; import from the Excel files; roles; theme | Master data pages |
+| 1. Master data | Depots, truckers, trucks, drivers, stores, rates, truck types; import from the Excel files; roles; theme | Master data pages |
 | 2. Scheduling | CSV upload with row checks, trucker emails, confirm / decline / new rate | Upload schedule, Trips, Trip |
 | 3. Delivery | Dispatch with driver signature, served / backload, unassigned stops, close | Trip |
 | 4. Billing | Wednesday run, trucker confirmation, two approvals, adjustment, disapprove | Bills, Bill |

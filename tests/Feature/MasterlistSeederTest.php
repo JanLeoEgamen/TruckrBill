@@ -49,6 +49,19 @@ class MasterlistSeederTest extends TestCase
         $this->assertDatabaseHas('stores', ['code' => '1001', 'name' => 'Corner Store']);
     }
 
+    public function test_a_truck_type_the_list_does_not_have_is_added_once(): void
+    {
+        $this->spreadsheets();
+
+        $this->seed(DatabaseSeeder::class);
+
+        // "Wing  Van" on the truck and "wing van" on the rate are one new type.
+        $type = DB::table('truck_types')->where('name', 'WING VAN')->sole();
+        $this->assertEquals($type->id, DB::table('trucks')->value('truck_type_id'));
+        $this->assertEquals($type->id, DB::table('rates')->value('truck_type_id'));
+        $this->assertSame(5, DB::table('truck_types')->count());
+    }
+
     public function test_seeding_again_keeps_a_change_made_in_the_app(): void
     {
         $this->spreadsheets();
@@ -76,8 +89,8 @@ class MasterlistSeederTest extends TestCase
             'profit_center' => [],
             'logistic_trucker' => [['trucker_id', 'trucker_company_name', 'vat_code', 'wtax'], ['ABC', 'Abc Hauling', 'VATINP-S ', 'WC160']],
             'truck_user' => [],
-            'truck_list' => [],
-            'rates' => [],
+            'truck_list' => [['truck_plate_number', 'trucker_id', 'truck_model'], ['NAA 1', 'ABC', 'Wing  Van']],
+            'rates' => [['start_point', 'vehicle_type', 'rates', 'effective', 'province'], ['STA ROSA', 'wing van', '5000', '2025-10-01', 'Cavite']],
         ]);
 
         $this->workbook(ImportMasterData::STORES, [

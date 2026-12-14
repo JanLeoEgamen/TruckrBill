@@ -131,12 +131,13 @@ class ScheduleImport
                 'depot_id' => $depot?->id,
                 'truck_id' => $truck?->id,
                 'trucker_id' => $truck?->trucker_id,
+                'truck_type_id' => $truck?->truck_type_id,
                 'driver_id' => $truck?->driver_id,
                 'driver_name' => $truck?->driver_name,
                 'store_id' => $store?->id,
                 'store_label' => $store?->name,
                 'area' => $store?->city ?: $store?->province,
-                'rate' => $problem === null ? $finder->find((int) $depot->id, $truck->truck_type, $store, $date) : null,
+                'rate' => $problem === null ? $finder->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date) : null,
                 'key' => $key,
             ]);
         }, $rows);
@@ -168,6 +169,7 @@ class ScheduleImport
                     'delivery_date' => $first['date'],
                     'depot_id' => $first['depot_id'],
                     'truck_id' => $first['truck_id'],
+                    'truck_type_id' => $first['truck_type_id'],
                     'trucker_id' => $first['trucker_id'],
                     'driver_id' => $first['driver_id'],
                     'helper' => mb_substr((string) $any('helper'), 0, 150) ?: null,

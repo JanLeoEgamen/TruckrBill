@@ -19,7 +19,7 @@
 //         control is: 'top' (beside the search) or 'row' (on the first row)
 //   tabs  heading = the other tabs "A|B", rows = what the chosen tab shows ("left|right")
 
-// The six master data lists work the same way, so their guides are written once. $extra goes last.
+// The master data lists work the same way, so their guides are written once. $extra goes last.
 $masterlist = fn (string $title, string $add, string $example, string $detail, array ...$extra) => [
     'title' => $title,
     'steps' => [
@@ -119,6 +119,9 @@ return [
         ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists']),
 
     'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
+
+    'truck-types.index' => $masterlist('Truck types', 'Add truck type', 'CLOSE VAN', 'Truck type',
+        ['How they are used', 'Every truck and every rate has a truck type, and a trip is priced with the rates of its type. A type in use cannot be deleted.', 'Search', ['list', 'L300', 'top', ['L300|Truck type'], null]]),
 
     'tax-codes.index' => [
         'title' => 'Tax Codes',

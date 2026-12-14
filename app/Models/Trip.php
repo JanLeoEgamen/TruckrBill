@@ -44,9 +44,11 @@ class Trip
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
             ->join('truckers', 'truckers.id', '=', 'trips.trucker_id')
             ->join('depots', 'depots.id', '=', 'trips.depot_id')
+            // The trip's own type, not the truck's: what it was made and priced as.
+            ->join('truck_types', 'truck_types.id', '=', 'trips.truck_type_id')
             ->leftJoin('drivers', 'drivers.id', '=', 'trips.driver_id')
             ->select([
-                'trips.*', 'trucks.plate_number', 'trucks.truck_type', 'truckers.company_name',
+                'trips.*', 'trucks.plate_number', 'truck_types.name as truck_type', 'truckers.company_name',
                 'depots.name as depot_name', 'drivers.name as driver_name',
             ]);
     }
@@ -190,7 +192,7 @@ class Trip
         $highest = null;
 
         foreach (self::stops($tripId) as $stop) {
-            $rate = $finder->find((int) $trip->depot_id, $trip->truck_type, $stop, $trip->delivery_date);
+            $rate = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, $stop, $trip->delivery_date);
             DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $rate]);
             $highest = $rate === null ? $highest : max($rate, $highest ?? 0);
         }

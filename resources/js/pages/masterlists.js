@@ -1,5 +1,5 @@
 /**
- * The master data pages (truckers, trucks, drivers, stores, rates, depots): one table with an
+ * The master data pages (truckers, trucks, drivers, stores, rates, depots, truck types): one table with an
  * add / edit drawer and a delete confirmation. The columns come from the view (data-fields, NOT data-columns:
  * DataTables reads a table's data-* attributes as its own options);
  * a long list (data-paged) is paged by the server.

@@ -12,15 +12,13 @@
 //            options (select): a fixed list, or from: [table, label column]
 //            where (with from): only the rows with these values; with: a second column in the dropdown
 //            unique: true = no two records may share the value
+//   upper    columns kept in upper case, besides plate_number and code
+//   revive   a unique column: adding the value of a deleted record brings that record back
 //            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
 // No closures: `php artisan config:cache` cannot store them.
 
-$truckTypes = ['L300', 'ELF', 'CLOSE VAN', 'SEMI-CLOSED'];
-
 return [
-
-    'truck_types' => $truckTypes,
 
     'types' => [
 
@@ -45,7 +43,7 @@ return [
             'fields' => [
                 'plate_number' => ['label' => 'Plate number', 'type' => 'text', 'rules' => 'required|string|max:20', 'list' => true, 'unique' => true],
                 'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truckers', 'company_name']],
-                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => $truckTypes],
+                'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
                 'driver_id' => ['label' => 'Usual driver', 'type' => 'select', 'rules' => 'nullable|integer', 'list' => true, 'from' => ['drivers', 'name']],
                 'capacity_box' => ['label' => 'Capacity (boxes)', 'type' => 'number', 'rules' => 'nullable|integer|min:0|max:1000000', 'list' => true],
                 'capacity_pcs' => ['label' => 'Capacity (pieces)', 'type' => 'number', 'rules' => 'nullable|integer|min:0|max:100000000', 'list' => true],
@@ -81,7 +79,7 @@ return [
             'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true,
             'fields' => [
                 'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
-                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => $truckTypes],
+                'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
                 'location' => ['label' => 'Area', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
                 'province' => ['label' => 'Province', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true, 'filter' => true],
                 'city' => ['label' => 'City (empty = whole province)', 'column' => 'City', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
@@ -95,6 +93,15 @@ return [
             'fields' => [
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:60', 'list' => true, 'unique' => true],
                 'profit_center' => ['label' => 'Profit center', 'type' => 'text', 'rules' => 'nullable|string|max:40', 'list' => true],
+            ],
+        ],
+
+        // Rates are priced per depot and truck type.
+        'truck-types' => [
+            'table' => 'truck_types', 'title' => 'Truck types', 'singular' => 'Truck type', 'order' => 'name',
+            'upper' => ['name'], 'revive' => 'name',
+            'fields' => [
+                'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:30', 'list' => true, 'unique' => true],
             ],
         ],
     ],
@@ -123,6 +130,7 @@ return [
         'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'trucks' => [['trips', 'truck_id', 'trips']],
+        'truck-types' => [['trucks', 'truck_type_id', 'trucks'], ['rates', 'truck_type_id', 'rates'], ['trips', 'truck_type_id', 'trips']],
         'drivers' => [['trucks', 'driver_id', 'trucks']],
         'stores' => [['trip_stops', 'store_id', 'deliveries']],
         'depots' => [['rates', 'depot_id', 'rates'], ['trips', 'depot_id', 'trips']],

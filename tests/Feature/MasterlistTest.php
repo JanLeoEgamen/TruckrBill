@@ -56,7 +56,7 @@ class MasterlistTest extends TestCase
     public function test_a_truck_can_be_added_changed_and_deleted(): void
     {
         $this->actingAs($this->superAdmin());
-        $truck = ['plate_number' => 'new 111', 'trucker_id' => $this->truckerId, 'truck_type' => 'ELF'];
+        $truck = ['plate_number' => 'new 111', 'trucker_id' => $this->truckerId, 'truck_type_id' => $this->truckTypeId('ELF')];
 
         $this->postJson(route('trucks.store'), $truck)->assertOk();
         $id = DB::table('trucks')->where('plate_number', 'NEW 111')->value('id');
@@ -64,7 +64,7 @@ class MasterlistTest extends TestCase
 
         // The same plate twice, and a type that does not exist.
         $this->postJson(route('trucks.store'), $truck)->assertUnprocessable()->assertJsonValidationErrors('plate_number');
-        $this->putJson(route('trucks.update', $id), ['truck_type' => 'ROCKET'] + $truck)->assertUnprocessable()->assertJsonValidationErrors('truck_type');
+        $this->putJson(route('trucks.update', $id), ['truck_type_id' => 999] + $truck)->assertUnprocessable()->assertJsonValidationErrors('truck_type_id');
 
         $this->deleteJson(route('trucks.destroy', $id))->assertOk();
         $this->assertNotNull(DB::table('trucks')->where('id', $id)->value('deleted_at'));

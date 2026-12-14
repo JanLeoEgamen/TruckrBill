@@ -12,7 +12,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
-// Truckers, trucks, drivers, stores, rates and depots. The routes carry which one in the `type` default.
+// Truckers, trucks, drivers, stores, rates, depots and truck types. The routes carry which one in the `type` default.
 class MasterlistController extends Controller implements HasMiddleware
 {
     public static function middleware(): array
@@ -151,8 +151,8 @@ class MasterlistController extends Controller implements HasMiddleware
             $names[$column] = mb_strtolower($field['label']);
         }
 
-        // Plates and codes are kept in upper case.
-        foreach (['plate_number', 'code'] as $key) {
+        // Plates, codes and the columns the list names are kept in upper case.
+        foreach (['plate_number', 'code', ...($definition['upper'] ?? [])] as $key) {
             if (isset($rules[$key]) && is_string($request->input($key))) {
                 $request->merge([$key => mb_strtoupper(trim($request->input($key)))]);
             }
@@ -167,9 +167,17 @@ class MasterlistController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $type = $request->route('type');
-        Masterlist::create($type, $this->validateRecord($request));
+        $definition = Masterlist::definition($type);
+        $column = $definition['revive'] ?? null;
+        $deleted = $column ? Masterlist::deletedId($type, $column, mb_strtoupper(trim((string) $request->input($column)))) : null;
 
-        return $this->successResponse(Masterlist::definition($type)['singular'] . ' added.');
+        if ($deleted) {
+            Masterlist::update($type, $deleted, $this->validateRecord($request, $deleted) + ['deleted_at' => null]);
+        } else {
+            Masterlist::create($type, $this->validateRecord($request));
+        }
+
+        return $this->successResponse($definition['singular'] . ' added.');
     }
 
     public function edit(Request $request, $id)

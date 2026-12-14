@@ -41,10 +41,11 @@ Money is `decimal(10,2)`. Master data is soft deleted.
 | `truckers` | The trucking companies: `code` (unique; starts the bill number), `company_name`, `address`, `bos_code`, `vat_code_id?`, `wtax_code_id?` (both → `tax_codes`; without both the billing run skips the trucker), `gl_account_number`, `gl_account_description`, `contact_name`, `contact_email`. |
 | `tax_codes` | `type` (`VAT` / `Withholding`), `code` (unique), `description`, `rate`, `gl_account_number?`, `vat_relief?`, `vat_relief_category?`; soft deleted. The migration that creates it loads the 5 BOS input tax codes and the 29 withholding codes, links truckers from their old typed codes and drops those columns (it stops first, changing nothing, if a trucker holds a code that is not in the list). |
 | `drivers` | Drivers and helpers: `code` (unique), `trucker_id`, `name`, `role`, `mobile`, `email`. |
-| `trucks` | `plate_number` (unique), `trucker_id`, `truck_type`, `capacity_pcs`, `capacity_box`, `driver_id`. |
+| `truck_types` | `name` (unique, upper case); soft deleted. The migration that creates it loads L300, ELF, CLOSE VAN and SEMI-CLOSED plus any other type trucks or rates held, moves them to `truck_type_id` and gives each existing trip its truck's type. |
+| `trucks` | `plate_number` (unique), `trucker_id`, `truck_type_id`, `capacity_pcs`, `capacity_box`, `driver_id`. |
 | `stores` | `code` (unique; the `store_code` of a schedule file), `name`, `address`, `city`, `province`, `location`, `sale_type`. |
-| `rates` | `depot_id`, `truck_type`, `location`, `province`, `city?` (null = whole province), `amount`, `effective_date`. Which one applies: `App\Support\RateFinder`. |
-| `trips` | One truck on one day: `delivery_date`, `depot_id`, `truck_id`, `trucker_id`, `driver_id`, `helper`, `call_time`, `group_number`, `total_boxes`, `total_pcs`, `rate?` (null = no rate found), `rate_locked` (typed by a person: repricing leaves it), `requested_rate`, `status` (`pending`, `rate_requested`, `confirmed`, `declined`, `dispatched`, `closed`, `cancelled`), `reason`, `signature_path`, who / when for confirm, dispatch and close, `bill_id?`. |
+| `rates` | `depot_id`, `truck_type_id`, `location`, `province`, `city?` (null = whole province), `amount`, `effective_date`. Which one applies: `App\Support\RateFinder`. |
+| `trips` | One truck on one day: `delivery_date`, `depot_id`, `truck_id`, `truck_type_id` (**copied** from the truck when the trip is uploaded or reassigned: it prices the trip and does not follow a later change of the truck), `trucker_id`, `driver_id`, `helper`, `call_time`, `group_number`, `total_boxes`, `total_pcs`, `rate?` (null = no rate found), `rate_locked` (typed by a person: repricing leaves it), `requested_rate`, `status` (`pending`, `rate_requested`, `confirmed`, `declined`, `dispatched`, `closed`, `cancelled`), `reason`, `signature_path`, who / when for confirm, dispatch and close, `bill_id?`. |
 | `trip_stops` | `trip_id?` (null = waiting for a truck), `store_id`, `depot_id`, `delivery_date`, `rate`, `result` (null, `served`, `backload`), `remarks`. |
 | `trip_declines` | Who declined which trip, append only: `trip_id` (cascade), `trucker_id` (cascade), `reason?`, `created_at`. Reassigning a trip wipes the decline from the trip itself, so the dashboard counts them here. The migration copies in the trips that are declined at that moment. |
 | `bills` | `number` (unique: trucker code + 6 digits), `trucker_id`, `period_start` / `period_end`, `status` (`App\Support\BillFlow::STATUSES`), `is_vat`, `vat_code`, `vat_code_name`, `vat_rate`, `wtax_code`, `wtax_name`, `wtax_rate` (**copied** from the trucker's tax codes when the bill is made; the BOS export reads these), `subtotal`, `vat_amount`, `total`, `wtax_amount`, `adjustment_amount`, `adjustment_remarks`, `si_number`, `si_path`, `rfp_number`, `reason`. |
@@ -67,7 +68,7 @@ users 1─* user_notifications            (cascade)
 users 1─* invitations (invited_by)      invitations *─1 roles
 audit_logs → users                      (no foreign key: copies of name / email)
 truckers 1─* trucks, drivers, trips, bills, users
-depots 1─* rates, trips        trips 1─* trip_stops *─1 stores
+truck_types 1─* trucks, rates, trips   depots 1─* rates, trips        trips 1─* trip_stops *─1 stores
 trips 1─* trip_declines *─1 truckers
 bills 1─* trips, bill_events
 ```

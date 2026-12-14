@@ -24,7 +24,7 @@ class TripTest extends TestCase
 
     public function test_the_rate_uses_city_then_province_then_the_lowest_price_of_the_area(): void
     {
-        $finder = fn (array $store, string $date = '2026-12-04') => (new RateFinder())->find($this->depotId, 'L300', (object) $store, $date);
+        $finder = fn (array $store, string $date = '2026-12-04') => (new RateFinder())->find($this->depotId, $this->truckTypeId('L300'), (object) $store, $date);
 
         $this->assertSame(3850.0, $finder(['province' => 'Metro Manila', 'city' => 'Taguig City', 'location' => 'MANILA']));
         // No price for this city: the province-wide one.
@@ -39,13 +39,13 @@ class TripTest extends TestCase
     public function test_a_new_price_only_counts_from_its_start_date(): void
     {
         DB::table('rates')->insert([
-            'depot_id' => $this->depotId, 'truck_type' => 'L300', 'province' => 'Cavite', 'amount' => 5000, 'effective_date' => '2026-12-01',
+            'depot_id' => $this->depotId, 'truck_type_id' => $this->truckTypeId('L300'), 'province' => 'Cavite', 'amount' => 5000, 'effective_date' => '2026-12-01',
         ]);
 
         $store = (object) ['province' => 'Cavite', 'city' => null, 'location' => null];
 
-        $this->assertSame(4400.0, (new RateFinder())->find($this->depotId, 'L300', $store, '2026-11-30'));
-        $this->assertSame(5000.0, (new RateFinder())->find($this->depotId, 'L300', $store, '2026-12-01'));
+        $this->assertSame(4400.0, (new RateFinder())->find($this->depotId, $this->truckTypeId('L300'), $store, '2026-11-30'));
+        $this->assertSame(5000.0, (new RateFinder())->find($this->depotId, $this->truckTypeId('L300'), $store, '2026-12-01'));
     }
 
     public function test_the_upload_names_every_problem_and_saves_nothing(): void

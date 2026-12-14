@@ -16,9 +16,9 @@ class RateFinder
 {
     private array $lists = [];
 
-    public function find(int $depotId, string $truckType, object $store, string $date): ?float
+    public function find(int $depotId, int $truckTypeId, object $store, string $date): ?float
     {
-        $rates = $this->list($depotId, $truckType)
+        $rates = $this->list($depotId, $truckTypeId)
             ->filter(fn (object $rate) => substr((string) $rate->effective_date, 0, 10) <= substr($date, 0, 10));
 
         $province = self::key($store->province ?? null);
@@ -55,12 +55,12 @@ class RateFinder
     }
 
     // Newest first, so the first match is the price in effect.
-    private function list(int $depotId, string $truckType): Collection
+    private function list(int $depotId, int $truckTypeId): Collection
     {
-        return $this->lists[$depotId . '|' . $truckType] ??= DB::table('rates')
+        return $this->lists[$depotId . '|' . $truckTypeId] ??= DB::table('rates')
             ->whereNull('deleted_at')
             ->where('depot_id', $depotId)
-            ->where('truck_type', $truckType)
+            ->where('truck_type_id', $truckTypeId)
             ->orderByDesc('effective_date')
             ->orderByDesc('id')
             ->get();
