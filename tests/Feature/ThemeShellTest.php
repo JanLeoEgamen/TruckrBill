@@ -117,7 +117,7 @@ class ThemeShellTest extends TestCase
         $this->assertStringContainsString('aria-label="Collapse menu"', $this->sidebar($html));
     }
 
-    public function test_the_sidebar_is_the_logo_and_one_flat_list_without_groups(): void
+    public function test_the_sidebar_is_the_logo_and_the_pages_in_two_groups(): void
     {
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
@@ -130,12 +130,33 @@ class ThemeShellTest extends TestCase
         $this->assertSame(10, substr_count($sidebar, '<a '));
         $this->assertStringContainsString('sidebar-brand', $sidebar);
         $this->assertStringContainsString(Setting::appName(), $sidebar);
-        // The one button is the circle that collapses the menu.
-        $this->assertSame(1, substr_count($sidebar, '<button'));
-        $this->assertStringNotContainsString('data-nav-group', $html);
+        // The buttons: the circle that collapses the menu, the two group titles and the phone's "More".
+        $this->assertSame(4, substr_count($sidebar, '<button'));
+        $this->assertSame(1, substr_count($sidebar, 'data-nav-group="operations"'));
+        $this->assertSame(1, substr_count($sidebar, 'data-nav-group="access"'));
         // The one highlight that slides between the links.
         $this->assertSame(1, substr_count($sidebar, 'data-nav-indicator'));
         $this->assertSame(1, substr_count($sidebar, 'aria-current="page"'));
+    }
+
+    public function test_a_phone_keeps_four_pages_in_its_bar_and_the_rest_behind_more(): void
+    {
+        $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
+
+        // Nine pages: four stay, five are marked as extra.
+        $this->assertSame(5, substr_count($sidebar, 'sidebar-link nav-extra'));
+        $this->assertStringContainsString('data-nav-more', $sidebar);
+        $this->assertStringContainsString('data-nav-sheet', $sidebar);
+    }
+
+    public function test_a_short_menu_has_no_more_button(): void
+    {
+        // Dashboard, Roles, Users, System Configuration and Audit Trail: five still fit.
+        $user = $this->userWith('view roles', 'view users', 'view settings', 'view audit-logs');
+        $sidebar = $this->sidebar($this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent());
+
+        $this->assertStringNotContainsString('data-nav-more', $sidebar);
+        $this->assertStringNotContainsString('nav-extra', $sidebar);
     }
 
     public function test_the_sidebar_lists_only_the_pages_the_user_may_open(): void

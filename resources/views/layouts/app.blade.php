@@ -16,7 +16,7 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
         <!-- jQuery is no longer needed: DataTables 3 and its styles are bundled
              through Vite in resources/js/app.js. -->
@@ -38,7 +38,7 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="bg-gray-50/60 font-sans antialiased dark:bg-gray-900">
+    <body class="bg-gray-50 font-sans antialiased dark:bg-gray-900">
         {{--
             One Alpine root for the whole shell: Alpine only binds handlers inside an `x-data`
             tree, and some of the shell's buttons (the page guide's "?") declare none of their own.
@@ -52,12 +52,12 @@
             --}}
             <div class="app-content pt-16 lg:pt-0">
                 {{--
-                    Desktop top bar, beside the sidebar (which has the logo): the page search at the page's
-                    left edge, and the theme switch, the notification bell and the account menu at its right.
-                    On a phone the logo and the account menu are in the fixed top bar (layouts/navigation).
+                    Desktop top row, on the page's own background: the page search at the page's left edge,
+                    and the theme switch, the notification bell and the account menu at its right. On a phone
+                    the logo and the account menu are in the fixed top bar (layouts/navigation).
                     z-30 keeps it under every drawer, modal and the sidebar.
                 --}}
-                <div class="shell-bar sticky top-0 z-30 hidden lg:block">
+                <div class="sticky top-0 z-30 hidden bg-gray-50/85 backdrop-blur lg:block dark:bg-gray-900/85">
                     <div class="shell-width mx-auto flex h-20 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                         <div class="w-full max-w-sm">
                             @can('view quick-links')
@@ -69,21 +69,21 @@
                     </div>
                 </div>
 
-                {{--
-                    The part a soft navigation swaps (resources/js/ui/soft-nav.js): everything that
-                    belongs to the page, nothing of the shell. Keep it free of <script> tags.
-                --}}
                 @can('view quick-links')
                     <x-ui.quick-links id="phone" class="px-4 pb-1 pt-3 sm:px-6 lg:hidden" />
                 @endcan
 
+                {{--
+                    The part a soft navigation swaps (resources/js/ui/soft-nav.js): everything that
+                    belongs to the page, nothing of the shell. Keep it free of <script> tags.
+                --}}
                 <div id="page-root">
                     <!-- Page Heading -->
                     @isset($header)
                         {{-- No bar: the title sits straight on the paper, like the pages it introduces. --}}
                         <header>
                             {{-- A narrow page centres its heading in a box of its content's width, so the two line up. --}}
-                            <div class="shell-width max-w-7xl mx-auto px-4 pt-5 sm:px-6 lg:px-8 lg:pt-6">
+                            <div class="shell-width max-w-7xl mx-auto px-4 pt-5 sm:px-6 lg:px-8 lg:pt-1">
                                 {{ $header }}
                             </div>
                         </header>

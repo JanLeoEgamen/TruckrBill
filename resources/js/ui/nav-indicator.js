@@ -1,28 +1,19 @@
 /**
- * The shape of the sidebar and of the phone's bottom bar: a rounded bar with a NOTCH scooped out of it
- * where the current page is, and a solid circle floating in the notch with that page's icon. Changing
- * page slides the notch and the circle along.
+ * The shape of the phone's bottom bar: a rounded bar with a NOTCH scooped out of it where the current
+ * page is, and a solid circle floating in the notch with that page's icon. Changing page slides the notch
+ * and the circle along. The desktop sidebar has none of this (ui/sidebar.js).
  *
  * The bar is drawn as one SVG path (`[data-nav-shape]` in layouts/navigation) because the notch is a real
  * hole that moves: the page shows through it. Until this runs (and without JavaScript) the <aside> has a
  * plain background and the current link draws its own highlight; `has-notch` / `has-indicator` hand
  * both jobs over (resources/css/app.css).
- *
- * From lg the circle is also a button: it collapses the sidebar to icons and expands it again, and the
- * browser remembers which (layouts/app.blade.php reads it before the first paint).
  */
 
-// From lg the bar stands upright (the notch is in its right side), below that it lies at the bottom
-// of the screen (the notch is in its top).
 const desktop = window.matchMedia('(min-width: 1024px)');
 
 // half: half the notch's width. depth: how far it cuts in. orbAt: how far inside the edge the circle's middle is.
-// corner: the sidebar stands against the window's edge, so it is square; the phone's bar floats, so it is round.
-const DOCK = { half: 40, depth: 32, orbAt: 2, corner: 0 };
 const BAR = { half: 44, depth: 34, orbAt: 4, corner: 24 };
 const DURATION = 480;
-const COLLAPSED = 'truckrbill-sidebar-collapsed';
-const STORED = 'truckrbill.sidebar.collapsed';
 
 let shown = null; // where the notch is now: { centre, depth: 0..1 }
 let frame = 0;
@@ -65,56 +56,54 @@ export const moveNavIndicator = ({ animate = true } = {}) => {
         return;
     }
 
-    const upright = desktop.matches;
-    const look = upright ? DOCK : BAR;
-    const length = upright ? aside.offsetHeight : aside.offsetWidth;
-    const thickness = upright ? aside.offsetWidth : aside.offsetHeight;
+    cancelAnimationFrame(frame);
+
+    // On a computer the current page is simply filled in: no notch.
+    if (desktop.matches) {
+        aside.classList.remove('has-notch');
+        nav.classList.remove('has-indicator');
+        shown = null;
+
+        return;
+    }
+
+    const length = aside.offsetWidth;
+    const thickness = aside.offsetHeight;
     const active = nav.querySelector('a[aria-current="page"]');
+    const more = nav.querySelector('[data-nav-more]');
+    // On a small phone the page may be behind "More": the notch goes to that button.
+    const behindMore = !!active && !active.offsetWidth && !!more?.offsetWidth;
     let target;
 
+    more?.toggleAttribute('data-has-page', behindMore);
+
     if (active) {
-        target = {
-            centre: upright
-                ? nav.offsetTop + active.offsetTop + active.offsetHeight / 2
-                : nav.offsetLeft + active.offsetLeft + active.offsetWidth / 2,
-            depth: 1,
-        };
+        const place = behindMore ? more : active;
+
+        target = { centre: nav.offsetLeft + place.offsetLeft + place.offsetWidth / 2, depth: 1 };
 
         const icon = active.querySelector('svg');
 
-        // Only for another page: the icon pops in when it is put there, and this also runs on every frame
-        // while the sidebar is opening or closing.
+        // Only for another page: the icon pops in when it is put there.
         if (icon && pictured !== active) {
             pictured = active;
             orb.querySelector('[data-nav-orb-icon]').replaceChildren(icon.cloneNode(true));
         }
     } else {
-        // A page that is not in the menu (Profile, Notifications): on a phone the notch closes where it
-        // is. On desktop it moves under the menu, with only the arrow, or there would be nothing to collapse
-        // the menu with.
-        target = upright
-            ? { centre: nav.offsetTop + nav.offsetHeight + look.half, depth: 1 }
-            : { centre: shown?.centre ?? length / 2, depth: 0 };
+        // A page that is not in the menu (Profile, Notifications): the notch closes where it is.
+        target = { centre: shown?.centre ?? length / 2, depth: 0 };
     }
 
-    orb.classList.toggle('is-bare', !active);
     pictured = active ? pictured : null;
 
-    const point = upright
-        ? (u, v) => (thickness - v) + ' ' + u
-        : (u, v) => u + ' ' + v;
+    const point = (u, v) => u + ' ' + v;
 
     const render = (state) => {
         shown = state;
-        path.setAttribute('d', outline(length, thickness, state.centre, look.half, look.depth * state.depth, point, look.corner));
-
-        const x = upright ? thickness - look.orbAt : state.centre;
-        const y = upright ? state.centre : look.orbAt;
-
-        orb.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -50%) scale(' + state.depth + ')';
+        path.setAttribute('d', outline(length, thickness, state.centre, BAR.half, BAR.depth * state.depth, point, BAR.corner));
+        orb.style.transform = 'translate(' + state.centre + 'px, ' + BAR.orbAt + 'px) translate(-50%, -50%) scale(' + state.depth + ')';
     };
 
-    cancelAnimationFrame(frame);
     aside.classList.add('has-notch');
     nav.classList.add('has-indicator');
 
@@ -150,43 +139,6 @@ export const moveNavIndicator = ({ animate = true } = {}) => {
 const aside = document.getElementById('app-sidebar');
 
 if (aside) {
-    const toggle = aside.querySelector('[data-nav-indicator]');
-    const root = document.documentElement;
-    let switching = 0;
-
-    // What the button says, and whether it is one at all: on a phone the circle is only decoration.
-    const describe = () => {
-        const collapsed = root.classList.contains(COLLAPSED);
-        const label = collapsed ? toggle.dataset.labelExpand : toggle.dataset.labelCollapse;
-
-        toggle.setAttribute('aria-label', label);
-        toggle.setAttribute('aria-expanded', String(!collapsed));
-        toggle.title = label;
-        toggle.tabIndex = desktop.matches ? 0 : -1;
-        toggle.toggleAttribute('aria-hidden', !desktop.matches);
-    };
-
-    toggle.addEventListener('click', () => {
-        if (!desktop.matches) {
-            return;
-        }
-
-        root.classList.add('sidebar-switching');
-        const collapsed = root.classList.toggle(COLLAPSED);
-
-        try {
-            localStorage.setItem(STORED, collapsed ? '1' : '0');
-        } catch (error) {
-            // Private mode: it still collapses, it is just not remembered.
-        }
-
-        describe();
-        clearTimeout(switching);
-        switching = setTimeout(() => root.classList.remove('sidebar-switching'), 350);
-    });
-
-    describe();
-
     // Drawn at once on load, and redrawn when the bar changes size (the other layout, a rotated phone).
     let size = '';
 
@@ -199,8 +151,7 @@ if (aside) {
         }
     }).observe(aside);
 
-    desktop.addEventListener('change', () => {
-        describe();
-        moveNavIndicator({ animate: false });
-    });
+    desktop.addEventListener('change', () => moveNavIndicator({ animate: false }));
+    // Phone <-> tablet: the bar can keep its size while the pages in it change.
+    window.matchMedia('(max-width: 639.98px)').addEventListener('change', () => moveNavIndicator({ animate: false }));
 }

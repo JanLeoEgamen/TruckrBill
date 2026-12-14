@@ -36,13 +36,13 @@
 
     <div class="flex justify-end gap-3 border-t border-gray-100 px-6 py-4 dark:border-gray-700">
         <button type="button"
-                class="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-normal shadow-sm text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:ring-gray-700"
+                class="rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium shadow-sm text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:ring-gray-700"
                 x-on:click="show = false">
             {{ __('Cancel') }}
         </button>
         <button type="button" id="save-modal-button"
                 data-loading-label="{{ __('Saving...') }}"
-                class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-normal text-white shadow-md transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 dark:focus:ring-indigo-800">
+                class="rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 dark:focus:ring-indigo-800">
             {{ $confirmLabel }}
         </button>
     </div>

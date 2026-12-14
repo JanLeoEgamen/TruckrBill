@@ -50,7 +50,7 @@ class WorkQueue
             $counts = self::counts('trips', $tripStatuses, $tripScope);
 
             foreach ($counts as $status => $count) {
-                $lines[] = ['label' => 'Trips: ' . Trip::STATUSES[$status], 'count' => $count, 'url' => route('trips.index', ['status' => $status])];
+                $lines[] = ['group' => 'Trips', 'status' => $status, 'label' => Trip::STATUSES[$status], 'count' => $count, 'url' => route('trips.index', ['status' => $status])];
             }
         }
 
@@ -58,7 +58,7 @@ class WorkQueue
             $counts = self::counts('bills', array_keys($billStatuses), $billScope);
 
             foreach ($counts as $status => $count) {
-                $lines[] = ['label' => 'Bills: ' . BillFlow::STATUSES[$status], 'count' => $count, 'url' => route('bills.index', ['status' => $status])];
+                $lines[] = ['group' => 'Bills', 'status' => $status, 'label' => BillFlow::STATUSES[$status], 'count' => $count, 'url' => route('bills.index', ['status' => $status])];
             }
         }
 
