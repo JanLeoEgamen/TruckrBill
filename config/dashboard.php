@@ -61,6 +61,24 @@ return [
             'view' => 'dashboard.widgets.calendar',
             'data' => [\App\Support\Dashboard\TripCalendar::class, 'forUser'],
         ],
+        // Owed, paid and delivered, in pesos, for every company.
+        'money' => [
+            'permission' => 'view dashboard-money',
+            'requires' => ['view bills'],
+            'row' => 'work-queue',
+            'label' => 'Money summary',
+            'view' => 'dashboard.widgets.money',
+            'data' => [\App\Support\Dashboard\Money::class, 'forUser'],
+        ],
+        // The unfinished bills by stage, and how long they have waited there.
+        'pipeline' => [
+            'permission' => 'view dashboard-pipeline',
+            'requires' => ['view bills'],
+            'row' => 'work-queue',
+            'label' => 'Bill pipeline',
+            'view' => 'dashboard.widgets.pipeline',
+            'data' => [\App\Support\Dashboard\BillPipeline::class, 'forUser'],
+        ],
     ],
 
 ];

@@ -38,6 +38,8 @@ return [
             ['Today at a glance', 'The big card shows the deliveries of today, or of the next day that has some.', 'See that day', ['card', 'Next delivery', null, ['Trips|3', 'Confirmed|2'], null], 'view dashboard-today'],
             ['What is waiting for you', 'Each line is something you can act on now. Press it to open that list.', 'Open', ['list', 'Waiting', 'row', ['Pending trips|2', 'Bills to approve|1'], null], 'view work-queue'],
             ['The month in dots', 'A dot and a number mark every day with trips. Press a day to see them.', 'Open', ['list', 'This month', 'row', ['Monday|3 trips', 'Tuesday|1 trip'], null], 'view dashboard-calendar'],
+            ['The money this month', 'Three totals: what is still owed, what was paid and what the deliveries cost.', 'Open', ['card', 'Money', null, ['Owed|₱25,000.00', 'Paid|₱18,500.00'], null], 'view dashboard-money'],
+            ['Bills that are stuck', 'Each stage shows how much is in it and how long the oldest bill has waited. Press one to open it.', 'Open', ['list', 'Bills', 'row', ['For check|2 bills', 'Awaiting SI|1 bill'], null], 'view dashboard-pipeline'],
             ['Go to any page', 'The menu has every page you can use. On a phone it is at the bottom, and More opens the rest.', 'More', ['card', 'Menu', null, ['Home|', 'Trips|', 'Bills|'], null]],
         ],
     ],
