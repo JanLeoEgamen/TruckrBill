@@ -14,6 +14,7 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 - error: **a test run emptied the local database.** Root cause: `php artisan optimize` was run while the tests were going; the cached config overrode `phpunit.xml`, so `RefreshDatabase` ran against MariaDB. Fix: `phpunit.xml` ignores cached config and forces SQLite in memory, and `TestCase` refuses any other database. — `phpunit.xml`, `tests/TestCase.php`
 
 - error: **guides drew an empty picture for every "form" step.** Cause: a doubled `@if` in `components/module-guide`. Fixed.
+- fix: the Rates table was too wide to show its buttons: the column is headed *City* (the form still says that empty means the whole province). — `config/masterlists.php`, `masterlists/index`
 
 - fix: the **Accounts** link in the Truckers table sat a few pixels lower than Edit and Delete. — `MasterlistController`
 

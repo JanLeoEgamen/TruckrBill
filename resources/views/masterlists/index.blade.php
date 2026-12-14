@@ -37,7 +37,7 @@
                     <tr>
                         <th scope="col" data-no-export class="{{ $th }} w-12">#</th>
                         @foreach ($listed as $field)
-                            <th scope="col" class="{{ $th }}">{{ __($field['label']) }}</th>
+                            <th scope="col" class="{{ $th }}">{{ __($field['column'] ?? $field['label']) }}</th>
                         @endforeach
                         <th scope="col" data-no-export class="{{ $th }} text-right">{{ __('Actions') }}</th>
                     </tr>
