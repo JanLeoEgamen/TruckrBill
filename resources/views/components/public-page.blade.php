@@ -18,7 +18,7 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
         @include('layouts.theme-script')
 
@@ -29,7 +29,7 @@
         <x-public-nav />
 
         <main class="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
-            <article class="rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
+            <article class="animate-fade-up rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
                 {{ $slot }}
             </article>
         </main>

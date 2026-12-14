@@ -34,6 +34,8 @@ import './ui/session-guard';
 import './ui/notifications';
 // The desktop sidebar's collapse handle and folding groups.
 import './ui/sidebar';
+// The animated delivery trip on the landing and sign in pages.
+import initRoads from './ui/road';
 // Sidebar links swap only the page area (no browser reload) and start / stop each page's module.
 // Imported last: it starts the current page's module, which may use anything above.
 import './ui/soft-nav';
@@ -47,6 +49,8 @@ import { autoEnhanceSelects } from './ui/select-menu';
 import { autoEnhanceDatePickers } from './ui/date-picker';
 // And every time input the matching time list.
 import { autoEnhanceTimePickers } from './ui/time-picker';
+
+initRoads();
 
 const enhanceFields = () => {
     autoEnhanceSelects();
