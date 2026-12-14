@@ -20,6 +20,7 @@ const CLOSE_AFTER = 200;
 
 const cancelClasses = 'rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 dark:focus:ring-gray-700';
 const yesClasses = 'rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 dark:focus:ring-indigo-800';
+const dangerClasses = 'rounded-full bg-red-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300 dark:focus:ring-red-800';
 const closeClasses = 'rounded-full border border-gray-200 p-2.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white';
 
 let root = null;
@@ -146,7 +147,7 @@ const build = () => {
     return element;
 };
 
-export function confirmDialog({ title = '', text = '', yes = 'OK', no = 'Cancel' } = {}) {
+export function confirmDialog({ title = '', text = '', yes = 'OK', no = 'Cancel', danger = false } = {}) {
     root ??= build();
 
     // A second call while one is open: refuse it rather than stacking dialogs.
@@ -159,6 +160,8 @@ export function confirmDialog({ title = '', text = '', yes = 'OK', no = 'Cancel'
     titleElement.textContent = title;
     textElement.textContent = text;
     yesButton.textContent = yes;
+    // Red for what cannot be taken back.
+    yesButton.className = danger ? dangerClasses : yesClasses;
     noButton.textContent = no;
     root.querySelector('[data-confirm-close-label]').textContent = no;
 

@@ -46,6 +46,9 @@ const start = () => {
         ? meta.settings.displayStart + meta.row + 1
         : rowNumbers.get(meta.row) ?? meta.row + 1);
 
+    // The dropdowns of the toolbar's Filter: sent with every request, so the server does the narrowing.
+    const filters = [...document.querySelectorAll('#page-root [data-filter]')];
+
     const table = new DataTable(tableElement, {
         processing: true,
         serverSide: paged,
@@ -60,7 +63,18 @@ const start = () => {
             infoFiltered: '(filtered from _MAX_ rows)',
             emptyTable: 'No data available yet',
         },
-        ajax: tableElement.dataset.endpoint,
+        ajax: {
+            url: tableElement.dataset.endpoint,
+            data: (data) => {
+                const chosen = filters.filter((select) => select.value !== '');
+
+                if (chosen.length) {
+                    data.filter = Object.fromEntries(chosen.map((select) => [select.dataset.filter, select.value]));
+                } else {
+                    delete data.filter;
+                }
+            },
+        },
         columns: [
             { data: null, orderable: false, searchable: false, className: 'w-12', render: numberCell },
             ...columns.map((column) => ({ data: column.data, defaultContent: '', render: cell(column) })),
@@ -69,6 +83,7 @@ const start = () => {
     });
 
     initTableToolbar(table);
+    filters.forEach((select) => select.addEventListener('change', () => table.ajax.reload()));
 
     if (!paged) {
         table.on('preDraw', () => {

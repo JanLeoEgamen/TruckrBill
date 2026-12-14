@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Bill;
+use App\Models\Masterlist;
 use App\Support\BillFlow;
 use App\Support\BosExport;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
+use App\Support\TableCache;
 use App\Support\Xlsx;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -39,15 +41,24 @@ class BillController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $scope = $this->truckerScope($request->user(), 'view bills');
-        $status = array_key_exists((string) $request->query('status'), BillFlow::STATUSES) ? $request->query('status') : null;
-        $search = mb_substr(trim((string) $request->query('search')), 0, 60) ?: null;
+        $status = $this->queryText($request, 'status');
+        $status = array_key_exists((string) $status, BillFlow::STATUSES) ? $status : null;
+        $filters = [
+            'search' => $this->queryText($request, 'search'),
+            'trucker' => $scope === null ? $this->queryId($request, 'trucker') : null,
+            'from' => $this->queryDate($request, 'since'),
+            'to' => $this->queryDate($request, 'until'),
+        ];
         [$from, $to] = Bill::weeklyRange();
 
         return view('bills.index', [
-            'bills' => Bill::paginate($scope, $status, $search),
-            'counts' => Bill::countsByStatus($scope),
+            'bills' => Bill::paginate($scope, $status, $filters),
+            'counts' => Bill::countsByStatus($scope, $filters),
             'status' => $status,
-            'search' => $search,
+            'filters' => $filters,
+            'truckers' => $scope === null
+                ? TableCache::remember(['truckers'], 'options.truckers', fn () => Masterlist::options('truckers', 'company_name'))
+                : [],
             'from' => $from?->toDateString(),
             'to' => $to->toDateString(),
             // Closed trips the weekly run will not reach, shown to those who can bill them.

@@ -37,7 +37,7 @@ A person's own in-app notifications; see [architecture.md](architecture.md) for 
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /notifications` `` | — (own) | Page: the user's notifications, newest first, 20 a page (numbered pagination, `?page=N`; a page past the end redirects to the last), unread ones highlighted, *Mark all as read*. |
+| `` `GET /notifications` `` | — (own) | Page: the user's notifications, newest first, 20 a page (numbered pagination, `?page=N`; a page past the end redirects to the last), unread ones highlighted, *Mark all as read*. `?show=unread` lists only the unread. |
 | `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
 | `` `GET /notifications/{id}/open` `` | — (own) | Marks the notification read (only the first time) and **redirects** to its `url`; a notification without a link, or whose url is not a local path (anything not starting with a single `/`), goes back to the list. **404** for an id that is not the caller's. |
 | `` `POST /notifications/read-all` `` | — (own) | Marks all of the caller's unread notifications read with one UPDATE. Redirects to the list; `{status,message}` for an AJAX request. |
@@ -93,7 +93,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /trips` `` | `view trips` or `confirm trips` | Cards, filters `search`, `date`, `status`. |
+| `` `GET /trips` `` | `view trips` or `confirm trips` | Cards. Filters, all optional, junk is ignored: `status`, `search` (plate or trucker), `from` / `to` (delivery dates), `depot` (id), `trucker` (id, staff only), `rate=none` (trips without a rate). |
 | `` `GET /trips/{id}` `` | `view trips` or `confirm trips` | One trip: stops, progress, the actions this person has. |
 | `` `GET /trips/{id}/signature` `` | `view trips` or `confirm trips` | The driver's signature (PNG, private disk). |
 | `` `POST /trips/{id}/confirm` `` | `confirm trips` | From *Pending*. |
@@ -105,7 +105,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
-| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. |
+| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code). |
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
 | `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. |
@@ -117,7 +117,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status; `status`, `search`. |
+| `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status. Optional `status`, `search`, `trucker` (id, staff only), `since` / `until` (dates of the billed trips). |
 | `` `GET /bills/{id}` `` | `view bills` or `confirm bills`, or a staff bill permission | Trips, amounts, history, the buttons this person has. |
 | `` `GET /bills/{id}/invoice-file` `` | same as the bill | The uploaded sales invoice (private disk). |
 | `` `POST /bills/generate` `` | `generate bills` | `from` (optional date, empty = however old) and `to` (date, not in the future): bill the closed, unbilled trips delivered between them. The page prefills the days set in System Configuration; with older trips switched off it also asks for `from` and warns about closed trips older than that. |
@@ -141,7 +141,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 
 ## Master data — `view masterlists` (page and feed), `edit masterlists` (the rest)
 
-AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlists.js` escapes it). Deleting is a soft delete and is refused (422) while another record uses it.
+AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlists.js` escapes it). Deleting is a soft delete and is refused (422) while another record uses it. The feed takes `filter[column]=value` for the columns marked `filter` in `config/masterlists.php`.
 
 | List | Endpoints |
 |---|---|

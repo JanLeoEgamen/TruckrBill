@@ -1,9 +1,48 @@
 import { enhanceSelects } from './select-menu.js';
 import { panelIsOpen, setPanel } from './panel.js';
 
+// The width under which app.css draws each row as a card.
+const onPhone = () => window.matchMedia('(max-width: 639px)').matches;
+
+/**
+ * On a phone each row is a card (app.css, `.dt-cards`) and the header row is not shown, so every cell
+ * carries its column's name. A `<th data-no-export>` is not data: "#" is left out of the card and the
+ * buttons get its foot.
+ */
+function labelCells(table) {
+    const node = table.table().node();
+
+    const label = () => {
+        const heads = [...(node.tHead?.rows[0]?.cells ?? [])];
+
+        for (const row of node.tBodies[0].rows) {
+            [...row.cells].forEach((cell, index) => {
+                const head = heads[index];
+
+                if (!head || cell.classList.contains('dt-empty')) {
+                    return;
+                }
+
+                const name = head.textContent.trim();
+
+                if (head.hasAttribute('data-no-export')) {
+                    cell.dataset.cell = name === '#' ? 'index' : 'actions';
+                } else {
+                    cell.dataset.label = name;
+                }
+            });
+        }
+    };
+
+    node.classList.add('dt-cards');
+    table.on('draw', label);
+    label();
+}
+
 /**
  * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see `full` below), so the footer
  * jumps less when a page, a search or a filter shows few rows. The missing rows become space under it.
+ * Not on a phone, where a row is a tall card and the space would be a screen of nothing.
  */
 function keepPageHeight(table) {
     const node = table.table().node();
@@ -17,6 +56,17 @@ function keepPageHeight(table) {
 
         const rows = [...node.tBodies[0].rows];
         const empty = node.querySelector('td.dt-empty');
+
+        if (onPhone()) {
+            node.style.marginBottom = '0px';
+
+            if (empty) {
+                empty.style.height = '';
+            }
+
+            return;
+        }
+
         const gap = parseFloat(getComputedStyle(node).borderSpacing.split(' ').pop()) || 0;
 
         if (!empty && rows.length) {
@@ -63,6 +113,7 @@ export function initTableToolbar(table, root = document.querySelector('[data-tab
         return null;
     }
 
+    labelCells(table);
     keepPageHeight(table);
 
     const search = root.querySelector('[data-table-search]');

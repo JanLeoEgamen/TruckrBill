@@ -11,7 +11,7 @@
                 </p>
             </div>
 
-            <a id="audit-export" href="{{ $exportUrl }}"
+            <a id="audit-export" href="{{ $exportUrl }}" data-soft-nav="off"
                class="header-pill border-transparent bg-indigo-600 text-white"
                title="{{ __('The filtered list, newest first, up to :count rows.', ['count' => number_format($exportLimit)]) }}">
                 {{ __('Export CSV') }}

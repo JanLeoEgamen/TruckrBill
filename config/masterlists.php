@@ -11,6 +11,7 @@
 //            list: true = also a table column
 //            options (select): a fixed list, or from: [table, label column]
 //            unique: true = no two records may share the value
+//            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
 // No closures: `php artisan config:cache` cannot store them.
 
@@ -44,8 +45,8 @@ return [
             'table' => 'trucks', 'title' => 'Trucks', 'singular' => 'Truck', 'order' => 'plate_number',
             'fields' => [
                 'plate_number' => ['label' => 'Plate number', 'type' => 'text', 'rules' => 'required|string|max:20', 'list' => true, 'unique' => true],
-                'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'from' => ['truckers', 'company_name']],
-                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'options' => $truckTypes],
+                'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truckers', 'company_name']],
+                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => $truckTypes],
                 'driver_id' => ['label' => 'Usual driver', 'type' => 'select', 'rules' => 'nullable|integer', 'list' => true, 'from' => ['drivers', 'name']],
                 'capacity_box' => ['label' => 'Capacity (boxes)', 'type' => 'number', 'rules' => 'nullable|integer|min:0|max:1000000', 'list' => true],
                 'capacity_pcs' => ['label' => 'Capacity (pieces)', 'type' => 'number', 'rules' => 'nullable|integer|min:0|max:100000000', 'list' => true],
@@ -57,8 +58,8 @@ return [
             'fields' => [
                 'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|string|max:30', 'list' => true, 'unique' => true],
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:150', 'list' => true],
-                'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'from' => ['truckers', 'company_name']],
-                'role' => ['label' => 'Role', 'type' => 'select', 'rules' => 'required', 'list' => true, 'options' => ['Driver', 'Crew']],
+                'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truckers', 'company_name']],
+                'role' => ['label' => 'Role', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => ['Driver', 'Crew']],
                 'mobile' => ['label' => 'Mobile', 'type' => 'text', 'rules' => 'nullable|string|max:40', 'list' => true],
                 'email' => ['label' => 'Email', 'type' => 'email', 'rules' => 'nullable|email|max:150'],
             ],
@@ -80,8 +81,8 @@ return [
         'rates' => [
             'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true,
             'fields' => [
-                'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'from' => ['depots', 'name']],
-                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'options' => $truckTypes],
+                'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
+                'truck_type' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => $truckTypes],
                 'location' => ['label' => 'Area', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
                 'province' => ['label' => 'Province', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true, 'filter' => true],
                 'city' => ['label' => 'City (empty = whole province)', 'column' => 'City', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],

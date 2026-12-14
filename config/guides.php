@@ -19,6 +19,17 @@
 //         control is: 'top' (beside the search) or 'row' (on the first row)
 //   tabs  heading = the other tabs "A|B", rows = what the chosen tab shows ("left|right")
 
+// The six master data lists work the same way, so their guides are written once. $extra goes last.
+$masterlist = fn (string $title, string $add, string $example, string $detail, array ...$extra) => [
+    'title' => $title,
+    'steps' => [
+        ['Find a record', 'Type in the search box to narrow the list. The buttons beside it sort, filter and download it.', 'Edit', ['list', $example, 'row', [$example . '|' . $detail], null], 'edit masterlists'],
+        ['Add a new one', 'Press the add button, fill in the form and save. It can be used right away.', $add, ['form', $add, null, ['Name|' . $example], 'Saved'], 'edit masterlists'],
+        ['Look something up', 'Type a name or a code in the search box. The tabs above the list switch between the other lists.', 'Search', ['list', $example, 'top', [$example . '|' . $detail], null]],
+        ...$extra,
+    ],
+];
+
 return [
 
     'dashboard' => [
@@ -28,6 +39,78 @@ return [
             ['Jump to any page', 'The shortcuts list every page you can use. Press one to go there without opening the side menu.', 'Users', ['list', 'Jump to…', 'row', ['Users|', 'Roles|'], null]],
         ],
     ],
+
+    'trips.index' => [
+        'title' => 'Trips',
+        'steps' => [
+            ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
+            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it, decline it or ask for a new rate.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
+        ],
+    ],
+
+    'trips.show' => [
+        'title' => 'Trip',
+        'steps' => [
+            ['See whose turn it is', 'The box at the top says what happens next, and who has to do it.', 'All trips', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why, or ask for a new rate.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
+            ['Record the deliveries', 'Mark each stop Served or Backload and save. You can close the trip once every stop is marked.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
+        ],
+    ],
+
+    'trips.unassigned' => [
+        'title' => 'Waiting stops',
+        'steps' => [
+            ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload.', 'Search', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Removed'], null]],
+            ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
+        ],
+    ],
+
+    'schedule.create' => [
+        'title' => 'Upload schedule',
+        'steps' => [
+            ['Prepare the file', 'Start from the CSV template. Each row is one store for one truck on one day.', 'CSV template', ['card', 'How to prepare the file', null, ['Columns|date, depot, plate, store'], null]],
+            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out in the file, then choose it again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
+            ['Submit', 'When nothing is left to fix, press Submit. The trips are made and the truckers are told.', 'Submit and tell truckers', ['card', 'Ready to send', null, ['Trips|4'], 'Schedule sent']],
+        ],
+    ],
+
+    'bills.index' => [
+        'title' => 'Bills',
+        'steps' => [
+            ['Find a bill', 'Press a status to see only those bills. Search by number or trucker, or press Filters to pick dates.', 'Filters', ['list', 'Bill number or trucker', 'top', ['Sample Trucking|For check', 'Blue Line|Closed'], null]],
+            ['Make bills without waiting', 'The app makes the bills by itself every week. Make bills now does it right away, for the dates you pick.', 'Make bills now', ['form', 'Make bills now', null, ['Trips delivered from|Thursday', 'Until|Sunday'], 'Bills made'], 'generate bills'],
+            ['Get the BOS file', 'BOS Excel file downloads the sheet to upload to BOS, with the bills waiting to be processed.', 'BOS Excel file', ['card', 'For process', null, ['Bills|3'], 'File saved'], 'process bills'],
+        ],
+    ],
+
+    'bills.show' => [
+        'title' => 'Bill',
+        'steps' => [
+            ['See where the bill is', 'The box at the top says whose turn it is. History lists everything done so far.', 'All bills', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['Confirm your bill', 'Check the trips and the total. If they are right, press Confirm billing.', 'Confirm billing', ['card', 'Amount', 'Waiting for trucker', ['Total|₱9,520.00'], 'Confirmed'], 'confirm bills'],
+            ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add a photo of it.', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photo of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
+            ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
+            ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
+            ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
+            ['When something is wrong', 'Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back']],
+        ],
+    ],
+
+    'truckers.index' => $masterlist('Truckers', 'Add trucker', 'Sample Trucking', 'TST',
+        ['Let them sign in', 'Accounts on a row says who signs in for that company. Those people only see their own trips and bills.', 'Accounts', ['list', 'Sample Trucking', 'row', ['Sample Trucking|TST'], null], 'edit users']),
+
+    'trucks.index' => $masterlist('Trucks', 'Add truck', 'NAB 5678', 'L300'),
+
+    'drivers.index' => $masterlist('Drivers and crew', 'Add driver', 'Juan Cruz', 'Driver'),
+
+    'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila'),
+
+    'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
+        ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists']),
+
+    'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
 
     'roles.index' => [
         'title' => 'Roles',

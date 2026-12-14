@@ -6,6 +6,8 @@
     $look = match ($variant) {
         'secondary' => 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600',
         'danger' => 'border-red-300 bg-white text-red-600 hover:bg-red-50 dark:border-red-900 dark:bg-gray-800 dark:text-red-400 dark:hover:bg-red-900/30',
+        // The button that really does it, inside a dialog.
+        'danger-solid' => 'border-transparent bg-red-600 text-white shadow-sm hover:bg-red-700',
         default => 'border-transparent bg-indigo-600 text-white shadow-sm hover:bg-indigo-700',
     };
 @endphp

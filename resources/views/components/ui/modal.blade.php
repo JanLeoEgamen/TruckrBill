@@ -31,7 +31,9 @@ $widthClasses = [
     never finished. The wrapper is `pointer-events-none` and the panel takes them
     back only while shown, so the invisible panel cannot swallow clicks.
 --}}
+{{-- `contents`: both layers are fixed, so the wrapper takes no room beside the button that opens it. --}}
 <div
+    class="contents"
     data-overlay="{{ $name }}"
     data-overlay-kind="modal"
     x-data="{ show: @js($show) }"

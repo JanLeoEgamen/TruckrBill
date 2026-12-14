@@ -5,40 +5,64 @@
         </x-page-header>
     </x-slot>
 
-    <div class="container mx-auto max-w-5xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+    @php($kept = array_filter(['search' => $search]))
+
+    <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <x-work.errors />
 
-        <x-work.card>
-            <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('Stores with no truck: removed from a trip, or came back as a backload. Put each on a trip from the same depot.') }}</p>
+        <x-work.hint :title="__('How this works.')">
+            {{ __('Stores with no truck: removed from a trip, or came back as a backload. Pick a trip from the same depot, then press Assign.') }}
+        </x-work.hint>
 
-            <ul class="divide-y divide-gray-100 dark:divide-gray-700">
-                @forelse ($stops as $stop)
-                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+        @if ($depots->isNotEmpty())
+            <nav data-chip-row aria-label="{{ __('Depot') }}" class="-m-1 flex gap-2 overflow-x-auto p-1 lg:flex-wrap">
+                <x-work.chip :href="route('trips.unassigned', $kept)" :active="! $depot" :count="(int) $depots->sum('total')">{{ __('All depots') }}</x-work.chip>
+                @foreach ($depots as $one)
+                    <x-work.chip :href="route('trips.unassigned', $kept + ['depot' => $one->id])" :active="$depot === (int) $one->id" :count="(int) $one->total">{{ $one->name }}</x-work.chip>
+                @endforeach
+            </nav>
+
+            <x-work.filters :action="route('trips.unassigned')" :placeholder="__('Store name or code')" :search="$search"
+                            :keep="['depot' => $depot]" :clear="route('trips.unassigned', array_filter(['depot' => $depot]))" />
+        @endif
+
+        @if ($stops->isEmpty())
+            @if ($search || $depot)
+                <x-work.empty :message="__('No waiting stop matches.')">
+                    <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Show all') }}</x-work.button>
+                </x-work.empty>
+            @else
+                <x-work.empty :message="__('Nothing is waiting.')" />
+            @endif
+        @else
+            <ul data-stagger class="space-y-2.5">
+                @foreach ($stops as $stop)
+                    <li class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-card sm:px-5 dark:bg-gray-800">
                         <div class="min-w-0 flex-1">
                             <p class="font-medium text-gray-900 dark:text-white">{{ $stop->store_name }}</p>
                             <p class="text-sm text-gray-500 dark:text-gray-400">
-                                {{ $stop->depot_name }} · {{ \Illuminate\Support\Carbon::parse($stop->delivery_date)->format('M j') }}{{ $stop->remarks ? ' · ' . $stop->remarks : '' }}
+                                {{ $stop->store_code }} · {{ $stop->depot_name }} · {{ \Illuminate\Support\Carbon::parse($stop->delivery_date)->format('M j') }}{{ $stop->remarks ? ' · ' . $stop->remarks : '' }}
                             </p>
                         </div>
 
                         @if ($tripsByDepot[$stop->depot_id]->isEmpty())
                             <span class="text-sm text-gray-500 dark:text-gray-400">{{ __('No open trip at this depot') }}</span>
                         @else
-                            <form method="POST" action="{{ route('stops.assign', $stop->id) }}" class="flex flex-wrap gap-2">
+                            <form method="POST" action="{{ route('stops.assign', $stop->id) }}" class="flex w-full flex-wrap gap-2 sm:w-auto">
                                 @csrf
-                                <select name="trip_id" required aria-label="{{ __('Trip') }}" class="work-input !w-56 pr-10">
-                                    @foreach ($tripsByDepot[$stop->depot_id] as $trip)
-                                        <option value="{{ $trip->id }}">{{ $trip->plate_number }} · {{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }}</option>
-                                    @endforeach
-                                </select>
+                                <div class="min-w-0 flex-1 sm:w-56 sm:flex-none">
+                                    <select name="trip_id" required aria-label="{{ __('Trip') }}" class="work-input pr-10">
+                                        @foreach ($tripsByDepot[$stop->depot_id] as $trip)
+                                            <option value="{{ $trip->id }}">{{ $trip->plate_number }} · {{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                                 <x-work.button variant="secondary">{{ __('Assign') }}</x-work.button>
                             </form>
                         @endif
                     </li>
-                @empty
-                    <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ __('Nothing is waiting.') }}</li>
-                @endforelse
+                @endforeach
             </ul>
-        </x-work.card>
+        @endif
     </div>
 </x-app-layout>

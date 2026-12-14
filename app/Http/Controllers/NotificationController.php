@@ -13,9 +13,10 @@ use Illuminate\Support\Carbon;
 class NotificationController extends Controller
 {
     // The list, newest first, a page at a time.
-    public function index()
+    public function index(Request $request)
     {
-        $notifications = UserNotification::page((int) auth()->id());
+        $unreadOnly = $request->query('show') === 'unread';
+        $notifications = UserNotification::page((int) auth()->id(), $unreadOnly);
 
         // A page past the end (rows were pruned or read away, an old link): the last one.
         if ($notifications->currentPage() > $notifications->lastPage()) {
@@ -24,6 +25,7 @@ class NotificationController extends Controller
 
         return view('notifications.index', [
             'notifications' => $notifications,
+            'unreadOnly' => $unreadOnly,
             'unread' => UserNotification::unreadCount((int) auth()->id()),
         ]);
     }

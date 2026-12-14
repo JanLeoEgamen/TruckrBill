@@ -4,6 +4,7 @@
         $at = array_search($bill->status, $flow::PATH, true);
         $at = $bill->status === 'closed' ? count($flow::PATH) : ($at === false ? -1 : $at);
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
+        $canOpenTrips = auth()->user()->canAny(['view trips', 'confirm trips']);
     @endphp
 
     <x-slot name="header">
@@ -16,12 +17,15 @@
         <x-work.errors />
 
         <x-work.card>
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <p class="text-sm text-gray-500 dark:text-gray-400">
-                    <span class="font-semibold text-gray-900 dark:text-white">{{ $bill->company_name }}</span>
-                    · {{ __('Trips of') }} {{ \Illuminate\Support\Carbon::parse($bill->period_start)->format('M j') }} – {{ \Illuminate\Support\Carbon::parse($bill->period_end)->format('M j, Y') }}
-                </p>
-                <x-work.status :status="$bill->status" :label="$flow::STATUSES[$bill->status]" />
+            <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ $bill->company_name }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Trips of') }} {{ \Illuminate\Support\Carbon::parse($bill->period_start)->format('M j') }} – {{ \Illuminate\Support\Carbon::parse($bill->period_end)->format('M j, Y') }}</p>
+                </div>
+                <div class="flex flex-col items-start gap-1 sm:items-end">
+                    <p class="text-2xl font-bold tabular-nums text-gray-900 dark:text-white">{{ $money($bill->total) }}</p>
+                    <x-work.status :status="$bill->status" :label="$flow::STATUSES[$bill->status]" />
+                </div>
             </div>
 
             @if ($at >= 0)
@@ -33,15 +37,69 @@
             @endif
         </x-work.card>
 
+        <x-work.hint :title="$steps ? __('Your turn.') : __('What happens next.')" :turn="(bool) $steps">
+            {{ __(($steps ? ($flow::TODO[$bill->status] ?? null) : null) ?? $flow::HINTS[$bill->status]) }}
+        </x-work.hint>
+
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div class="space-y-4 lg:col-span-2">
+                {{-- First: it is why the person opened the bill. --}}
+                @if ($steps)
+                    <x-work.card :title="__('Your next step')" class="border-2 border-indigo-500">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                            @foreach ($steps as $step => $definition)
+                                @if ($step === 'invoice')
+                                    <x-work.dialog name="step-invoice" variant="primary" upload :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
+                                        <x-work.steps :items="[
+                                            __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
+                                            __('Take a photo of it, or save it as a PDF.'),
+                                            __('Type its number below and add the file.'),
+                                        ]" />
+                                        <x-work.field :label="__('Sales invoice number')">
+                                            <input type="text" name="si_number" required maxlength="60" value="{{ old('si_number') }}" class="work-input">
+                                        </x-work.field>
+                                        <x-work.dropzone name="invoice" accept="image/*,application/pdf" :label="__('Photo of the invoice')" :hint="__('Press, or drop a picture or PDF here.')" />
+                                    </x-work.dialog>
+                                @elseif ($step === 'process')
+                                    <x-work.dialog name="step-process" variant="primary" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.process', $bill->id)">
+                                        <x-work.field :label="__('RFP number from BOS')">
+                                            <input type="text" name="rfp_number" required maxlength="60" value="{{ old('rfp_number') }}" class="work-input">
+                                        </x-work.field>
+                                    </x-work.dialog>
+                                @elseif (isset($definition['reason']))
+                                    <x-work.dialog :name="'step-' . $step" :variant="$definition['style'] ?? 'primary'" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.' . $step, $bill->id)">
+                                        <x-work.field :label="__($definition['reason'])">
+                                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'step-' . $step ? old('reason') : '' }}</textarea>
+                                        </x-work.field>
+                                    </x-work.dialog>
+                                @else
+                                    <form method="POST" action="{{ route('bills.' . $step, $bill->id) }}"
+                                          data-confirm="{{ __(':number, :total.', ['number' => $bill->number, 'total' => $money($bill->total)]) }} {{ __($definition['ask']) }}"
+                                          data-confirm-title="{{ __($definition['label']) }}?" data-confirm-yes="{{ __($definition['label']) }}">
+                                        @csrf
+                                        <x-work.button class="w-full">{{ __($definition['label']) }}</x-work.button>
+                                    </form>
+                                @endif
+                            @endforeach
+                        </div>
+                    </x-work.card>
+                @endif
+
                 <x-work.card :title="__('Trips') . ' (' . $trips->count() . ')'">
+                    @if ($editable)
+                        <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('Fix a rate (press Save rate), remove a trip that should not be here, or add an adjustment. Then press Resubmit.') }}</p>
+                    @endif
+
                     <ul class="divide-y divide-gray-100 dark:divide-gray-700">
                         @forelse ($trips as $trip)
                             <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                                 <div>
                                     <p class="font-medium text-gray-900 dark:text-white">
-                                        {{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }} · {{ $trip->plate_number }}
+                                        @if ($canOpenTrips)
+                                            <a href="{{ route('trips.show', $trip->id) }}" class="underline decoration-indigo-300 underline-offset-4 hover:text-indigo-700 dark:hover:text-indigo-300">{{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }} · {{ $trip->plate_number }}</a>
+                                        @else
+                                            {{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }} · {{ $trip->plate_number }}
+                                        @endif
                                     </p>
                                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ $trip->depot_name }} · {{ trans_choice(':count stop|:count stops', $trip->stops_count) }}</p>
                                 </div>
@@ -53,7 +111,9 @@
                                             <input type="number" step="0.01" min="1" name="rate" value="{{ $trip->rate }}" required aria-label="{{ __('Rate') }}" class="work-input !w-32">
                                             <x-work.button variant="secondary">{{ __('Save rate') }}</x-work.button>
                                         </form>
-                                        <form method="POST" action="{{ route('bills.trips.destroy', [$bill->id, $trip->id]) }}">
+                                        <form method="POST" action="{{ route('bills.trips.destroy', [$bill->id, $trip->id]) }}"
+                                              data-confirm="{{ __('The trip of :date is taken off this bill. It can be billed again.', ['date' => \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j')]) }}"
+                                              data-confirm-title="{{ __('Remove this trip?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
                                             @csrf
                                             @method('DELETE')
                                             <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
@@ -74,41 +134,10 @@
                             <input type="number" step="0.01" name="adjustment_amount" value="{{ $bill->adjustment_amount }}" required aria-label="{{ __('Adjustment') }}" class="work-input !w-36">
                             <input type="text" name="adjustment_remarks" value="{{ $bill->adjustment_remarks }}" maxlength="500" placeholder="{{ __('What is the adjustment for?') }}" aria-label="{{ __('Adjustment remarks') }}" class="work-input !w-64">
                             <x-work.button variant="secondary">{{ __('Save adjustment') }}</x-work.button>
+                            <p class="w-full text-xs text-gray-500 dark:text-gray-400">{{ __('An adjustment is recorded beside the total. It does not change the total or the tax.') }}</p>
                         </form>
                     @endif
                 </x-work.card>
-
-                @if ($steps)
-                    <x-work.card :title="__('Your next step')">
-                        <div class="space-y-4">
-                            @foreach ($steps as $step => $definition)
-                                @if (isset($definition['reason']))
-                                    <details>
-                                        <summary class="cursor-pointer text-sm font-medium {{ ($definition['style'] ?? '') === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-indigo-700 dark:text-indigo-300' }}">{{ __($definition['label']) }}</summary>
-                                        <form method="POST" action="{{ route('bills.' . $step, $bill->id) }}" class="mt-2 space-y-2">
-                                            @csrf
-                                            <textarea name="reason" required maxlength="500" rows="2" placeholder="{{ __($definition['reason']) }}" aria-label="{{ __($definition['reason']) }}" class="work-input"></textarea>
-                                            <x-work.button :variant="$definition['style'] ?? 'primary'">{{ __($definition['label']) }}</x-work.button>
-                                        </form>
-                                    </details>
-                                @else
-                                    <form method="POST" action="{{ route('bills.' . $step, $bill->id) }}" class="space-y-2" @if ($step === 'invoice') enctype="multipart/form-data" @endif>
-                                        @csrf
-                                        @if ($step === 'invoice')
-                                            <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Write this total on your invoice:') }} <strong class="tabular-nums">{{ $money($bill->total) }}</strong></p>
-                                            <input type="text" name="si_number" required maxlength="60" placeholder="{{ __('Sales invoice number') }}" aria-label="{{ __('Sales invoice number') }}" class="work-input">
-                                            <input type="file" name="invoice" required accept="image/*,application/pdf" aria-label="{{ __('Photo of the invoice') }}" class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-full file:border-0 file:bg-accent file:px-4 file:py-2 file:text-sm file:font-semibold file:text-accent-on dark:text-gray-300">
-                                        @endif
-                                        @if ($step === 'process')
-                                            <input type="text" name="rfp_number" required maxlength="60" placeholder="{{ __('RFP number from BOS') }}" aria-label="{{ __('RFP number from BOS') }}" class="work-input">
-                                        @endif
-                                        <x-work.button class="w-full sm:w-auto">{{ __($definition['label']) }}</x-work.button>
-                                    </form>
-                                @endif
-                            @endforeach
-                        </div>
-                    </x-work.card>
-                @endif
             </div>
 
             <div class="space-y-4">
@@ -124,23 +153,28 @@
                         @endif
                     </dl>
 
-                    @if ($bill->si_number)
-                        <p class="mt-3 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
-                            {{ __('Sales invoice') }} {{ $bill->si_number }}
+                    @if ($bill->si_number || $bill->rfp_number)
+                        <div class="mt-3 space-y-3 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                            <div class="min-w-0 space-y-1 break-words">
+                                @if ($bill->si_number)
+                                    <p>{{ __('Sales invoice') }} {{ $bill->si_number }}</p>
+                                @endif
+                                @if ($bill->rfp_number)
+                                    <p>{{ __('RFP') }} {{ $bill->rfp_number }}</p>
+                                @endif
+                            </div>
                             @if ($bill->si_path)
                                 · <a href="{{ route('bills.invoice-file', $bill->id) }}" target="_blank" rel="noopener" class="font-medium text-indigo-600 underline dark:text-indigo-400">{{ __('View file') }}</a>
                             @endif
-                        </p>
-                    @endif
-                    @if ($bill->rfp_number)
-                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ __('RFP') }} {{ $bill->rfp_number }}</p>
+                        </div>
                     @endif
                 </x-work.card>
 
                 <x-work.card :title="__('History')">
-                    <ol class="space-y-3">
+                    <ol data-stagger class="ml-1.5 space-y-4 border-l-2 border-gray-100 pl-5 dark:border-gray-700">
                         @foreach ($events as $event)
-                            <li class="text-sm">
+                            <li class="relative text-sm">
+                                <span class="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full {{ $loop->first ? 'bg-indigo-600 ring-4 ring-indigo-100 dark:ring-indigo-400/30' : 'bg-gray-300 dark:bg-gray-600' }}" aria-hidden="true"></span>
                                 <p class="font-medium text-gray-900 dark:text-white">{{ __($event->action) }}</p>
                                 <p class="text-xs text-gray-500 dark:text-gray-400">{{ trim((string) $event->user_name) ?: __('App') }} · {{ \Illuminate\Support\Carbon::parse($event->created_at)->format('M j, g:i A') }}</p>
                                 @if ($event->remarks)

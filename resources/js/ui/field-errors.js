@@ -77,10 +77,14 @@ document.addEventListener('invalid', (event) => flagField(event.target), true);
 }, true));
 
 // Errors the server printed with the page: the control is beside its message.
-document.querySelectorAll('[data-field-error]').forEach((message) => {
+const flagPrinted = () => document.querySelectorAll('[data-field-error]').forEach((message) => {
     const control = message.parentElement.querySelector(CONTROLS);
 
     if (control) {
         flagField(control);
     }
 });
+
+flagPrinted();
+// A form sent in the background swaps the page in (ui/soft-nav.js).
+document.addEventListener('soft-nav:load', flagPrinted);

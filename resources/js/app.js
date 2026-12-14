@@ -32,6 +32,8 @@ import './ui/field-errors';
 import './ui/session-guard';
 // The notification bell's badge and toasts (a small poll; see the file).
 import './ui/notifications';
+// Spinner on a form being sent, the file drop zones and the filter chips of the work screens.
+import './ui/work';
 // The desktop sidebar's collapse handle and folding groups.
 import './ui/sidebar';
 // The animated delivery trip on the landing and sign in pages.

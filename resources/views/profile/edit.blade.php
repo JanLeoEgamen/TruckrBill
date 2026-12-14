@@ -11,7 +11,7 @@
     @php($card = 'rounded-2xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800')
 
     {{-- One centred column, the width the forms need, so neither side is left empty. --}}
-    <div class="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div data-stagger class="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <div class="{{ $card }}">
             <div class="max-w-xl">
                 @include('profile.partials.update-profile-information-form')

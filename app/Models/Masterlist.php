@@ -35,22 +35,32 @@ class Masterlist
         return $query;
     }
 
-    public static function getAll(string $type): Collection
+    // Only the rows with these values: column => value, for the fields marked `filter`.
+    protected static function narrow(Builder $query, string $type, array $filters): Builder
+    {
+        foreach ($filters as $column => $value) {
+            $query->where(self::definition($type)['table'] . '.' . $column, $value);
+        }
+
+        return $query;
+    }
+
+    public static function getAll(string $type, array $filters = []): Collection
     {
         $definition = self::definition($type);
 
-        return self::query($type)
+        return self::narrow(self::query($type), $type, $filters)
             ->orderBy($definition['table'] . '.' . $definition['order'])
             ->orderBy($definition['table'] . '.id')
             ->get();
     }
 
     // One page for a server side table: [rows, total, matching].
-    public static function page(string $type, array $params): array
+    public static function page(string $type, array $params, array $filters = []): array
     {
         $definition = self::definition($type);
         $table = $definition['table'];
-        $query = self::query($type);
+        $query = self::narrow(self::query($type), $type, $filters);
         $total = DB::table($table)->whereNull('deleted_at')->count();
 
         // Searchable and sortable: the listed columns, by their position in the table (0 is "#").
@@ -63,7 +73,7 @@ class Masterlist
         }
 
         ServerTable::search($query, $params['words'], $columns);
-        $matching = $params['words'] === [] ? $total : (clone $query)->count();
+        $matching = $params['words'] === [] && $filters === [] ? $total : (clone $query)->count();
 
         $sort = $columns[$params['column'] - 1] ?? null;
         $query->orderBy($sort ?? $table . '.' . $definition['order'], $sort ? $params['dir'] : 'asc')->orderBy($table . '.id');
@@ -109,6 +119,13 @@ class Masterlist
         }
 
         return null;
+    }
+
+    // The values a text column holds now (value => value), for its filter.
+    public static function values(string $table, string $column): array
+    {
+        return DB::table($table)->whereNull('deleted_at')->whereNotNull($column)->where($column, '!=', '')
+            ->distinct()->orderBy($column)->pluck($column, $column)->all();
     }
 
     // id => name, for a dropdown.

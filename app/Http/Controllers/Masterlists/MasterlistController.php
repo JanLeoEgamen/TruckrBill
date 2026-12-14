@@ -27,10 +27,22 @@ class MasterlistController extends Controller implements HasMiddleware
         $type = $request->route('type');
         $definition = Masterlist::definition($type);
         $paged = $definition['paged'] ?? false;
+        $filterable = array_filter($definition['fields'], fn (array $field) => $field['filter'] ?? false);
 
         if ($request->ajax()) {
+            $chosen = [];
+
+            // Only the columns the definition names: nothing else from the request reaches the query.
+            foreach (array_keys($filterable) as $column) {
+                $value = $request->input('filter.' . $column);
+
+                if (is_string($value) && $value !== '') {
+                    $chosen[$column] = mb_substr($value, 0, 100);
+                }
+            }
+
             if ($paged && $request->has('draw')) {
-                [$rows, $total, $matching] = Masterlist::page($type, ServerTable::params($request));
+                [$rows, $total, $matching] = Masterlist::page($type, ServerTable::params($request), $chosen);
 
                 return $this->feed($request, $type, $rows)
                     ->filter(fn () => null)->order(fn () => null)->skipPaging()
@@ -38,7 +50,7 @@ class MasterlistController extends Controller implements HasMiddleware
                     ->toJson();
             }
 
-            return $this->feed($request, $type, Masterlist::getAll($type))->skipPaging()->toJson();
+            return $this->feed($request, $type, Masterlist::getAll($type, $chosen))->skipPaging()->toJson();
         }
 
         $options = [];
@@ -51,8 +63,18 @@ class MasterlistController extends Controller implements HasMiddleware
             }
         }
 
+        $filters = [];
+
+        foreach ($filterable as $column => $field) {
+            $filters[$column] = [
+                'label' => $field['label'],
+                'options' => $options[$column] ?? Masterlist::values($definition['table'], $column),
+            ];
+        }
+
         return view('masterlists.index', [
             'type' => $type,
+            'filters' => $filters,
             'definition' => $definition,
             'paged' => $paged,
             'options' => $options,

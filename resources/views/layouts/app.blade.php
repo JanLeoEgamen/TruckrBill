@@ -76,8 +76,9 @@
                 {{--
                     The part a soft navigation swaps (resources/js/ui/soft-nav.js): everything that
                     belongs to the page, nothing of the shell. Keep it free of <script> tags.
+                    data-soft-nav: every link and form in it works without a page reload.
                 --}}
-                <div id="page-root">
+                <div id="page-root" data-soft-nav>
                     <!-- Page Heading -->
                     @isset($header)
                         {{-- No bar: the title sits straight on the paper, like the pages it introduces. --}}

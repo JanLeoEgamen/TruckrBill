@@ -35,7 +35,7 @@ Route (routes/web.php, group: auth + profile.complete)
 6. **Business rules in the controller + model, not the view.**
 7. **Money** (when a module has some) is `decimal(10,2)`; line prices are copied onto the line at the time.
 8. **A controller that refuses with a redirect flashes an error** (`withErrors(...)`): the audit trail reads "redirected back with errors" as `failed`.
-9. **Soft navigation.** Sidebar (and dashboard tile) links do not reload the browser: `resources/js/ui/soft-nav.js` swaps `#page-root` and starts / stops the page's script module (`pages/*.js`, `export default start`, named by `<x-page-module>`). Keep a signed-in view's page area free of `<script>` tags and keep page state inside `start()`; see [frontend.md](frontend.md).
+9. **Soft navigation.** Links and forms of a signed-in page do not reload the browser (a controller still answers a form with a redirect and a flash message): `resources/js/ui/soft-nav.js` swaps `#page-root` and starts / stops the page's script module (`pages/*.js`, `export default start`, named by `<x-page-module>`). Keep a signed-in view's page area free of `<script>` tags and keep page state inside `start()`; see [frontend.md](frontend.md).
 10. **Comments explain *why*, in plain sentences**; the codebase uses `' . '` string concatenation with spaces (Pint's default would rewrite it — do **not** run `pint` over existing files).
 11. **Nothing product-specific is typed in code:** the app's name and logo are settings (`Setting::appName()`, `<x-application-logo>`).
 

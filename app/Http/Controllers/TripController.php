@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToTrucker;
+use App\Models\Masterlist;
 use App\Models\Trip;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
+use App\Support\TableCache;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,15 +36,27 @@ class TripController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
+        $scope = $this->truckerScope($request->user(), 'view trips');
+        $status = $this->queryText($request, 'status');
         $filters = [
-            'status' => array_key_exists((string) $request->query('status'), Trip::STATUSES) ? $request->query('status') : null,
-            'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query('date')) ? $request->query('date') : null,
-            'search' => mb_substr(trim((string) $request->query('search')), 0, 60) ?: null,
+            'status' => array_key_exists((string) $status, Trip::STATUSES) ? $status : null,
+            'search' => $this->queryText($request, 'search'),
+            'from' => $this->queryDate($request, 'from'),
+            'to' => $this->queryDate($request, 'to'),
+            'depot' => $this->queryId($request, 'depot'),
+            // A trucker account has one company: there is nothing to choose.
+            'trucker' => $scope === null ? $this->queryId($request, 'trucker') : null,
+            'rate' => $this->queryText($request, 'rate') === 'none' ? 'none' : null,
         ];
 
         return view('trips.index', [
-            'trips' => Trip::paginate($this->truckerScope($request->user(), 'view trips'), $filters),
+            'trips' => Trip::paginate($scope, $filters),
+            'counts' => Trip::countsByStatus($scope, $filters),
             'filters' => $filters,
+            'depots' => TableCache::remember(['depots'], 'options.depots', fn () => Masterlist::options('depots', 'name')),
+            'truckers' => $scope === null
+                ? TableCache::remember(['truckers'], 'options.truckers', fn () => Masterlist::options('truckers', 'company_name'))
+                : [],
         ]);
     }
 
@@ -202,12 +216,17 @@ class TripController extends Controller implements HasMiddleware
         }, 'Stop removed. It is waiting for a truck.');
     }
 
-    public function unassigned()
+    public function unassigned(Request $request)
     {
-        $stops = Trip::unassignedStops();
+        $depot = $this->queryId($request, 'depot');
+        $search = $this->queryText($request, 'search');
+        $stops = Trip::unassignedStops($depot, $search);
 
         return view('trips.unassigned', [
             'stops' => $stops,
+            'depot' => $depot,
+            'search' => $search,
+            'depots' => Trip::unassignedByDepot(),
             // The trips each depot can take them: one query per depot that has waiting stops.
             'tripsByDepot' => $stops->pluck('depot_id')->unique()
                 ->mapWithKeys(fn ($depotId) => [$depotId => Trip::openForDepot((int) $depotId)]),

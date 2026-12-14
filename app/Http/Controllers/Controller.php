@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
 abstract class Controller
@@ -41,5 +42,29 @@ abstract class Controller
             'status' => 'failed',
             'message' => $message,
         ], $status);
+    }
+
+    /* -------- A list's filters, read from the address. Anything odd is simply not a filter. -------- */
+
+    protected function queryText(Request $request, string $key): ?string
+    {
+        $value = $request->query($key);
+
+        return is_string($value) ? (mb_substr(trim($value), 0, 60) ?: null) : null;
+    }
+
+    // A real calendar date as Y-m-d, or null.
+    protected function queryDate(Request $request, string $key): ?string
+    {
+        $value = (string) $this->queryText($request, $key);
+
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $part) && checkdate((int) $part[2], (int) $part[3], (int) $part[1]) ? $value : null;
+    }
+
+    protected function queryId(Request $request, string $key): ?int
+    {
+        $value = (string) $this->queryText($request, $key);
+
+        return ctype_digit($value) && (int) $value > 0 ? (int) $value : null;
     }
 }

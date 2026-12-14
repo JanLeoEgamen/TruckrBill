@@ -24,6 +24,17 @@ class Trip
         'cancelled' => 'Cancelled',
     ];
 
+    // What happens next, in plain words, for the trip's page.
+    public const HINTS = [
+        'pending' => 'Waiting for the trucker to confirm the trip.',
+        'rate_requested' => 'Waiting for Logistics to answer the rate request.',
+        'confirmed' => 'Waiting for the depot to dispatch the truck.',
+        'declined' => 'Waiting for Logistics to give it to another truck, or cancel it.',
+        'dispatched' => 'The truck is out. The depot marks each store, then closes the trip.',
+        'closed' => 'Delivered. It goes on the next weekly bill.',
+        'cancelled' => 'This trip will not happen. Its stores are waiting for another truck.',
+    ];
+
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
@@ -48,21 +59,45 @@ class Trip
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
     public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
     {
-        return self::query()
+        return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trips.trucker_id', $truckerId))
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('trips.status', $status))
-            ->when($filters['date'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', $date))
+            ->orderByDesc('trips.delivery_date')
+            ->orderBy('trucks.plate_number')
+            ->paginate(20)
+            ->withQueryString();
+    }
+
+    // status => how many trips match the other filters, for the numbers on the status chips.
+    public static function countsByStatus(?int $truckerId, array $filters): array
+    {
+        $query = DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
+
+        return self::filtered($query, $truckerId, $filters)
+            ->groupBy('trips.status')
+            ->selectRaw('trips.status, count(*) as total')
+            ->pluck('total', 'status')
+            ->all();
+    }
+
+    // Every filter but the status: search, delivery dates, depot, trucker, "no rate".
+    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    {
+        return $query
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('trips.trucker_id', $truckerId))
+            ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('trips.trucker_id', $id))
+            ->when($filters['depot'] ?? null, fn (Builder $q, $id) => $q->where('trips.depot_id', $id))
+            ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '>=', $date))
+            ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '<=', $date))
+            ->when($filters['rate'] ?? null, fn (Builder $q) => $q->whereNull('trips.rate'))
             ->when($filters['search'] ?? null, function (Builder $q, $search) {
                 $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
                 $q->where(fn (Builder $any) => $any
                     ->whereRaw("LOWER(trucks.plate_number) LIKE ? ESCAPE '!'", [$like])
                     ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
-            })
-            ->orderByDesc('trips.delivery_date')
-            ->orderBy('trucks.plate_number')
-            ->paginate(20)
-            ->withQueryString();
+            });
     }
 
     public static function stops(int $tripId): Collection
@@ -70,10 +105,34 @@ class Trip
         return self::stopQuery()->where('trip_stops.trip_id', $tripId)->orderBy('trip_stops.id')->get();
     }
 
-    // Stops waiting to be put on a truck.
-    public static function unassignedStops(): Collection
+    // Stops waiting to be put on a truck, of one depot and / or matching a store.
+    public static function unassignedStops(?int $depotId = null, ?string $search = null): Collection
     {
-        return self::stopQuery()->whereNull('trip_stops.trip_id')->orderBy('trip_stops.delivery_date')->orderBy('trip_stops.id')->limit(300)->get();
+        return self::stopQuery()
+            ->whereNull('trip_stops.trip_id')
+            ->when($depotId, fn (Builder $q) => $q->where('trip_stops.depot_id', $depotId))
+            ->when($search, function (Builder $q) use ($search) {
+                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+                $q->where(fn (Builder $any) => $any
+                    ->whereRaw("LOWER(stores.name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(stores.code) LIKE ? ESCAPE '!'", [$like]));
+            })
+            ->orderBy('trip_stops.delivery_date')
+            ->orderBy('trip_stops.id')
+            ->limit(300)
+            ->get();
+    }
+
+    // The depots that have stops waiting: id, name, how many.
+    public static function unassignedByDepot(): Collection
+    {
+        return DB::table('trip_stops')
+            ->join('depots', 'depots.id', '=', 'trip_stops.depot_id')
+            ->whereNull('trip_stops.trip_id')
+            ->groupBy('depots.id', 'depots.name')
+            ->orderBy('depots.name')
+            ->selectRaw('depots.id, depots.name, count(*) as total')
+            ->get();
     }
 
     protected static function stopQuery(): Builder

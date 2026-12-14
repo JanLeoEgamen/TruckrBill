@@ -11,6 +11,13 @@
         $th = 'border-b border-gray-100 bg-transparent px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 whitespace-nowrap dark:border-gray-700 dark:text-gray-400';
         $cancelButton = 'rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200';
         $singular = $definition['singular'];
+
+        // The toolbar's Sort: the way to sort on a phone, which shows no header row. Column 0 is "#".
+        $sorts = [];
+
+        foreach (array_values($listed) as $index => $field) {
+            $sorts[] = [__($field['column'] ?? $field['label']), $index + 1, 'asc'];
+        }
     @endphp
 
     <x-slot name="header">
@@ -28,7 +35,18 @@
         </nav>
 
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
-            <x-ui.table-toolbar :export-title="__($definition['title'])" :views="[]" />
+            <x-ui.table-toolbar :export-title="__($definition['title'])" :views="[]" :sorts="$sorts">
+                @foreach ($filters as $name => $filter)
+                    <x-ui.filter-field :label="__($filter['label'])">
+                        <select data-filter="{{ $name }}" class="work-input pr-10">
+                            <option value="">{{ __('All') }}</option>
+                            @foreach ($filter['options'] as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </x-ui.filter-field>
+                @endforeach
+            </x-ui.table-toolbar>
 
             <div class="overflow-x-auto">
             <table id="masterlist-table" data-endpoint="{{ route($type . '.index') }}" data-paged="{{ $paged ? '1' : '0' }}" data-fields='@json($columns)'

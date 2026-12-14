@@ -70,12 +70,12 @@
                 </button>
             </div>
 
-            <ul data-notif-list role="list" class="max-h-[min(24rem,60vh)] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-700/70"></ul>
+            <ul data-notif-list role="list" data-soft-nav x-on:click="if ($event.target.closest('a')) open = false" class="max-h-[min(24rem,60vh)] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-700/70"></ul>
 
             <p data-notif-empty class="hidden px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ __('You are all caught up.') }}</p>
             <p data-notif-loading data-failed-text="{{ __('Could not load. Close and open again to retry.') }}" class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ __('Loading...') }}</p>
 
-            <a href="{{ route('notifications.index') }}"
+            <a href="{{ route('notifications.index') }}" data-soft-nav x-on:click="open = false"
                class="block border-t border-gray-100 bg-gray-50/70 px-4 py-3 text-center text-sm font-medium text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-200 dark:hover:bg-gray-700">
                 {{ __('View all notifications') }}
             </a>
@@ -113,7 +113,7 @@
             </div>
 
             <div class="space-y-0.5 p-2">
-                <a href="{{ route('profile.edit') }}" class="{{ $menuItem }}">
+                <a href="{{ route('profile.edit') }}" data-soft-nav x-on:click="open = false" class="{{ $menuItem }}">
                     <svg class="h-5 w-5 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                     {{ __('Profile') }}
                 </a>

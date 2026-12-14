@@ -261,7 +261,7 @@ class Audit
     // The request's input with secrets hidden and uploads reduced to a name.
     protected static function input(Request $request): ?array
     {
-        $input = self::redact($request->except(['_token', '_method']));
+        $input = self::redact($request->except(['_token', '_method', '_dialog']));
 
         if ($input === []) {
             return null;

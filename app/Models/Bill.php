@@ -28,32 +28,42 @@ class Bill
         return self::query()->where('bills.id', $id)->first();
     }
 
-    public static function paginate(?int $truckerId, ?string $status, ?string $search): LengthAwarePaginator
+    public static function paginate(?int $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
     {
-        return self::query()
+        return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trips')->selectRaw('count(*)')->whereColumn('bill_id', 'bills.id'), 'trips_count')
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
             ->when($status, fn (Builder $q) => $q->where('bills.status', $status))
-            ->when($search, function (Builder $q) use ($search) {
-                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
-                $q->where(fn (Builder $any) => $any
-                    ->whereRaw("LOWER(bills.number) LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
-            })
             ->orderByDesc('bills.id')
             ->paginate(20)
             ->withQueryString();
     }
 
-    // status => how many bills sit there.
-    public static function countsByStatus(?int $truckerId): array
+    // status => how many bills sit there, among those the filters leave.
+    public static function countsByStatus(?int $truckerId, array $filters = []): array
     {
-        return DB::table('bills')
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
-            ->groupBy('status')
-            ->selectRaw('status, count(*) as total')
+        $query = DB::table('bills')->join('truckers', 'truckers.id', '=', 'bills.trucker_id');
+
+        return self::filtered($query, $truckerId, $filters)
+            ->groupBy('bills.status')
+            ->selectRaw('bills.status, count(*) as total')
             ->pluck('total', 'status')
             ->all();
+    }
+
+    // Every filter but the status: search, trucker, and trips delivered inside the dates.
+    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    {
+        return $query
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
+            ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('bills.trucker_id', $id))
+            ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_end', '>=', $date))
+            ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_start', '<=', $date))
+            ->when($filters['search'] ?? null, function (Builder $q, $search) {
+                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+                $q->where(fn (Builder $any) => $any
+                    ->whereRaw("LOWER(bills.number) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
+            });
     }
 
     public static function trips(int $billId): Collection
@@ -176,7 +186,7 @@ class Bill
 
                 DB::table('trips')->whereIn('id', $trips->pluck('id'))->update(['bill_id' => $billId, 'updated_at' => now()]);
                 self::recalculate($billId);
-                self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker', $trips->count() . ' trips');
+                self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker', $trips->count() . ($trips->count() === 1 ? ' trip' : ' trips'));
 
                 return ['id' => $billId, 'number' => $number, 'trucker_id' => (int) $truckerId];
             });
