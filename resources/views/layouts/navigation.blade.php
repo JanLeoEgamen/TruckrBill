@@ -28,6 +28,7 @@
             ['route' => 'roles.index', 'active' => 'roles.*', 'permission' => 'view roles', 'icon' => 'roles', 'label' => __('Roles'), 'short' => __('Roles')],
             ['route' => 'users.index', 'active' => 'users.*', 'permission' => 'view users', 'icon' => 'users', 'label' => __('Users'), 'short' => __('Users')],
             ['route' => 'settings.index', 'active' => 'settings.*', 'permission' => 'view settings', 'icon' => 'settings', 'label' => __('System Configuration'), 'short' => __('Settings')],
+            ['route' => 'tax-codes.index', 'active' => 'tax-codes.*', 'permission' => 'view settings', 'icon' => 'tax-codes', 'label' => __('Tax Codes'), 'short' => __('Tax')],
             ['route' => 'audit-logs.index', 'active' => 'audit-logs.*', 'permission' => 'view audit-logs', 'icon' => 'audit-logs', 'label' => __('Audit Trail'), 'short' => __('Audit')],
         ]],
     ];

@@ -120,6 +120,15 @@ return [
 
     'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
 
+    'tax-codes.index' => [
+        'title' => 'Tax Codes',
+        'steps' => [
+            ['What these are', 'Each trucker has a VAT code and a withholding tax code. Their bills take the rates of those codes.', 'Search', ['list', 'VATINP', 'top', ['VATINP-S|12%', 'VATIX|0%'], null]],
+            ['Add a code', 'Press the add button, pick the type, type the code and its rate, and save.', 'Add tax code', ['form', 'Add tax code', null, ['Code|WI160', 'Rate (%)|2'], 'Saved'], 'edit settings'],
+            ['Change a rate', 'Press Edit and type the new rate. Bills made from then on use it. Bills that exist stay as they are.', 'Edit', ['list', 'WC160', 'row', ['WC160|2%'], null], 'edit settings'],
+        ],
+    ],
+
     'roles.index' => [
         'title' => 'Roles',
         'steps' => [

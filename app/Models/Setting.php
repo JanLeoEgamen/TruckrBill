@@ -72,14 +72,6 @@ class Setting
     // four, so 15,000 characters always fit.
     public const LEGAL_MAX_LENGTH = 15000;
 
-    // Billing: VAT is added for truckers whose VAT code is BILLING_VAT_CODE; withholding is a share of
-    // the amount before VAT. A bill copies both rates, so a change only affects bills made afterwards.
-    public const BILLING_VAT_RATE = 'billing.vat_rate';
-
-    public const BILLING_WTAX_RATE = 'billing.wtax_rate';
-
-    public const BILLING_VAT_CODE = 'billing.vat_code';
-
     // The weekly run: the day it happens and the delivery days it bills, as ISO weekdays (1 = Monday).
     public const BILLING_RUN_DAY = 'billing.run_day';
 
@@ -94,9 +86,6 @@ class Setting
     public const WEEKDAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
 
     public const DEFAULTS = [
-        self::BILLING_VAT_RATE => '12',
-        self::BILLING_WTAX_RATE => '2',
-        self::BILLING_VAT_CODE => 'VATINP-S',
         self::BILLING_RUN_DAY => '3',
         self::BILLING_FROM_DAY => '4',
         self::BILLING_TO_DAY => '7',
@@ -288,21 +277,6 @@ class Setting
     public static function setAppLogo(?string $path): void
     {
         self::set(self::APP_LOGO, $path ?? '');
-    }
-
-    public static function vatRate(): float
-    {
-        return (float) self::get(self::BILLING_VAT_RATE);
-    }
-
-    public static function wtaxRate(): float
-    {
-        return (float) self::get(self::BILLING_WTAX_RATE);
-    }
-
-    public static function vatCode(): string
-    {
-        return (string) self::get(self::BILLING_VAT_CODE);
     }
 
     public static function billingRunDay(): int

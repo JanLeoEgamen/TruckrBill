@@ -24,7 +24,7 @@ php artisan storage:link            # needed for the uploaded logo
 composer dev                        # server + queue worker (notifications,default) + pail logs + vite
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 473 tests)
+php artisan test                    # PHPUnit (baseline: 479 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 php scripts/harness.php             # docs-drift check + tests;  --docs = drift only
@@ -64,6 +64,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **Handing out access goes through `App\Support\AccessGuard`** (security.md, Privilege rules): a new way to write users, roles or their pivots must ask it, or it reopens privilege escalation (a hidden button is not the check). Never promote an account by its email (registration does not verify it), and never `env()` in a seeder (null once config is cached): add a `config/` key.
 - **"Customer" and its empty permission set are placeholders.** Self-registered users (form or Google) get the Customer role through `User::giveCustomerRole()`; if `PermissionSeeder` has not run the role does not exist and they stay role-less (403 on every gated page), so seed before opening registration. Rename / fill them when the product's end users are known (known-issues P1).
 - **A trucker only sees their own company** (`users.trucker_id`, `Concerns\ScopesToTrucker`): any new page or file route about trips or bills must call `truckerScope()` / `ensureOwn()`. `view trips` / `view bills` mean ALL companies, so never give them to the Trucker role.
+- **Tax comes from the trucker's codes** (`tax_codes`, the Tax Codes page), never from a setting. A bill copies code, name and rate: read those, not the trucker's, for anything about an existing bill.
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
 - **Store sync never blanks a value** (`App\Support\StoreSync`): the customer list is empty in many places the seeded stores are not. Its city and province drive trip prices (`RateFinder::key` ignores "City" and ñ): a new way of writing a place there can silently change a rate.
 - Schedule CSVs from the real source **repeat a store on several rows**: that is one stop, not an error (`ScheduleImport`).

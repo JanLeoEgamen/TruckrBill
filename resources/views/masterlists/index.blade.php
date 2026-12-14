@@ -1,6 +1,7 @@
 <x-app-layout>
     @php
-        $canEdit = auth()->user()->can('edit masterlists');
+        // A Master Data list has the tabs; a standalone list (the tax codes) does not.
+        $tabs = array_key_exists($type, config('masterlists.types')) ? config('masterlists.types') : [];
         $listed = array_filter($definition['fields'], fn (array $field) => $field['list'] ?? false);
         $columns = [];
 
@@ -31,12 +32,18 @@
     </x-slot>
 
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
-        <nav data-soft-nav aria-label="{{ __('Master data') }}" class="flex flex-wrap gap-2">
-            @foreach (config('masterlists.types') as $slug => $other)
-                <a href="{{ route($slug . '.index') }}" @if ($slug === $type) aria-current="page" @endif
-                   class="rounded-full border px-4 py-2 text-sm font-medium transition {{ $slug === $type ? 'border-accent bg-accent text-accent-on' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">{{ __($other['title']) }}</a>
-            @endforeach
-        </nav>
+        @if ($tabs)
+            <nav data-soft-nav aria-label="{{ __('Master data') }}" class="flex flex-wrap gap-2">
+                @foreach ($tabs as $slug => $other)
+                    <a href="{{ route($slug . '.index') }}" @if ($slug === $type) aria-current="page" @endif
+                       class="rounded-full border px-4 py-2 text-sm font-medium transition {{ $slug === $type ? 'border-accent bg-accent text-accent-on' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">{{ __($other['title']) }}</a>
+                @endforeach
+            </nav>
+        @endif
+
+        @isset($definition['hint'])
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ __($definition['hint']) }}</p>
+        @endisset
 
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
             <x-ui.table-toolbar :export-title="__($definition['title'])" :views="[]" :sorts="$sorts">

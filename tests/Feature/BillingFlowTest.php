@@ -215,10 +215,10 @@ class BillingFlowTest extends TestCase
         $this->assertSame('TST000002', $result['bills'][0]['number']);
     }
 
-    public function test_a_trucker_without_vat_and_a_changed_vat_rate(): void
+    public function test_a_trucker_without_vat_and_a_changed_withholding_rate(): void
     {
-        Setting::setBilling(Setting::BILLING_WTAX_RATE, '5');
-        DB::table('truckers')->update(['vat_code' => 'VATIX']);
+        DB::table('tax_codes')->where('code', 'WC160')->update(['rate' => 5]);
+        DB::table('truckers')->update(['vat_code_id' => $this->taxCodeId('VATIX')]);
 
         $this->billedTrip(1000);
         $bill = DB::table('bills')->sole();

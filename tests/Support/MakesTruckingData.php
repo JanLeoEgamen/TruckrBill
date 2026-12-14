@@ -20,7 +20,8 @@ trait MakesTruckingData
             ?? DB::table('depots')->insertGetId(['name' => 'STA ROSA', 'profit_center' => 'BVBNEGDESTA']));
 
         $this->truckerId = (int) DB::table('truckers')->insertGetId([
-            'code' => 'TST', 'company_name' => 'Sample Trucking', 'vat_code' => 'VATINP-S', 'bos_code' => '3000001',
+            'code' => 'TST', 'company_name' => 'Sample Trucking', 'bos_code' => '3000001',
+            'vat_code_id' => $this->taxCodeId('VATINP-S'), 'wtax_code_id' => $this->taxCodeId('WC160'),
         ]);
 
         $this->truckId = (int) DB::table('trucks')->insertGetId([
@@ -41,6 +42,12 @@ trait MakesTruckingData
             $rate('Metro Manila', 'Taguig', 'MANILA', 3850),
             $rate('Cavite', null, 'CAVITE', 4400),
         ]);
+    }
+
+    // The tax codes come with the migration.
+    protected function taxCodeId(string $code): int
+    {
+        return (int) DB::table('tax_codes')->where('code', $code)->value('id');
     }
 
     protected function trip(array $attributes = []): int

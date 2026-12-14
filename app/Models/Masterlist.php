@@ -7,13 +7,13 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// The master data tables (truckers, trucks, drivers, stores, rates, depots), described by
-// config/masterlists.php. Static query builder methods, like the other models; deletes are soft.
+// The master data tables (truckers, trucks, drivers, stores, rates, depots) and the tax codes, described
+// by config/masterlists.php. Static query builder methods, like the other models; deletes are soft.
 class Masterlist
 {
     public static function definition(string $type): array
     {
-        return config('masterlists.types')[$type] ?? abort(404);
+        return config('masterlists.types')[$type] ?? config('masterlists.standalone')[$type] ?? abort(404);
     }
 
     // The list's query: the record's own columns, plus "<field>_label" for each field that points at another table.
@@ -109,7 +109,7 @@ class Masterlist
             $query = DB::table($table)->where($column, $id);
 
             // Master data that was deleted no longer counts.
-            if (in_array($table, ['trucks', 'drivers', 'rates'], true)) {
+            if (in_array($table, ['truckers', 'trucks', 'drivers', 'rates'], true)) {
                 $query->whereNull('deleted_at');
             }
 
@@ -128,9 +128,17 @@ class Masterlist
             ->distinct()->orderBy($column)->pluck($column, $column)->all();
     }
 
-    // id => name, for a dropdown.
-    public static function options(string $table, string $label): array
+    // id => name, for a dropdown. $where narrows the rows; $with adds a second column: "code - description".
+    public static function options(string $table, string $label, array $where = [], ?string $with = null): array
     {
-        return DB::table($table)->whereNull('deleted_at')->orderBy($label)->pluck($label, 'id')->all();
+        $query = DB::table($table)->whereNull('deleted_at')->where($where)->orderBy($label);
+
+        if ($with === null) {
+            return $query->pluck($label, 'id')->all();
+        }
+
+        return $query->get(['id', $label, $with])
+            ->mapWithKeys(fn (object $row) => [$row->id => $row->{$label} . ' - ' . $row->{$with}])
+            ->all();
     }
 }

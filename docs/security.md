@@ -68,7 +68,7 @@ is not listed below.
 |---|---|
 | Roles | `view roles`, `create roles`, `edit roles`, `delete roles` |
 | Users | `view users`, `create users` (also invites, the pending list, resend and cancel), `edit users`, `delete users` |
-| System configuration | `view settings`, `edit settings` (branding, colour theme, notifications and their watchers, support page, legal pages) |
+| System configuration | `view settings`, `edit settings` (branding, colour theme, billing days, notifications and their watchers, support page, legal pages, and the **Tax Codes** page: deliberately not the master data permissions, so whoever keeps the master lists cannot change a tax rate) |
 | Audit trail | `view audit-logs` (the list, one entry and the CSV export; read only, there is no permission to change or delete an entry because no route does). Re-run `php artisan db:seed --class=PermissionSeeder` after pulling: Super Admin gets it, nobody else until a role is given it. |
 | Quick links | `view quick-links` (the page search in the top bar and the phone drawer; it only draws links, each page still checks its own permission). |
 | Master data | `view masterlists`, `edit masterlists` |

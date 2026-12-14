@@ -12,6 +12,7 @@
         ['permission' => 'view roles', 'route' => 'roles.index', 'title' => __('Roles')],
         ['permission' => 'view users', 'route' => 'users.index', 'title' => __('Users')],
         ['permission' => 'view settings', 'route' => 'settings.index', 'title' => __('System Configuration')],
+        ['permission' => 'view settings', 'route' => 'tax-codes.index', 'title' => __('Tax Codes')],
         ['permission' => 'view audit-logs', 'route' => 'audit-logs.index', 'title' => __('Audit Trail')],
     ])->filter(fn (array $tile) => $user->canAny((array) $tile['permission']))->values();
 

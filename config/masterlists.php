@@ -10,6 +10,7 @@
 //            type: text, email, number, date, select
 //            list: true = also a table column
 //            options (select): a fixed list, or from: [table, label column]
+//            where (with from): only the rows with these values; with: a second column in the dropdown
 //            unique: true = no two records may share the value
 //            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
@@ -32,10 +33,8 @@ return [
                 'contact_email' => ['label' => 'Contact email', 'type' => 'email', 'rules' => 'nullable|email|max:150'],
                 'address' => ['label' => 'Address', 'type' => 'text', 'rules' => 'nullable|string|max:255'],
                 'bos_code' => ['label' => 'BOS code', 'type' => 'text', 'rules' => 'nullable|string|max:40'],
-                'vat_code' => ['label' => 'VAT code', 'type' => 'text', 'rules' => 'nullable|string|max:20'],
-                'vat_code_name' => ['label' => 'VAT code name', 'type' => 'text', 'rules' => 'nullable|string|max:100'],
-                'wtax_code' => ['label' => 'Withholding tax code', 'type' => 'text', 'rules' => 'nullable|string|max:20'],
-                'wtax_name' => ['label' => 'Withholding tax name', 'type' => 'text', 'rules' => 'nullable|string|max:100'],
+                'vat_code_id' => ['label' => 'VAT code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'VAT'], 'with' => 'description'],
+                'wtax_code_id' => ['label' => 'Withholding tax code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'Withholding'], 'with' => 'description'],
                 'gl_account_number' => ['label' => 'GL account number', 'type' => 'text', 'rules' => 'nullable|string|max:30'],
                 'gl_account_description' => ['label' => 'GL account name', 'type' => 'text', 'rules' => 'nullable|string|max:100'],
             ],
@@ -100,8 +99,28 @@ return [
         ],
     ],
 
+    // Lists with a page, routes and permissions of their own: not a tab of Master Data.
+    'standalone' => [
+
+        // App\Http\Controllers\TaxCodeController, under the System Configuration permissions.
+        'tax-codes' => [
+            'table' => 'tax_codes', 'title' => 'Tax Codes', 'singular' => 'Tax code', 'order' => 'code',
+            'hint' => 'Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes. A change applies to bills made afterwards.',
+            'fields' => [
+                'type' => ['label' => 'Type', 'type' => 'select', 'rules' => 'required', 'list' => true, 'filter' => true, 'options' => ['VAT', 'Withholding']],
+                'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|string|max:20', 'list' => true, 'unique' => true],
+                'description' => ['label' => 'Description', 'type' => 'text', 'rules' => 'required|string|max:100', 'list' => true],
+                'rate' => ['label' => 'Rate (%)', 'type' => 'number', 'rules' => 'required|numeric|between:0,100', 'list' => true],
+                'gl_account_number' => ['label' => 'GL account number', 'type' => 'text', 'rules' => 'nullable|string|max:30', 'list' => true],
+                'vat_relief' => ['label' => 'VAT relief', 'type' => 'text', 'rules' => 'nullable|string|max:30'],
+                'vat_relief_category' => ['label' => 'VAT relief category', 'type' => 'text', 'rules' => 'nullable|string|max:60'],
+            ],
+        ],
+    ],
+
     // A record that others point at cannot be deleted: type => [[table, column, what it is], ...].
     'in_use' => [
+        'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'trucks' => [['trips', 'truck_id', 'trips']],
         'drivers' => [['trucks', 'driver_id', 'trucks']],

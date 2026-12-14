@@ -72,6 +72,13 @@
             </x-work.field>
         </x-work.filters>
 
+        @if ($noCode)
+            <p role="status" class="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                {{ __('No bill is made for :truckers: closed trips are waiting, but a VAT or withholding tax code is missing.', ['truckers' => implode(', ', $noCode)]) }}
+                {{ __('Set it under Master Data, in Truckers.') }}
+            </p>
+        @endif
+
         @if ($older)
             <p role="status" class="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                 {{ trans_choice(':count closed trip delivered before :date is not billed yet.|:count closed trips delivered before :date are not billed yet.', $older, ['date' => $olderFrom->format('M j')]) }}

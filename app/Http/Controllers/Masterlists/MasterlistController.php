@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Masterlists;
 
 use App\Http\Controllers\Controller;
 use App\Models\Masterlist;
+use App\Models\User;
 use App\Support\ServerTable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -57,7 +58,7 @@ class MasterlistController extends Controller implements HasMiddleware
 
         foreach ($definition['fields'] as $column => $field) {
             if (isset($field['from'])) {
-                $options[$column] = Masterlist::options(...$field['from']);
+                $options[$column] = Masterlist::options($field['from'][0], $field['from'][1], $field['where'] ?? [], $field['with'] ?? null);
             } elseif (isset($field['options'])) {
                 $options[$column] = array_combine($field['options'], $field['options']);
             }
@@ -78,7 +79,14 @@ class MasterlistController extends Controller implements HasMiddleware
             'definition' => $definition,
             'paged' => $paged,
             'options' => $options,
+            'canEdit' => $this->canEdit($request->user()),
         ]);
+    }
+
+    // Who gets the add, edit and delete buttons; the routes are guarded by middleware().
+    protected function canEdit(User $user): bool
+    {
+        return $user->can('edit masterlists');
     }
 
     // The text columns go out as they are: masterlists.js escapes every cell it draws (escaping here too
@@ -86,7 +94,7 @@ class MasterlistController extends Controller implements HasMiddleware
     private function feed(Request $request, string $type, $rows)
     {
         $user = $request->user();
-        $canEdit = $user->can('edit masterlists');
+        $canEdit = $this->canEdit($user);
         $canLink = $type === 'truckers' && $user->can('edit users');
 
         return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink) {
@@ -111,7 +119,7 @@ class MasterlistController extends Controller implements HasMiddleware
         })->escapeColumns([]);
     }
 
-    private function validateRecord(Request $request, ?int $id = null): array
+    protected function validateRecord(Request $request, ?int $id = null): array
     {
         $type = $request->route('type');
         $definition = Masterlist::definition($type);
@@ -126,7 +134,13 @@ class MasterlistController extends Controller implements HasMiddleware
             }
 
             if (isset($field['from'])) {
-                $rule[] = Rule::exists($field['from'][0], 'id')->whereNull('deleted_at');
+                $exists = Rule::exists($field['from'][0], 'id')->whereNull('deleted_at');
+
+                foreach ($field['where'] ?? [] as $key => $value) {
+                    $exists->where($key, $value);
+                }
+
+                $rule[] = $exists;
             }
 
             if (isset($field['options'])) {

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\TaxCode;
 use App\Support\RuleViolation;
 use App\Support\Xlsx;
 use Illuminate\Console\Command;
@@ -83,6 +84,8 @@ class ImportMasterData extends Command
     private function truckers(string $file): void
     {
         $count = 0;
+        $taxCodes = DB::table('tax_codes')->whereNull('deleted_at')->get(['id', 'type', 'code'])
+            ->mapWithKeys(fn (object $tax) => [$tax->type . ' ' . $tax->code => $tax->id]);
 
         foreach (Xlsx::rows($file, 'logistic_trucker') as $row) {
             $code = mb_strtoupper($this->text($row['trucker_id'] ?? ''));
@@ -102,14 +105,28 @@ class ImportMasterData extends Command
 
             $value = fn (string $column) => $this->text($row[$column] ?? '') ?: null;
 
-            $this->save('truckers', ['code' => $code], [
+            // The sheet names a tax code; one that is not on the Tax Codes page is reported, and what
+            // the trucker already has is kept.
+            $taxes = [];
+
+            foreach ([['vat_code_id', 'vat_code', TaxCode::VAT], ['wtax_code_id', 'wtax', TaxCode::WITHHOLDING]] as [$key, $column, $type]) {
+                $typed = mb_strtoupper($this->text($row[$column] ?? ''));
+
+                if ($typed === '') {
+                    continue;
+                }
+
+                if (isset($taxCodes[$type . ' ' . $typed])) {
+                    $taxes[$key] = $taxCodes[$type . ' ' . $typed];
+                } else {
+                    $this->skip('tax code that is not on the Tax Codes page (the trucker was still imported)');
+                }
+            }
+
+            $this->save('truckers', ['code' => $code], $taxes + [
                 'company_name' => $name,
                 'address' => $value('address'),
                 'bos_code' => $this->whole($row['bos_code'] ?? ''),
-                'vat_code' => $value('vat_code'),
-                'vat_code_name' => $value('vat_code_name'),
-                'wtax_code' => $value('wtax'),
-                'wtax_name' => $value('wtax_name'),
                 'gl_account_number' => $this->whole($row['gl_account_number'] ?? ''),
                 'gl_account_description' => $value('gl_account_description'),
                 'contact_name' => $value('contact_person_name'),

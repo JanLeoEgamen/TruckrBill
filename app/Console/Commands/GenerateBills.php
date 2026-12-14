@@ -40,6 +40,10 @@ class GenerateBills extends Command
             $this->warn($result['no_rate'] . ' trip(s) have no rate and were left out.');
         }
 
+        if ($result['no_code'] !== []) {
+            $this->warn('Not billed, a VAT or withholding tax code is missing: ' . implode(', ', $result['no_code']) . '.');
+        }
+
         if ($result['older'] > 0) {
             $this->warn($result['older'] . ' trip(s) delivered before ' . $from->toDateString() . ' are still not billed.');
         }

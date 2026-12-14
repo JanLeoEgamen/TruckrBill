@@ -41,9 +41,8 @@ class SettingController extends Controller implements HasMiddleware
             'swatches' => Theme::swatches(),
             'themePreviews' => Theme::previews(),
             'support' => Setting::support(),
-            // Tax rates for new bills.
+            // When bills are made and which trips they take.
             'billing' => [
-                'vat_rate' => Setting::vatRate(), 'wtax_rate' => Setting::wtaxRate(), 'vat_code' => Setting::vatCode(),
                 'run_day' => Setting::billingRunDay(), 'from_day' => Setting::billingFromDay(), 'to_day' => Setting::billingToDay(),
                 'include_older' => Setting::billingIncludesOlder(),
             ],
@@ -82,9 +81,6 @@ class SettingController extends Controller implements HasMiddleware
             // The colour theme: one of the blocks of config/themes.php. A caller that leaves it out changes nothing.
             'theme_accent' => ['sometimes', 'required', Rule::in(array_keys(Theme::all()))],
             // Billing. A caller that leaves a field out changes nothing.
-            'vat_rate' => ['sometimes', 'required', 'numeric', 'between:0,100'],
-            'wtax_rate' => ['sometimes', 'required', 'numeric', 'between:0,100'],
-            'vat_code' => ['sometimes', 'required', 'string', 'max:20'],
             'bill_run_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
             'bill_from_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
             'bill_to_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
@@ -175,7 +171,6 @@ class SettingController extends Controller implements HasMiddleware
             }
 
             $billing = [
-                'vat_rate' => Setting::BILLING_VAT_RATE, 'wtax_rate' => Setting::BILLING_WTAX_RATE, 'vat_code' => Setting::BILLING_VAT_CODE,
                 'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
                 'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
             ];

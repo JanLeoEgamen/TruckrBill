@@ -65,6 +65,7 @@ return [
         'stores' => ['table' => 'stores', 'key' => 'id', 'label' => ['name'], 'hide' => []],
         'rates' => ['table' => 'rates', 'key' => 'id', 'label' => ['province', 'city', 'truck_type'], 'hide' => []],
         'depots' => ['table' => 'depots', 'key' => 'id', 'label' => ['name'], 'hide' => []],
+        'tax-codes' => ['table' => 'tax_codes', 'key' => 'id', 'label' => ['code'], 'hide' => []],
         // A module adds its records here: 'trips' => ['table' => 'trips', 'key' => 'trip_id', 'label' => ['reference'], 'hide' => []],
     ],
 
@@ -126,6 +127,9 @@ return [
         'depots.store' => 'Added a depot',
         'depots.update' => 'Edited a depot',
         'depots.destroy' => 'Deleted a depot',
+        'tax-codes.store' => 'Added a tax code',
+        'tax-codes.update' => 'Edited a tax code',
+        'tax-codes.destroy' => 'Deleted a tax code',
         'users.store' => 'Created a user',
         'users.invite' => 'Invited people by email',
         'invitations.resend' => 'Resent an invite',

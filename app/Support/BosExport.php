@@ -23,11 +23,11 @@ class BosExport
             ->join('depots', 'depots.id', '=', 'trips.depot_id')
             ->where('bills.status', 'for_process')
             ->groupBy('bills.id', 'bills.number', 'bills.si_number', 'truckers.bos_code', 'truckers.company_name', 'truckers.contact_name',
-                'truckers.wtax_name', 'truckers.wtax_code', 'truckers.gl_account_number', 'truckers.vat_code', 'truckers.vat_code_name', 'depots.profit_center')
+                'bills.wtax_name', 'bills.wtax_code', 'truckers.gl_account_number', 'bills.vat_code', 'bills.vat_code_name', 'depots.profit_center')
             ->orderBy('bills.number')
             ->orderBy('depots.profit_center')
             ->select(['bills.id', 'bills.number', 'bills.si_number', 'truckers.bos_code', 'truckers.company_name', 'truckers.contact_name',
-                'truckers.wtax_name', 'truckers.wtax_code', 'truckers.gl_account_number', 'truckers.vat_code', 'truckers.vat_code_name', 'depots.profit_center'])
+                'bills.wtax_name', 'bills.wtax_code', 'truckers.gl_account_number', 'bills.vat_code', 'bills.vat_code_name', 'depots.profit_center'])
             // The amount before VAT: BOS works the tax out from the codes.
             ->selectRaw('sum(trips.rate) as debit')
             ->get();

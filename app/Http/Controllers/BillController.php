@@ -64,6 +64,8 @@ class BillController extends Controller implements HasMiddleware
             // Closed trips the weekly run will not reach, shown to those who can bill them.
             'olderFrom' => $from,
             'older' => $from && $request->user()->can('generate bills') ? Bill::unbilledBefore($from) : 0,
+            // Truckers the run skips until their tax codes are set.
+            'noCode' => $request->user()->can('generate bills') ? Bill::truckersWithoutTaxCodes() : [],
         ]);
     }
 
@@ -99,7 +101,12 @@ class BillController extends Controller implements HasMiddleware
         $from = empty($validated['from']) ? null : Carbon::parse($validated['from']);
         $result = Bill::generate($from, Carbon::parse($validated['to']), $request->user()->id);
         $count = count($result['bills']);
-        $message = $count === 0 ? 'No closed trips are waiting to be billed.' : $count . ($count === 1 ? ' bill made.' : ' bills made.');
+        $none = $result['no_code'] === [] ? 'No closed trips are waiting to be billed.' : 'No bills made.';
+        $message = $count === 0 ? $none : $count . ($count === 1 ? ' bill made.' : ' bills made.');
+
+        if ($result['no_code'] !== []) {
+            $message .= ' Not billed, a tax code is missing: ' . implode(', ', $result['no_code']) . '.';
+        }
 
         if ($result['no_rate'] > 0) {
             $message .= ' ' . $result['no_rate'] . ' trip(s) have no rate and were left out.';

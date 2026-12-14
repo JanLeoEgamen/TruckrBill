@@ -28,7 +28,7 @@ A module added later documents its endpoints in its own section below, in the sa
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`), `vat_rate`, `wtax_rate` (0–100) and `vat_code`). Read only (no Save button) without `edit settings`. |
+| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`); tax rates are on the [Tax codes](#tax-codes--view-settings-page-and-feed-edit-settings-the-rest) page). Read only (no Save button) without `edit settings`. |
 | `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` / `google_chat_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
 
 ## Notifications — no permission (every query is scoped to the signed-in user)
@@ -151,6 +151,18 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | Stores (paged by the server) | `` `GET /stores` `` · `` `POST /stores` `` · `` `GET /stores/{id}/edit` `` · `` `PUT /stores/{id}` `` · `` `DELETE /stores/{id}` `` |
 | Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
 | Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
+
+Truckers post `vat_code_id` and `wtax_code_id` (optional; an id of a tax code of that type, else 422).
+
+## Tax codes — `view settings` (page and feed), `edit settings` (the rest)
+
+The same AJAX CRUD and view as the master lists, on a page of its own (`TaxCodeController`).
+
+| List | Endpoints |
+|---|---|
+| Tax codes | `` `GET /tax-codes` `` · `` `POST /tax-codes` `` · `` `GET /tax-codes/{id}/edit` `` · `` `PUT /tax-codes/{id}` `` · `` `DELETE /tax-codes/{id}` `` |
+
+Fields: `type` (`VAT` or `Withholding`), `code` (unique, stored upper case), `description`, `rate` (0–100), `gl_account_number?`, `vat_relief?`, `vat_relief_category?`. A code a trucker uses cannot be deleted or change its type (422). Adding a deleted code again brings it back.
 
 **Store sync** — permission `edit masterlists`, 10 a minute:
 

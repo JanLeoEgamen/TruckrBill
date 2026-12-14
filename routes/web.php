@@ -16,6 +16,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SupportController;
+use App\Http\Controllers\TaxCodeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
@@ -82,6 +83,13 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::put("/{$type}/{id}", [MasterlistController::class, 'update'])->defaults('type', $type)->whereNumber('id')->name("{$type}.update");
         Route::delete("/{$type}/{id}", [MasterlistController::class, 'destroy'])->defaults('type', $type)->whereNumber('id')->name("{$type}.destroy");
     }
+
+    // Tax codes: a list of its own under the System Configuration permissions (view / edit settings).
+    Route::get('/tax-codes', [TaxCodeController::class, 'index'])->defaults('type', 'tax-codes')->name('tax-codes.index');
+    Route::post('/tax-codes', [TaxCodeController::class, 'store'])->defaults('type', 'tax-codes')->name('tax-codes.store');
+    Route::get('/tax-codes/{id}/edit', [TaxCodeController::class, 'edit'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.edit');
+    Route::put('/tax-codes/{id}', [TaxCodeController::class, 'update'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.update');
+    Route::delete('/tax-codes/{id}', [TaxCodeController::class, 'destroy'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.destroy');
 
     // Which accounts sign in for a trucking company. Permission: edit users.
     Route::get('/truckers/{id}/accounts', [TruckerAccountController::class, 'index'])->whereNumber('id')->name('truckers.accounts');

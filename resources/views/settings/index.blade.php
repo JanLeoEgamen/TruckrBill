@@ -13,7 +13,7 @@
         // The tabs, in the order they are drawn. The first one is open until settings.js reads the URL hash.
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
-            'billing' => [__('Billing'), __('Billing days and taxes')],
+            'billing' => [__('Billing'), __('Billing days')],
             'notifications' => [__('Notifications'), __('Email, Google Chat, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -201,7 +201,7 @@
                       {{-- A module with its own notifications adds a card here, beside the one above. --}}
                     </x-settings.panel>
 
-                    {{-- When bills are made, which trips they take and their tax rates (App\Models\Bill). --}}
+                    {{-- When bills are made and which trips they take (App\Models\Bill). The tax rates are the tax codes. --}}
                     <x-settings.panel id="billing" :title="__('Billing')"
                         :description="__('Used when a bill is made. Bills that already exist do not change.')">
                         <x-settings.section :title="__('Weekly billing')"
@@ -227,19 +227,9 @@
                             </x-settings.field>
                         </x-settings.section>
 
-                        <x-settings.section :title="__('Taxes')">
-                            <x-settings.field :label="__('VAT rate (%)')" for="vat-rate" :hint="__('Added on top for VAT registered truckers.')">
-                                <input type="number" step="0.01" min="0" max="100" name="vat_rate" id="vat-rate" required
-                                       value="{{ $billing['vat_rate'] }}" @disabled(! $canEdit) class="{{ $input }}">
-                            </x-settings.field>
-                            <x-settings.field :label="__('VAT code of VAT truckers')" for="vat-code" :hint="__('A trucker with this VAT code is charged VAT.')">
-                                <input type="text" name="vat_code" id="vat-code" required maxlength="20"
-                                       value="{{ $billing['vat_code'] }}" @disabled(! $canEdit) class="{{ $input }}">
-                            </x-settings.field>
-                            <x-settings.field :label="__('Withholding tax (%)')" for="wtax-rate" :hint="__('Worked out on the amount before VAT.')">
-                                <input type="number" step="0.01" min="0" max="100" name="wtax_rate" id="wtax-rate" required
-                                       value="{{ $billing['wtax_rate'] }}" @disabled(! $canEdit) class="{{ $input }}">
-                            </x-settings.field>
+                        <x-settings.section :title="__('Taxes')"
+                            :description="__('Tax rates are not set here. Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes.')">
+                            <a href="{{ route('tax-codes.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Tax Codes') }}</a>
                         </x-settings.section>
                     </x-settings.panel>
 

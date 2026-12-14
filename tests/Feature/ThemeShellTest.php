@@ -122,12 +122,12 @@ class ThemeShellTest extends TestCase
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
 
-        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'audit-logs.index'] as $route) {
+        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'audit-logs.index'] as $route) {
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // Nine pages, and the logo above them that also leads home.
-        $this->assertSame(10, substr_count($sidebar, '<a '));
+        // Ten pages, and the logo above them that also leads home.
+        $this->assertSame(11, substr_count($sidebar, '<a '));
         $this->assertStringContainsString('sidebar-brand', $sidebar);
         $this->assertStringContainsString(Setting::appName(), $sidebar);
         // The buttons: the circle that collapses the menu, the two group titles and the phone's "More".
@@ -143,16 +143,16 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Nine pages: four stay, five are marked as extra.
-        $this->assertSame(5, substr_count($sidebar, 'sidebar-link nav-extra'));
+        // Ten pages: four stay, six are marked as extra.
+        $this->assertSame(6, substr_count($sidebar, 'sidebar-link nav-extra'));
         $this->assertStringContainsString('data-nav-more', $sidebar);
         $this->assertStringContainsString('data-nav-sheet', $sidebar);
     }
 
     public function test_a_short_menu_has_no_more_button(): void
     {
-        // Dashboard, Roles, Users, System Configuration and Audit Trail: five still fit.
-        $user = $this->userWith('view roles', 'view users', 'view settings', 'view audit-logs');
+        // Dashboard, Users, System Configuration, Tax Codes and Audit Trail: five still fit.
+        $user = $this->userWith('view users', 'view settings', 'view audit-logs');
         $sidebar = $this->sidebar($this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent());
 
         $this->assertStringNotContainsString('data-nav-more', $sidebar);

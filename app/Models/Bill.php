@@ -141,8 +141,9 @@ class Bill
     }
 
     // The billing run: one bill per trucker for every closed, unbilled trip delivered from $from (null =
-    // however old) up to $to. A trip with no rate is left for next time and counted. Safe to run twice:
-    // a billed trip is skipped.
+    // however old) up to $to. A trip with no rate is left for next time and counted; so is a trucker with
+    // no VAT or withholding tax code, who is named (never billed with no tax). Safe to run twice: a billed
+    // trip is skipped.
     public static function generate(?Carbon $from, Carbon $to, ?int $userId = null): array
     {
         $unbilled = fn () => DB::table('trips')->where('status', 'closed')->whereNull('bill_id')
@@ -151,15 +152,26 @@ class Bill
 
         $noRate = $unbilled()->whereNull('rate')->count();
         $truckerIds = $unbilled()->whereNotNull('rate')->distinct()->pluck('trucker_id');
+        $taxCodes = TaxCode::byId();
         $made = [];
+        $noCode = [];
 
         foreach ($truckerIds as $truckerId) {
-            $bill = DB::transaction(function () use ($truckerId, $unbilled, $userId) {
+            $bill = DB::transaction(function () use ($truckerId, $unbilled, $userId, $taxCodes, &$noCode) {
                 // The trucker's row is the lock: two runs at once cannot take the same number or trips.
                 $trucker = DB::table('truckers')->where('id', $truckerId)->lockForUpdate()->first();
                 $trips = $unbilled()->whereNotNull('rate')->where('trucker_id', $truckerId)->lockForUpdate()->get(['id', 'delivery_date']);
 
                 if ($trips->isEmpty()) {
+                    return null;
+                }
+
+                $vat = $taxCodes->get($trucker->vat_code_id);
+                $wtax = $taxCodes->get($trucker->wtax_code_id);
+
+                if (! $vat || ! $wtax) {
+                    $noCode[$trucker->id] = $trucker->code;
+
                     return null;
                 }
 
@@ -169,17 +181,19 @@ class Bill
                     $number = mb_strtoupper($trucker->code) . str_pad((string) $next++, 6, '0', STR_PAD_LEFT);
                 } while (DB::table('bills')->where('number', $number)->exists());
 
-                $isVat = trim((string) $trucker->vat_code) === Setting::vatCode();
-
                 $billId = (int) DB::table('bills')->insertGetId([
                     'number' => $number,
                     'trucker_id' => $truckerId,
                     'period_start' => substr($trips->min('delivery_date'), 0, 10),
                     'period_end' => substr($trips->max('delivery_date'), 0, 10),
                     'status' => 'waiting_trucker',
-                    'is_vat' => $isVat,
-                    'vat_rate' => $isVat ? Setting::vatRate() : 0,
-                    'wtax_rate' => Setting::wtaxRate(),
+                    'is_vat' => (float) $vat->rate > 0,
+                    'vat_code' => $vat->code,
+                    'vat_code_name' => $vat->description,
+                    'vat_rate' => $vat->rate,
+                    'wtax_code' => $wtax->code,
+                    'wtax_name' => $wtax->description,
+                    'wtax_rate' => $wtax->rate,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
@@ -200,7 +214,7 @@ class Bill
             }
         }
 
-        return ['bills' => $made, 'no_rate' => $noRate, 'older' => $from ? self::unbilledBefore($from) : 0];
+        return ['bills' => $made, 'no_rate' => $noRate, 'no_code' => array_values($noCode), 'older' => $from ? self::unbilledBefore($from) : 0];
     }
 
     // The delivery days a run made today bills, from System Configuration (by default Thursday to Sunday):
@@ -228,6 +242,15 @@ class Bill
         [$from, $to] = self::period();
 
         return [Setting::billingIncludesOlder() ? null : $from, $to];
+    }
+
+    // Codes of the truckers who have closed trips waiting but cannot be billed: a tax code is missing.
+    public static function truckersWithoutTaxCodes(): array
+    {
+        return DB::table('trips')->join('truckers', 'truckers.id', '=', 'trips.trucker_id')
+            ->where('trips.status', 'closed')->whereNull('trips.bill_id')
+            ->where(fn (Builder $q) => $q->whereNull('truckers.vat_code_id')->orWhereNull('truckers.wtax_code_id'))
+            ->distinct()->orderBy('truckers.code')->pluck('truckers.code')->all();
     }
 
     // Closed trips from before $day that are on no bill: nobody is paid for them until someone bills them.

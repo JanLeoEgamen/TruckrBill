@@ -66,7 +66,7 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'vat_rate', 'wtax_rate', 'vat_code', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
     }
@@ -84,20 +84,6 @@ class SettingTest extends TestCase
         $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '8', 'bill_from_day' => '0']))
             ->assertUnprocessable()->assertJsonValidationErrors(['bill_run_day', 'bill_from_day']);
         $this->assertSame([1, 1, 6, false], $days());
-    }
-
-    public function test_the_billing_taxes_can_be_changed_within_limits(): void
-    {
-        $this->actingAs($this->userWith('view settings', 'edit settings'));
-
-        $this->assertSame([12.0, 2.0, 'VATINP-S'], [Setting::vatRate(), Setting::wtaxRate(), Setting::vatCode()]);
-
-        $this->putJson(route('settings.update'), $this->payload(['vat_rate' => '10', 'wtax_rate' => '1.5', 'vat_code' => 'VAT-X']))->assertOk();
-        $this->assertSame([10.0, 1.5, 'VAT-X'], [Setting::vatRate(), Setting::wtaxRate(), Setting::vatCode()]);
-
-        $this->putJson(route('settings.update'), $this->payload(['vat_rate' => '101', 'wtax_rate' => '-1']))
-            ->assertUnprocessable()->assertJsonValidationErrors(['vat_rate', 'wtax_rate']);
-        $this->assertSame(10.0, Setting::vatRate());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void

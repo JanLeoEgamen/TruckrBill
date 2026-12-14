@@ -52,7 +52,7 @@ When someone says no:
 
 - **Rate of a stop:** depot + truck type, using the price in effect on the delivery date: city price, else province-wide price, else the area's lowest price. No match shows **No rate** (never ₱0).
 - **Rate of a trip:** the highest of its stop rates.
-- **VAT** 12% is added for truckers whose VAT code is `VATINP-S`. **Withholding** 2% of the amount before VAT. Both rates are settings.
+- **Tax** (changed 2026-12-14): each trucker has a VAT code and a withholding code from the **Tax Codes** list, and a bill takes their rates. VAT is added on top of the trip rates; withholding is a share of the amount before VAT, shown on the bill and not subtracted from the total. A trucker missing either code is not billed until it is set (exempt is `VATIX` / `IC150`, not blank).
 - **Bill number:** trucker code + running number (`ADRT000003`).
 - **Weekly run** (confirmed 2026-12-11): every Wednesday, the closed trips delivered **Thursday to Sunday** of the week before. The run day and both delivery days can be changed in System Configuration → Billing. **Monday to Wednesday deliveries are billed the following Wednesday** (confirmed 2026-12-11), as is any older trip that was closed late: the switch *Also bill older trips* is on by default. With it off, only the delivery days are billed and the Bills page warns about older trips.
 - A bill's adjustment (amount and remarks) is recorded beside the total, as AppSheet does; it does not change the total, VAT or withholding.

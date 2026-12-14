@@ -41,6 +41,11 @@ class MasterlistSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseHas('truckers', ['code' => 'ABC', 'company_name' => 'Abc Hauling']);
+        // The sheet's tax codes (with its stray space) are linked to the Tax Codes.
+        $this->assertSame(
+            [DB::table('tax_codes')->where('code', 'VATINP-S')->value('id'), DB::table('tax_codes')->where('code', 'WC160')->value('id')],
+            [DB::table('truckers')->value('vat_code_id'), DB::table('truckers')->value('wtax_code_id')],
+        );
         $this->assertDatabaseHas('stores', ['code' => '1001', 'name' => 'Corner Store']);
     }
 
@@ -69,7 +74,7 @@ class MasterlistSeederTest extends TestCase
     {
         $this->workbook(ImportMasterData::MASTER, [
             'profit_center' => [],
-            'logistic_trucker' => [['trucker_id', 'trucker_company_name'], ['ABC', 'Abc Hauling']],
+            'logistic_trucker' => [['trucker_id', 'trucker_company_name', 'vat_code', 'wtax'], ['ABC', 'Abc Hauling', 'VATINP-S ', 'WC160']],
             'truck_user' => [],
             'truck_list' => [],
             'rates' => [],
