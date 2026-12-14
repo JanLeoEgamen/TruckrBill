@@ -28,8 +28,13 @@
         <env name="CACHE_STORE" value="array"/>
         <!-- Keep the test suite off the development database: without these the
              RefreshDatabase tests run against DB_DATABASE and wipe real data. -->
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <!-- A path that never exists: a cached config (`php artisan optimize`) would ignore every
+             value here and send the tests to the real database. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/tests-never-cached.php" force="true"/>
+        <env name="APP_ROUTES_CACHE" value="bootstrap/cache/tests-never-cached-routes.php" force="true"/>
         <!-- Tests must not depend on the developer's own Google keys in .env: "Continue with
              Google" is off, and no Chat key file is configured unless a test sets one. -->
         <env name="GOOGLE_CLIENT_ID" value=""/>

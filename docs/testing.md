@@ -7,7 +7,7 @@ php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
 ```
 
-- PHPUnit 11, SQLite in-memory (`phpunit.xml`), `RefreshDatabase` per class. `phpunit.xml` forces SQLite, so `php artisan test` never touches the real database.
+- PHPUnit 11, SQLite in-memory (`phpunit.xml`), `RefreshDatabase` per class. `phpunit.xml` forces SQLite and ignores a cached config (`APP_CONFIG_CACHE` names a file that never exists), and `TestCase::createApplication()` stops the run if the database is anything but SQLite in memory: `RefreshDatabase` empties whatever it is pointed at.
 - `phpunit.xml` raises `memory_limit` to 512M **for tests only** (the whole suite in one process passes PHP's default 128 MB as it grows).
 - SQLite cannot show MySQL / MariaDB differences (strict grouping, self-rewriting timestamps, query plans) **or speed**: for new grouped SQL, compare results and time it on a **throwaway** MariaDB database. Never run `php artisan test` against one (`RefreshDatabase` wipes it).
 - **Windows:** running `php artisan test` while the dev server is up can fail with "rename(...storage/framework/views/...tmp) Access is denied"; set `VIEW_COMPILED_PATH` to another folder for the test run.
