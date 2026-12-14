@@ -66,10 +66,11 @@ class RateFinder
             ->get();
     }
 
-    // "City of Manila", "Manila City" and "manila" are the same place.
+    // "City of Manila", "Manila City" and "manila" are the same place, and so are "Parañaque",
+    // "Paranaque" and the garbled "ParaÃ±aque" some spreadsheet rows carry.
     public static function key(?string $value): string
     {
-        $value = mb_strtolower(trim((string) $value));
+        $value = strtr(mb_strtolower(trim((string) $value)), ['ñ' => 'n', 'ã±' => 'n', 'ã‘' => 'n']);
         $value = preg_replace('/\bcity of\b|\bcity\b/u', ' ', $value);
 
         return trim(preg_replace('/\s+/u', ' ', $value));

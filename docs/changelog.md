@@ -10,6 +10,7 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 ## [Unreleased]
 
+- fix: a place written with ñ ("Parañaque") now finds the rate written without it ("Paranaque", or the garbled "ParaÃ±aque"). The customer list uses ñ, so syncing would otherwise have changed prices. — `RateFinder::key`.
 - error: **a test run emptied the local database.** Root cause: `php artisan optimize` was run while the tests were going; the cached config overrode `phpunit.xml`, so `RefreshDatabase` ran against MariaDB. Fix: `phpunit.xml` ignores cached config and forces SQLite in memory, and `TestCase` refuses any other database. — `phpunit.xml`, `tests/TestCase.php`
 
 - error: **guides drew an empty picture for every "form" step.** Cause: a doubled `@if` in `components/module-guide`. Fixed.
