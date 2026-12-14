@@ -26,6 +26,15 @@
 return [
 
     'widgets' => [
+        // Today's deliveries, or the next day that has some.
+        'today' => [
+            'permission' => 'view dashboard-today',
+            'requires' => ['view trips', 'confirm trips'],
+            'row' => 'work-queue',
+            'label' => 'Deliveries today',
+            'view' => 'dashboard.widgets.today',
+            'data' => [\App\Support\Dashboard\Today::class, 'forUser'],
+        ],
         // The trips and bills waiting for this person.
         'work-queue' => [
             'permission' => 'view work-queue',
@@ -33,6 +42,24 @@ return [
             'label' => 'Waiting for me',
             'view' => 'dashboard.widgets.work-queue',
             'data' => [\App\Support\Dashboard\WorkQueue::class, 'forUser'],
+        ],
+        // Things that will be a problem later: no trips tomorrow, no rate, stores without a truck.
+        'reminders' => [
+            'permission' => 'view dashboard-reminders',
+            'requires' => ['view trips'],
+            'row' => 'work-queue',
+            'label' => 'Worth a look',
+            'view' => 'dashboard.widgets.reminders',
+            'data' => [\App\Support\Dashboard\Reminders::class, 'forUser'],
+        ],
+        // A month of deliveries, counted per day.
+        'calendar' => [
+            'permission' => 'view dashboard-calendar',
+            'requires' => ['view trips', 'confirm trips'],
+            'row' => 'work-queue',
+            'label' => 'Delivery calendar',
+            'view' => 'dashboard.widgets.calendar',
+            'data' => [\App\Support\Dashboard\TripCalendar::class, 'forUser'],
         ],
     ],
 

@@ -26,7 +26,7 @@ is not listed below.
 - `Role::SUPER_ADMIN` ("Super Admin") holds every permission. `Role::PROTECTED` roles cannot be edited/deleted from the UI. `Role::NAME_LOCKED` (*Customer*) can be edited but never renamed or deleted, because sign-ups look the role up by name. **"Customer" and its empty permission set are placeholders** until the product names its end users.
 - Users cannot delete their own account via `/users/{id}`. On the Profile page (`DELETE /profile`, current password) closing the account is a **soft delete** that drops its roles, as the Users page does: the row (name, email, `google_id`) stays, and the email cannot register again. There is **no erasure** of personal data yet (known-issues). Refused for a Super Admin.
 - Table-cell action buttons are rendered server-side only if the user holds the permission (UI hint only — the route middleware is the real gate).
-- **Dashboard widgets** (`config/dashboard.php`; one: *Waiting for you*, `view work-queue`) each have their own permission, checked **twice**: `@can` in the view decides what is drawn, and `App\Support\Dashboard::widgetsFor()` is the gate that decides whether the data is even read. Read a widget's data only through it. The work queue counts only what the person's own permissions let them act on.
+- **Dashboard widgets** (`config/dashboard.php`: *Deliveries today* `view dashboard-today`, *Waiting for you* `view work-queue`, *Worth a look* `view dashboard-reminders`, *Delivery calendar* `view dashboard-calendar`) each have their own permission, and all but the work queue also `requires` a trips permission. `App\Support\Dashboard::widgetsFor()` is the gate that decides whether the data is even read: read a widget's data only through it. Without `view trips` a person only ever counts their own company's trips; *Worth a look* needs `view trips`, and each of its lines the permission to act on it.
 
 ### Privilege rules (`App\Support\AccessGuard`)
 
@@ -74,7 +74,7 @@ is not listed below.
 | Master data | `view masterlists`, `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills`, `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
-| Dashboard | `view work-queue` |
+| Dashboard | `view work-queue`, `view dashboard-today`, `view dashboard-reminders`, `view dashboard-calendar` |
 
 `BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.
 

@@ -35,8 +35,10 @@ return [
     'dashboard' => [
         'title' => 'Dashboard',
         'steps' => [
-            ['Your day at a glance', 'This is the first page you see. It shows only the cards your account may follow, so what you see depends on your role.', 'Dashboard', ['card', 'Welcome', null, ['Pages you can open|4'], null]],
-            ['Jump to any page', 'The shortcuts list every page you can use. Press one to go there without opening the side menu.', 'Users', ['list', 'Jump to…', 'row', ['Users|', 'Roles|'], null]],
+            ['Today at a glance', 'The big card shows the deliveries of today, or of the next day that has some.', 'See that day', ['card', 'Next delivery', null, ['Trips|3', 'Confirmed|2'], null], 'view dashboard-today'],
+            ['What is waiting for you', 'Each line is something you can act on now. Press it to open that list.', 'Open', ['list', 'Waiting', 'row', ['Pending trips|2', 'Bills to approve|1'], null], 'view work-queue'],
+            ['The month in dots', 'A dot and a number mark every day with trips. Press a day to see them.', 'Open', ['list', 'This month', 'row', ['Monday|3 trips', 'Tuesday|1 trip'], null], 'view dashboard-calendar'],
+            ['Go to any page', 'The menu has every page you can use. On a phone it is at the bottom, and More opens the rest.', 'More', ['card', 'Menu', null, ['Home|', 'Trips|', 'Bills|'], null]],
         ],
     ],
 
