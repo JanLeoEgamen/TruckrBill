@@ -194,6 +194,95 @@ class DashboardTest extends TestCase
         $this->assertFalse(Role::findByName(Role::TRUCKER)->hasPermissionTo('view dashboard-money'));
     }
 
+    public function test_the_trend_needs_view_bills_and_delivery_success_needs_view_trips(): void
+    {
+        $this->stops($this->trip(['status' => 'closed', 'delivery_date' => '2026-12-07']), 'served');
+        $cards = ['view dashboard-trend', 'view dashboard-delivery'];
+
+        foreach ([['view bills', 'view trips'], $cards] as $permissions) {
+            $this->actingAs($this->userWith(...$permissions))
+                ->get(route('dashboard'))
+                ->assertOk()
+                ->assertDontSee('Weekly trend')
+                ->assertDontSee('Delivery success');
+        }
+
+        $this->actingAs($this->userWith('view bills', ...$cards))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Weekly trend')
+            ->assertDontSee('Delivery success');
+
+        $this->actingAs($this->userWith('view trips', ...$cards))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Delivery success')
+            ->assertDontSee('Weekly trend');
+    }
+
+    public function test_the_trend_counts_closed_trips_in_eight_weeks_starting_monday(): void
+    {
+        $user = $this->userWith('view bills', 'view dashboard-trend');
+
+        $this->assertArrayNotHasKey('trend', Dashboard::widgetsFor($user));
+
+        // The first day covered, and the day before it.
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-10-19', 'rate' => null]);
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-10-18', 'rate' => 999]);
+        // A Sunday belongs to the week before the Monday after it.
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-12-06', 'rate' => 4400]);
+        $this->trip(['status' => 'closed', 'delivery_date' => '2026-12-07', 'rate' => 3850]);
+        $this->trip(['status' => 'dispatched', 'delivery_date' => '2026-12-08', 'rate' => 999]);
+
+        $trend = Dashboard::widgetsFor($user)['trend']['data'];
+
+        $this->assertSame(['Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'], array_column($trend['weeks'], 'label'));
+        $this->assertSame([1, 0, 0, 0, 0, 0, 1, 1], array_column($trend['weeks'], 'trips'));
+        $this->assertSame([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4400.0, 3850.0], array_column($trend['weeks'], 'cost'));
+        $this->assertSame(1, $trend['noRate']);
+    }
+
+    public function test_delivery_success_counts_the_stops_of_closed_trips_and_rounds_down(): void
+    {
+        $user = $this->userWith('view trips', 'view dashboard-delivery');
+
+        $this->assertArrayNotHasKey('delivery', Dashboard::widgetsFor($user));
+
+        $this->stops($this->trip(['status' => 'closed', 'delivery_date' => '2026-12-07']), 'served', 'served', 'backload');
+        // Not closed yet, and too long ago.
+        $this->stops($this->trip(['status' => 'dispatched', 'delivery_date' => '2026-12-08']), 'backload');
+        $this->stops($this->trip(['status' => 'closed', 'delivery_date' => '2026-10-18']), 'backload');
+
+        $this->assertSame(['served' => 2, 'backload' => 1, 'percent' => 66], Dashboard::widgetsFor($user)['delivery']['data']);
+    }
+
+    public function test_the_trend_cards_are_given_to_the_roles_that_give_the_final_approval(): void
+    {
+        $this->seedPermissions();
+        $this->seed(BusinessRoleSeeder::class);
+
+        // A database from before the cards existed.
+        DB::table('permissions')->whereIn('name', ['view dashboard-trend', 'view dashboard-delivery'])->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        (require database_path('migrations/2026_12_11_000006_add_trend_dashboard_permissions.php'))->up();
+
+        $this->assertTrue(Role::findByName('Manager')->hasPermissionTo('view dashboard-trend'));
+        $this->assertTrue(Role::findByName('Manager')->hasPermissionTo('view dashboard-delivery'));
+        $this->assertFalse(Role::findByName('Logistics')->hasPermissionTo('view dashboard-trend'));
+        $this->assertFalse(Role::findByName(Role::TRUCKER)->hasPermissionTo('view dashboard-delivery'));
+    }
+
+    // One stop on the trip for each result.
+    private function stops(int $tripId, string ...$results): void
+    {
+        $store = DB::table('stores')->value('id');
+
+        foreach ($results as $result) {
+            DB::table('trip_stops')->insert(['trip_id' => $tripId, 'store_id' => $store, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-07', 'result' => $result]);
+        }
+    }
+
     // A bill in $status. Each of $history is [status => day]; they are written in the order given.
     private function bill(string $status, float $total, array ...$history): void
     {

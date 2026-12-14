@@ -79,6 +79,24 @@ return [
             'view' => 'dashboard.widgets.pipeline',
             'data' => [\App\Support\Dashboard\BillPipeline::class, 'forUser'],
         ],
+        // Closed trips and their cost, week by week.
+        'trend' => [
+            'permission' => 'view dashboard-trend',
+            'requires' => ['view bills'],
+            'row' => 'work-queue',
+            'label' => 'Weekly trend',
+            'view' => 'dashboard.widgets.trend',
+            'data' => [\App\Support\Dashboard\WeeklyTrend::class, 'forUser'],
+        ],
+        // Stores served against stores that came back.
+        'delivery' => [
+            'permission' => 'view dashboard-delivery',
+            'requires' => ['view trips'],
+            'row' => 'work-queue',
+            'label' => 'Delivery success',
+            'view' => 'dashboard.widgets.delivery',
+            'data' => [\App\Support\Dashboard\DeliverySuccess::class, 'forUser'],
+        ],
     ],
 
 ];

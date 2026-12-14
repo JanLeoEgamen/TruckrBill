@@ -12,6 +12,7 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 - Never edit an applied migration; add a new one with a later date prefix. The starting schema was written as eight baseline files (`0001_01_01_000000` … `000007`); a database created from an older copy of the template needs `migrate:fresh`.
 - `2026_12_11_000004_add_dashboard_permissions` is data only: on an existing database it gives the three new dashboard permissions to every role that already has `view work-queue`.
 - `2026_12_11_000005_add_money_dashboard_permissions` is data only: it gives `view dashboard-money` and `view dashboard-pipeline` to every role that already has `approve-final bills`.
+- `2026_12_11_000006_add_trend_dashboard_permissions` is data only: the same for `view dashboard-trend` and `view dashboard-delivery`.
 - Money (when a module has some) is `decimal(10,2)`; copy a price onto the line that uses it.
 
 ## Tables

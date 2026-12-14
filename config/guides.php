@@ -40,6 +40,8 @@ return [
             ['The month in dots', 'A dot and a number mark every day with trips. Press a day to see them.', 'Open', ['list', 'This month', 'row', ['Monday|3 trips', 'Tuesday|1 trip'], null], 'view dashboard-calendar'],
             ['The money this month', 'Three totals: what is still owed, what was paid and what the deliveries cost.', 'Open', ['card', 'Money', null, ['Owed|₱25,000.00', 'Paid|₱18,500.00'], null], 'view dashboard-money'],
             ['Bills that are stuck', 'Each stage shows how much is in it and how long the oldest bill has waited. Press one to open it.', 'Open', ['list', 'Bills', 'row', ['For check|2 bills', 'Awaiting SI|1 bill'], null], 'view dashboard-pipeline'],
+            ['Eight weeks side by side', 'One bar per week for trips and one for cost. Point at a bar to read it.', 'Open', ['list', 'By week', 'row', ['Last week|12 trips', 'This week|5 trips'], null], 'view dashboard-trend'],
+            ['Did the stores get their delivery', 'The share of stops that were served. The rest came back as backloads.', 'Open', ['card', 'Stops', null, ['Served|46', 'Backload|4'], null], 'view dashboard-delivery'],
             ['Go to any page', 'The menu has every page you can use. On a phone it is at the bottom, and More opens the rest.', 'More', ['card', 'Menu', null, ['Home|', 'Trips|', 'Bills|'], null]],
         ],
     ],

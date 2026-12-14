@@ -29,7 +29,7 @@ class Role extends SpatieRole
         'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
         // The dashboard cards.
         'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar',
-        'view dashboard-money', 'view dashboard-pipeline',
+        'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery',
     ];
 
     // How the roles page groups the permissions: section => the resources in it
@@ -52,7 +52,7 @@ class Role extends SpatieRole
         self::TRUCKER => ['confirm trips', 'confirm bills', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
         'Logistics' => ['view trips', 'upload trips', 'manage trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
         'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
-        'Manager' => ['view trips', 'view bills', 'approve-final bills', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline'],
+        'Manager' => ['view trips', 'view bills', 'approve-final bills', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery'],
         'Finance' => ['view bills', 'process bills', 'view masterlists', 'view work-queue'],
     ];
 
