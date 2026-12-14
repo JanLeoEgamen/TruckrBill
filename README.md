@@ -11,9 +11,9 @@ Start with [CLAUDE.md](CLAUDE.md) (commands, conventions, traps) and [docs/READM
 ```
 composer install && npm install
 cp .env.example .env && php artisan key:generate
-php artisan migrate --seed          # the owner account comes from SEED_OWNER_* in .env
+php artisan migrate --seed          # the owner from SEED_OWNER_* in .env; master data if the spreadsheets are there
 php artisan storage:link
-php artisan truckrbill:import <folder>   # starting data from the two Excel files
+php artisan truckrbill:import <folder>   # load / update the master data from the two Excel files by hand
 composer dev                        # server + queue worker + logs + vite
 php artisan schedule:work           # the weekly billing run
 php artisan test                    # PHPUnit

@@ -1,0 +1,116 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Console\Commands\ImportMasterData;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+use ZipArchive;
+
+// `db:seed` loads the master data from the spreadsheets, when they are there.
+class MasterlistSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $folder;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->folder = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'masterlist-' . uniqid();
+        File::makeDirectory($this->folder);
+
+        config(['seed.masterlist_folder' => $this->folder]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->folder);
+
+        parent::tearDown();
+    }
+
+    public function test_a_seed_loads_the_master_data_from_the_spreadsheets(): void
+    {
+        $this->spreadsheets();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('truckers', ['code' => 'ABC', 'company_name' => 'Abc Hauling']);
+        $this->assertDatabaseHas('stores', ['code' => '1001', 'name' => 'Corner Store']);
+    }
+
+    public function test_seeding_again_keeps_a_change_made_in_the_app(): void
+    {
+        $this->spreadsheets();
+        $this->seed(DatabaseSeeder::class);
+        DB::table('truckers')->where('code', 'ABC')->update(['company_name' => 'Abc Logistics']);
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertSame(['Abc Logistics'], DB::table('truckers')->pluck('company_name')->all());
+    }
+
+    public function test_without_the_spreadsheets_the_seed_still_runs(): void
+    {
+        $this->artisan('db:seed')
+            ->expectsOutputToContain('No master data loaded')
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('truckers', 0);
+        $this->assertDatabaseCount('stores', 0);
+    }
+
+    private function spreadsheets(): void
+    {
+        $this->workbook(ImportMasterData::MASTER, [
+            'profit_center' => [],
+            'logistic_trucker' => [['trucker_id', 'trucker_company_name'], ['ABC', 'Abc Hauling']],
+            'truck_user' => [],
+            'truck_list' => [],
+            'rates' => [],
+        ]);
+
+        $this->workbook(ImportMasterData::STORES, [
+            'customers' => [['customer_number', 'customer_name'], ['1001', 'Corner Store']],
+        ]);
+    }
+
+    // The least an .xlsx needs for Xlsx::rows(): several named sheets, cells with their column letter.
+    private function workbook(string $name, array $sheets): void
+    {
+        $zip = new ZipArchive();
+        $zip->open($this->folder . DIRECTORY_SEPARATOR . $name, ZipArchive::CREATE);
+
+        $list = '';
+        $relations = '';
+        $number = 0;
+
+        foreach ($sheets as $sheet => $rows) {
+            $number++;
+            $data = '';
+
+            foreach ($rows as $index => $row) {
+                $data .= '<row>';
+
+                foreach ($row as $column => $value) {
+                    $data .= '<c r="' . chr(65 + $column) . ($index + 1) . '" t="inlineStr"><is><t>' . $value . '</t></is></c>';
+                }
+
+                $data .= '</row>';
+            }
+
+            $list .= '<sheet name="' . $sheet . '" sheetId="' . $number . '" r:id="rId' . $number . '"/>';
+            $relations .= '<Relationship Id="rId' . $number . '" Target="worksheets/sheet' . $number . '.xml"/>';
+            $zip->addFromString('xl/worksheets/sheet' . $number . '.xml', '<worksheet><sheetData>' . $data . '</sheetData></worksheet>');
+        }
+
+        $zip->addFromString('xl/workbook.xml', '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $list . '</sheets></workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<Relationships>' . $relations . '</Relationships>');
+        $zip->close();
+    }
+}

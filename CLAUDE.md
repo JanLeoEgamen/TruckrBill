@@ -19,7 +19,7 @@ and add a line to `docs/changelog.md`.** Do not wait to be asked.
 ```
 composer install && npm install
 cp .env.example .env && php artisan key:generate
-php artisan migrate --seed          # owner = SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD in .env; local also gets test@example.com / password (Super Admin)
+php artisan migrate --seed          # owner = SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD in .env; local also gets test@example.com / password (Super Admin); master data too if the 2 spreadsheets are in storage/app/private/masterlist/
 php artisan storage:link            # needed for the uploaded logo
 composer dev                        # server + queue worker (notifications,default) + pail logs + vite
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx

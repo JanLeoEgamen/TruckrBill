@@ -71,6 +71,8 @@ bills 1─* trips, bill_events
 
 `DatabaseSeeder` also runs `BusinessRoleSeeder`: the job roles (only the missing ones) and the five depots with their profit centers.
 
+`DatabaseSeeder` ends with `MasterlistSeeder`: when `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx` are in `storage/app/private/masterlist/` (ignored by git; another folder: `SEED_MASTERLIST_FOLDER`, empty = off) it runs the import below. Without the files it warns and carries on. It only loads when there are no truckers and no stores, so seeding again never overwrites a change made in the app.
+
 **Starting data** comes from the spreadsheets: `php artisan truckrbill:import <folder> [--dry-run]` reads `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx`. It matches by code / plate / name, so it can be run again. It imports no users or PINs.
 
 **A server with no Super Admin** whose owner address already has an account: after checking that the account really is yours, promote it from the console: `php artisan tinker --execute="App\Models\User::where('email', 'you@your-company.com')->firstOrFail()->assignRole('Super Admin');"`.

@@ -48,6 +48,7 @@ $environment = [
     'GOOGLE_CHAT_CREDENTIALS' => '',
     'SEED_OWNER_EMAIL' => '',
     'SEED_OWNER_PASSWORD' => '',
+    'SEED_MASTERLIST_FOLDER' => '',
 ];
 
 foreach ($environment as $name => $value) {

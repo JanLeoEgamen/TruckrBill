@@ -17,5 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call(PermissionSeeder::class);
         $this->call(BusinessRoleSeeder::class);
         $this->call(UserSeeder::class);
+        // Last, so a bad spreadsheet cannot leave the app without an account to sign in with.
+        $this->call(MasterlistSeeder::class);
     }
 }

@@ -57,6 +57,7 @@ is not listed below.
 
 ### Seeded accounts
 
+- The master data spreadsheets that `db:seed` reads hold real company data: they live in `storage/app/private/masterlist/` (not served, ignored by git; `SEED_MASTERLIST_FOLDER` points elsewhere). Never commit them.
 - The owner comes from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` (`config/seed.php`). No email = no owner; no password = a random one printed once. **No real address or password is in the code.** The seeder reads `config()`, not `env()`, so cached config cannot silently drop them (run `config:cache` again after changing `.env`).
 - `test@example.com` / `password` (Super Admin) is created **only** when `APP_ENV` is `local` or `testing`. A server must run with `APP_ENV=production`.
 - Super Admin is given only to an account `UserSeeder` has just created. An address that already has an account is left untouched: registration does not prove who owns an email. `PermissionSeeder` gives no account any role.

@@ -13,6 +13,7 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 - fix: a place written with ñ ("Parañaque") now finds the rate written without it ("Paranaque", or the garbled "ParaÃ±aque"). The customer list uses ñ, so syncing would otherwise have changed prices. — `RateFinder::key`.
 - error: **a test run emptied the local database.** Root cause: `php artisan optimize` was run while the tests were going; the cached config overrode `phpunit.xml`, so `RefreshDatabase` ran against MariaDB. Fix: `phpunit.xml` ignores cached config and forces SQLite in memory, and `TestCase` refuses any other database. — `phpunit.xml`, `tests/TestCase.php`
 
+- feat: **`db:seed` loads the master data**, so `migrate:fresh --seed` no longer needs a second command. Put the two spreadsheets in `storage/app/private/masterlist/` (or set `SEED_MASTERLIST_FOLDER`). It fills an empty database only. — `MasterlistSeeder`, `DatabaseSeeder`, `config/seed.php`, `.env.example`, `MasterlistSeederTest`
 - error: **guides drew an empty picture for every "form" step.** Cause: a doubled `@if` in `components/module-guide`. Fixed.
 - fix: the Rates table was too wide to show its buttons: the column is headed *City* (the form still says that empty means the whole province). — `config/masterlists.php`, `masterlists/index`
 

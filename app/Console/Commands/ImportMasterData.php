@@ -19,9 +19,9 @@ class ImportMasterData extends Command
 
     protected $description = 'Import truckers, trucks, drivers, rates, depots and stores from the Excel files';
 
-    private const MASTER = 'truckrbill_masterlist.xlsx';
+    public const MASTER = 'truckrbill_masterlist.xlsx';
 
-    private const STORES = 'DIR LIST v2.xlsx';
+    public const STORES = 'DIR LIST v2.xlsx';
 
     private array $skipped = [];
 
