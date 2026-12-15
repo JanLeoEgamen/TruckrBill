@@ -4,16 +4,19 @@ namespace App\Providers;
 
 use App\Auth\CachedUserProvider;
 use App\Listeners\AuditAuthEvents;
+use App\Models\Setting;
 use App\Support\TableCache;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\Mime\Address;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -73,6 +76,16 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function () {
             if (app()->bound('session.store')) {
                 session()->forget('google_chat_checked');
+            }
+        });
+
+        // Every email is from the app's name (System Configuration), not .env's MAIL_FROM_NAME
+        // ("Laravel" on a fresh install). Only the address comes from .env.
+        Event::listen(MessageSending::class, function (MessageSending $event) {
+            $from = $event->message->getFrom()[0] ?? null;
+
+            if ($from) {
+                $event->message->from(new Address($from->getAddress(), Setting::appName()));
             }
         });
 

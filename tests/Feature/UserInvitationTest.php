@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Jobs\SendInvitations;
 use App\Mail\InvitationMail;
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\MailManager;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -310,5 +313,28 @@ class UserInvitationTest extends TestCase
             ->assertSeeInHtml('Ana Cruz')
             ->assertSeeInHtml('Cashier')
             ->assertSeeInHtml($link, false);
+    }
+
+    public function test_emails_are_from_the_app_name_and_carry_the_logo(): void
+    {
+        // A real mailer (the array transport) instead of setUp()'s fake: the message itself is checked.
+        Mail::swap(new MailManager(app()));
+        config(['mail.default' => 'array', 'mail.from.name' => 'Laravel']);
+
+        $sent = Mail::to('ana@example.com')->send(new InvitationMail('Ana Cruz', 'http://localhost/register', 'Cashier'))->getOriginalMessage();
+
+        $this->assertSame(Setting::appName(), $sent->getFrom()[0]->getName());
+        $this->assertCount(1, $sent->getAttachments());
+        $this->assertStringContainsString('cid:', $sent->getHtmlBody());
+    }
+
+    public function test_the_password_reset_email_uses_the_same_frame(): void
+    {
+        config(['app.name' => 'Laravel']);
+
+        $html = (string) (new ResetPassword('token'))->toMail(User::factory()->create())->render();
+
+        $this->assertStringContainsString(Setting::appName(), $html);
+        $this->assertStringNotContainsString('Laravel', $html);
     }
 }
