@@ -17,6 +17,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\StopDocumentController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxCodeController;
 use App\Http\Controllers\UserController;
@@ -122,6 +123,12 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/cancel', [TripController::class, 'cancel'])->name('cancel');
         Route::post('/stops', [TripController::class, 'addStop'])->name('stops.store');
         Route::delete('/stops/{stop}', [TripController::class, 'removeStop'])->whereNumber('stop')->name('stops.destroy');
+        Route::prefix('/stops/{stop}/documents')->whereNumber('stop')->name('stops.documents.')->group(function () {
+            Route::get('/', [StopDocumentController::class, 'index'])->name('index');
+            Route::post('/', [StopDocumentController::class, 'store'])->name('store');
+            Route::get('/{document}', [StopDocumentController::class, 'show'])->whereNumber('document')->name('show');
+            Route::delete('/{document}', [StopDocumentController::class, 'destroy'])->whereNumber('document')->name('destroy');
+        });
         Route::post('/dispatch', [TripController::class, 'dispatchTrip'])->name('dispatch');
         Route::post('/results', [TripController::class, 'results'])->name('results');
         Route::post('/close', [TripController::class, 'close'])->name('close');
@@ -153,6 +160,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
         Route::get('/', [BillController::class, 'show'])->name('show');
         Route::get('/invoice-file/{file?}', [BillController::class, 'invoice'])->whereNumber('file')->name('invoice-file');
+        Route::get('/documents/{document}', [BillController::class, 'document'])->whereNumber('document')->name('documents.show');
         Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');
         Route::delete('/trips/{trip}', [BillController::class, 'removeTrip'])->whereNumber('trip')->name('trips.destroy');
         Route::post('/adjustment', [BillController::class, 'adjustment'])->name('adjustment');

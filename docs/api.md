@@ -106,6 +106,10 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
+| `` `GET /trips/{id}/stops/{stop}/documents` `` | `view trips` or `confirm trips` | The stop's file list as HTML (the trip page redraws it with this). |
+| `` `POST /trips/{id}/stops/{stop}/documents` `` | `manage trips` or `dispatch trips` | AJAX: `document` (one file: jpg, png, webp, pdf, ≤ 8 MB). Up to 10 per stop, only on a *Confirmed*, *Dispatched* or *Closed* trip. `{status,message}`. |
+| `` `GET /trips/{id}/stops/{stop}/documents/{document}` `` | `view trips` or `confirm trips` | The file (private disk, shown inline). |
+| `` `DELETE /trips/{id}/stops/{stop}/documents/{document}` `` | `manage trips` or `dispatch trips` | AJAX. Only on a *Confirmed*, *Dispatched* or *Closed* trip. Once the trip is billed only `manage trips` (else **422**). |
 | `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code), `kind` (`backload` = came back from a closed trip, `unassigned` = the rest; anything else = both). |
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
 | `` `POST /stops/assign` `` | `manage trips` | `trip_id`, `stops[]` (ids, at most 300). Puts those still waiting, of the trip's depot, on a *Pending* / *Confirmed* trip and reprices it once; the others are left as they are (the message counts them). None moved is an error. |
@@ -145,6 +149,8 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status. Optional `status`, `search`, `trucker` (id, staff only), `since` / `until` (dates of the billed trips). |
 | `` `GET /bills/{id}` `` | `view bills` or `confirm bills`, or a staff bill permission | Trips, amounts, history, the buttons this person has. |
 | `` `GET /bills/{id}/invoice-file/{file?}` `` | same as the bill | One file of the uploaded sales invoice (private disk): `file` is its position, 0 when left out. |
+| `` `GET /bills/{id}/documents/{document}` `` | `view bills` or `confirm bills` | A store's file of a trip on this bill (inline). **404** for another company's bill or a file of a trip not on it. No trip permission needed. |
+| `` `GET /bills/{id}/documents/{document}` `` | same as the bill | One file a store gave on a trip of this bill (private disk, shown inline). |
 | `` `POST /bills/generate` `` | `generate bills` | `from` (optional date, empty = however old) and `to` (date, not in the future): bill the closed, unbilled trips delivered between them. The page prefills the days set in System Configuration; with older trips switched off it also asks for `from` and warns about closed trips older than that. |
 | `` `GET /bills/bos-export` `` | `process bills` | Excel file for BOS of the bills in *For process*. |
 | `` `GET /bills/rfp` `` | `process bills` | One box per bill without an RFP number (*For process*, *For release*, *For closing*, *Closed*), by bill number as in the BOS file, at most 200. |

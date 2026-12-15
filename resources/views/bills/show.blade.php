@@ -5,6 +5,8 @@
         $at = $bill->status === 'closed' ? count($flow::PATH) : ($at === false ? -1 : $at);
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
         $canOpenTrips = auth()->user()->canAny(['view trips', 'confirm trips']);
+        // The history goes under whichever side is shorter, so the two columns end near each other.
+        $historyBelowTrips = $trips->count() <= 4;
     @endphp
 
     <x-slot name="header">
@@ -41,8 +43,9 @@
             {{ __(($steps ? ($flow::TODO[$bill->status] ?? null) : null) ?? $flow::HINTS[$bill->status]) }}
         </x-work.hint>
 
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div class="space-y-4 lg:col-span-2">
+        {{-- Three blocks, not two columns: a phone always reads trips, amount, history. --}}
+        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+            <div class="min-w-0 space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-1 {{ $historyBelowTrips ? '' : 'lg:row-span-2' }}">
                 {{-- First: it is why the person opened the bill. --}}
                 @if ($steps)
                     <x-work.card :title="__('Your next step')" class="border-2 border-indigo-500">
@@ -122,6 +125,27 @@
                                 @else
                                     <p class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->rate) }}</p>
                                 @endif
+
+                                {{-- What the depot kept with each store. Folded, so a long bill stays short. --}}
+                                @if ($files = $documents->get($trip->id))
+                                    <details class="w-full">
+                                        <summary class="inline-flex min-h-10 cursor-pointer select-none items-center gap-2 text-sm font-semibold text-indigo-700 dark:text-indigo-300">{{ trans_choice(':count file from the stores|:count files from the stores', $files->count()) }}</summary>
+                                        <div class="space-y-2 pb-1 pt-1">
+                                            @foreach ($files->groupBy('trip_stop_id') as $stopFiles)
+                                                <div>
+                                                    <p class="mb-1 text-xs text-gray-500 dark:text-gray-400">{{ $stopFiles->first()->store_name }}</p>
+                                                    <div class="flex flex-wrap gap-2">
+                                                        @foreach ($stopFiles as $file)
+                                                            <x-work.file-chip :url="route('bills.documents.show', [$bill->id, $file->id])" :path="$file->path" :name="$file->name" />
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </details>
+                                @else
+                                    <p class="w-full text-xs text-gray-500 dark:text-gray-400">{{ __('No files from the stores.') }}</p>
+                                @endif
                             </li>
                         @empty
                             <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ __('No trips on this bill. See the history for what was on it.') }}</li>
@@ -140,7 +164,7 @@
                 </x-work.card>
             </div>
 
-            <div class="space-y-4">
+            <div class="min-w-0 lg:col-start-3 lg:row-start-1 {{ $historyBelowTrips ? 'lg:row-span-2' : '' }}">
                 <x-work.card :title="__('Amount')">
                     <dl class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
                         <div class="flex justify-between gap-3"><dt>{{ $bill->is_vat ? __('VATable amount') : __('VAT exempt amount') }}</dt><dd class="tabular-nums">{{ $money($bill->subtotal) }}</dd></div>
@@ -213,7 +237,9 @@
                         </div>
                     @endif
                 </x-work.card>
+            </div>
 
+            <div class="min-w-0 lg:row-start-2 {{ $historyBelowTrips ? 'lg:col-span-2 lg:col-start-1' : 'lg:col-start-3' }}">
                 <x-work.card :title="__('History')">
                     <ol data-stagger class="ml-1.5 space-y-4 border-l-2 border-gray-100 pl-5 dark:border-gray-700">
                         @foreach ($events as $event)

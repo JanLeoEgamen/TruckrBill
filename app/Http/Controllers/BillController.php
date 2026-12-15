@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ReadsCharge;
 use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Bill;
 use App\Models\Masterlist;
+use App\Models\StopDocument;
 use App\Support\BillFlow;
 use App\Support\BosExport;
 use App\Support\Notifier;
@@ -31,7 +32,7 @@ class BillController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice']),
+            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice', 'document']),
             new Middleware('permission:generate bills', only: ['generate']),
             new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment', 'addCharge', 'removeCharge']),
             new Middleware('permission:process bills', only: ['bosExport', 'rfp', 'saveRfp']),
@@ -84,9 +85,12 @@ class BillController extends Controller implements HasMiddleware
             return $permission !== null && $user->can($permission);
         });
 
+        $trips = Bill::trips((int) $bill->id);
+
         return view('bills.show', [
             'bill' => $bill,
-            'trips' => Bill::trips((int) $bill->id),
+            'trips' => $trips,
+            'documents' => StopDocument::forTrips($trips->pluck('id')->all()),
             'charges' => Bill::charges((int) $bill->id),
             'glAccounts' => $this->glAccountOptions($user),
             'events' => Bill::events((int) $bill->id),
@@ -330,6 +334,16 @@ class BillController extends Controller implements HasMiddleware
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path);
+    }
+
+    // A store's file of a trip on this bill. Served from the bill, so Finance needs no right to the trip.
+    public function document(Request $request, $id, $document)
+    {
+        $bill = $this->bill($request, (int) $id);
+        $file = StopDocument::findOnBill((int) $bill->id, (int) $document);
+        abort_unless($file && Storage::disk('local')->exists($file->path), 404);
+
+        return Storage::disk('local')->response($file->path, $file->name);
     }
 
     public function bosExport()

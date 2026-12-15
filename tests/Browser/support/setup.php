@@ -75,6 +75,19 @@ foreach (['BRW000001', 'BRW000002'] as $number) {
     ]);
 }
 
+// A truck that is out, with one store (stop-documents.spec.js).
+$out = DB::table('trucks')->insertGetId(['plate_number' => 'DOC 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+$outTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => $out, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $outTrip, 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'BRW1', 'name' => 'Browser Store']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 // Two stores waiting for a truck, and the one trip that can take them (stops-bulk.spec.js). Their
 // own depot, so that putting them on it reprices no other spec's trip.
 $bulkDepot = DB::table('depots')->insertGetId(['name' => 'BULK DEPOT']);
@@ -108,6 +121,7 @@ DB::table('trip_stops')->insert([
 
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
+    'outTrip' => $outTrip,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),

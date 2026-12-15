@@ -64,6 +64,7 @@ return [
             ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why, or ask for a new rate.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
             ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
             ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
+            ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
         ],
     ],
 

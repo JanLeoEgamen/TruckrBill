@@ -184,7 +184,7 @@
                 <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest of its stores. The store rates are not added up.') }}</p>
             @endif
 
-            <ol data-stagger class="divide-y divide-gray-100 dark:divide-gray-700">
+            <ol data-stagger data-stops class="divide-y divide-gray-100 dark:divide-gray-700">
                 @forelse ($stops as $stop)
                     <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                         <span class="flex h-8 w-8 shrink-0 items-center justify-center self-start rounded-full bg-indigo-100 text-sm font-bold tabular-nums text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ $loop->iteration }}</span>
@@ -233,6 +233,9 @@
                                 <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
                             </form>
                         @endif
+
+                        {{-- Always there, so trip.js can redraw it. Indented past the number, like the answers. --}}
+                        <div class="w-full empty:hidden sm:pl-11" data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect())])</div>
                     </li>
                 @empty
                     <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ $canEditStops ? __('No stops yet. Add one with its store code.') : __('No stops.') }}</li>

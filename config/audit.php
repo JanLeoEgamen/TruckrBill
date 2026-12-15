@@ -91,6 +91,8 @@ return [
         'trips.cancel' => 'Cancelled a trip',
         'trips.stops.store' => 'Added a stop to a trip',
         'trips.stops.destroy' => 'Removed a stop from a trip',
+        'trips.stops.documents.store' => 'Added a file to a stop',
+        'trips.stops.documents.destroy' => 'Removed a file from a stop',
         'stops.assign' => 'Put a waiting stop on a trip',
         'stops.assign-many' => 'Put several waiting stops on a trip',
         'trips.dispatch' => 'Dispatched a truck',

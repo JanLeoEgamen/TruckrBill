@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Incident;
 use App\Models\Masterlist;
 use App\Models\Setting;
+use App\Models\StopDocument;
 use App\Models\Trip;
 use App\Support\CrewPay;
 use App\Support\Notifier;
@@ -91,6 +92,7 @@ class TripController extends Controller implements HasMiddleware
                 : collect(),
             'afterClose' => $trip->is_internal ? ($trip->pay_mode ?? Setting::internalAfterClose()) : 'bill',
             'stops' => $stops,
+            'documents' => StopDocument::forStops($stops->pluck('id')->all()),
             // For the "Report an incident" window.
             'glAccounts' => $this->glAccountOptions($user),
             'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
