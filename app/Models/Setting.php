@@ -25,9 +25,6 @@ class Setting
     // '1' = every notification is also sent by email; '0' = in-app only.
     public const EMAIL_NOTIFICATIONS = 'notifications.email_enabled';
 
-    // '1' = every notification is also sent as a Google Chat direct message; '0' = not.
-    public const GOOGLE_CHAT_NOTIFICATIONS = 'notifications.google_chat_enabled';
-
     // The name shown on every page, the title bar and the emails, and the path (on the public
     // disk) of the uploaded logo. An empty logo = the built-in mark.
     public const APP_NAME = 'app.name';
@@ -145,8 +142,6 @@ class Setting
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',
-        // Off until an admin turns it on: the Chat app's key has to be set up in .env first.
-        self::GOOGLE_CHAT_NOTIFICATIONS => '0',
     ];
 
     /* -------- Reads -------- */
@@ -226,12 +221,6 @@ class Setting
     public static function emailNotifications(): bool
     {
         return self::get(self::EMAIL_NOTIFICATIONS) === '1';
-    }
-
-    // Is the Google Chat copy of notifications switched on?
-    public static function googleChatNotifications(): bool
-    {
-        return self::get(self::GOOGLE_CHAT_NOTIFICATIONS) === '1';
     }
 
     // The built-in text of a legal page (Markdown, with {app_name}); '' if the file cannot be read.
@@ -404,12 +393,6 @@ class Setting
     public static function setEmailNotifications(bool $enabled): void
     {
         self::set(self::EMAIL_NOTIFICATIONS, $enabled ? '1' : '0');
-    }
-
-    // Switch the Google Chat copy of notifications on or off.
-    public static function setGoogleChatNotifications(bool $enabled): void
-    {
-        self::set(self::GOOGLE_CHAT_NOTIFICATIONS, $enabled ? '1' : '0');
     }
 
     // Save the colour theme (the caller has validated it against config/themes.php).

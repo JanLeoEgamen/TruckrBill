@@ -22,8 +22,7 @@ yarn-error.log
 /.vscode
 /.zed
 
-# Google service account keys (the Google Chat app: GOOGLE_CHAT_CREDENTIALS). Never commit.
-chat-key*.json
+# Google service account keys. Never commit.
 service-account*.json
 *-credentials.json
 /storage/app/private/*.json

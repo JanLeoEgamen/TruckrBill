@@ -81,6 +81,9 @@ return [
     'actions' => [
         'schedule.preview' => 'Checked a schedule file',
         'schedule.store' => 'Uploaded a schedule',
+        'schedule.drafts.store' => 'Saved a schedule as a draft',
+        'schedule.drafts.destroy' => 'Deleted a schedule draft',
+        'trips.store' => 'Added a trip by hand',
         'trips.confirm' => 'Confirmed a trip',
         'trips.confirm-many' => 'Confirmed several trips',
         'trips.decline' => 'Declined a trip',

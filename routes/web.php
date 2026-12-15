@@ -51,9 +51,6 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    // The Profile card's "synced with Google Chat" indicator: one Google lookup, asked after the page loads.
-    Route::get('/profile/google-chat/status', [ProfileController::class, 'googleChatStatus'])
-        ->middleware('throttle:20,1')->name('profile.google-chat.status');
 
     // The page behind a sidebar group's title (operations, master-data, access): cards for the pages of
     // the group this person may open. No permission of its own; a group with nothing for them is a 404.
@@ -123,6 +120,13 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/schedule/template', [ScheduleController::class, 'template'])->name('schedule.template');
     Route::post('/schedule/preview', [ScheduleController::class, 'preview'])->name('schedule.preview');
     Route::post('/schedule', [ScheduleController::class, 'store'])->name('schedule.store');
+    // Drafts: a checked file kept for later. Each person only sees their own.
+    Route::post('/schedule/drafts', [ScheduleController::class, 'saveDraft'])->name('schedule.drafts.store');
+    Route::get('/schedule/drafts/{id}', [ScheduleController::class, 'openDraft'])->whereNumber('id')->name('schedule.drafts.open');
+    Route::delete('/schedule/drafts/{id}', [ScheduleController::class, 'destroyDraft'])->whereNumber('id')->name('schedule.drafts.destroy');
+    // The same permission adds a single trip by hand.
+    Route::get('/trips/new', [ScheduleController::class, 'createTrip'])->name('trips.create');
+    Route::post('/trips', [ScheduleController::class, 'storeTrip'])->name('trips.store');
 
     // Trips: permissions are checked in the controller; a trucker account only reaches its own.
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');

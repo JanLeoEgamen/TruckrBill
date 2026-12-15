@@ -6,7 +6,6 @@ use App\Auth\CachedUserProvider;
 use App\Listeners\AuditAuthEvents;
 use App\Models\Setting;
 use App\Support\TableCache;
-use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Http\Request;
@@ -69,15 +68,6 @@ class AppServiceProvider extends ServiceProvider
 
         // The audit trail's sign in / out / failed sign in entries.
         Event::subscribe(AuditAuthEvents::class);
-
-        // The Google Chat sign-in prompt asks once per login (GoogleChat::shouldPrompt). The
-        // "already asked" flag has to go on every sign-in, or someone who signs in again without
-        // signing out in between (the session is kept) would not be asked again until synced.
-        Event::listen(Login::class, function () {
-            if (app()->bound('session.store')) {
-                session()->forget('google_chat_checked');
-            }
-        });
 
         // Every email is from the app's name (System Configuration), not .env's MAIL_FROM_NAME
         // ("Laravel" on a fresh install). Only the address comes from .env.

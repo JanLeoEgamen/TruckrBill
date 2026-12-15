@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Models\User;
-use App\Support\GoogleChat;
 use App\Support\Theme;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -59,9 +58,6 @@ class SettingController extends Controller implements HasMiddleware
                 ->mapWithKeys(fn (string $page) => [$page => Setting::legalPage($page)])
                 ->all(),
             'emailNotifications' => Setting::emailNotifications(),
-            'googleChatNotifications' => Setting::googleChatNotifications(),
-            // Is the Chat app's key file set up in .env and readable? (Never the key itself.)
-            'googleChatReady' => GoogleChat::configured(),
             // Mail is sent through the mailer of .env; `log` / `array` only record it.
             'mailer' => (string) config('mail.default'),
             // Who can be picked to receive every notification, and who is picked now.
@@ -111,8 +107,6 @@ class SettingController extends Controller implements HasMiddleware
             // Also send every notification by email. The form always sends 0 or 1; a
             // caller that leaves it out changes nothing.
             'email_notifications' => ['sometimes', 'boolean'],
-            // Also send every notification as a Google Chat direct message (same 0 / 1 rule).
-            'google_chat_notifications' => ['sometimes', 'boolean'],
             // The public support page (GET /support): a Markdown help text (empty = the built-in one)
             // and how to reach whoever runs the service. All optional; a caller that leaves a field out changes nothing.
             'support_content' => ['sometimes', 'nullable', 'string', 'max:' . Setting::LEGAL_MAX_LENGTH],
@@ -211,10 +205,6 @@ class SettingController extends Controller implements HasMiddleware
 
             if ($request->has('email_notifications')) {
                 Setting::setEmailNotifications($request->boolean('email_notifications'));
-            }
-
-            if ($request->has('google_chat_notifications')) {
-                Setting::setGoogleChatNotifications($request->boolean('google_chat_notifications'));
             }
 
             $supportFields = ['support_content', 'support_email', 'support_phone', 'support_hours'];

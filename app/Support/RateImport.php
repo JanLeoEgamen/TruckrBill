@@ -55,7 +55,7 @@ class RateImport extends SheetImport
         return [
             'How to import rates',
             '1. Open the "Rates" sheet. One row is one price: a depot, a truck type, a place and the date it starts.',
-            '2. Depot and Truck type are dropdowns. Fill in Price per trip and Starts on (like 2026-01-31).',
+            '2. Depot and Truck type are dropdowns. Fill in Price per trip and Starts on (month first, like 01/31/2026).',
             '3. Fill in the place: Province and City for a city price, Province alone for the whole province. Area is used when neither matches a store.',
             '4. Save as .xlsx. In the app press Import, choose the file, Check file, Confirm import.',
             '',

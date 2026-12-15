@@ -11,7 +11,7 @@ This policy explains what personal information {app_name} collects when you crea
 ## How we use it
 
 - To create and manage your account and let you sign in.
-- To tell you about what concerns you (in the app, and by email or Google Chat when we have switched that on).
+- To tell you about what concerns you (in the app, and by email when we have switched that on).
 - To protect the service against misuse and to investigate problems.
 
 We do not sell your information and we do not use it for advertising.
@@ -19,7 +19,7 @@ We do not sell your information and we do not use it for advertising.
 ## Who can see it
 
 - **Our staff** can see the information they need to do their work. What each person can see depends on their role.
-- **Service providers** that make the service work for us: the hosting of this website, the email service that delivers our messages, and Google when you sign in with Google or receive our Google Chat messages. They only get what they need for that purpose.
+- **Service providers** that make the service work for us: the hosting of this website, the email service that delivers our messages, and Google when you sign in with Google. They only get what they need for that purpose.
 - **Anyone else** only if the law requires us to share it.
 
 ## Cookies and what your browser keeps

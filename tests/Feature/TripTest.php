@@ -64,7 +64,7 @@ class TripTest extends TestCase
         ]));
 
         $this->assertSame([
-            'Delivery date is not a date', 'Unknown depot', 'Plate not in masterlist', 'Unknown store code', 'Truck already scheduled that day', null,
+            'Delivery date "13/45/2026" is not a date. Use mm/dd/yyyy', 'Unknown depot', 'Plate not in masterlist', 'Unknown store code', 'Truck already scheduled that day', null,
         ], array_column($rows, 'problem'));
     }
 
@@ -75,6 +75,126 @@ class TripTest extends TestCase
         $rows = ScheduleImport::check([$row + ['line' => 2], $row + ['line' => 3], ['store_code' => '200'] + $row + ['line' => 4]]);
 
         $this->assertSame([false, true, false], array_column($rows, 'repeat'));
+    }
+
+    public function test_a_trip_added_by_hand_is_priced_and_opens_its_page(): void
+    {
+        $staff = $this->userWith('upload trips', 'view trips');
+        $form = [
+            'delivery_date' => '2026-12-20', 'depot_id' => $this->depotId, 'truck_id' => $this->truckId,
+            'store_codes' => "100\n200, 100", 'call_time' => '6:00 AM', 'total_boxes' => 40,
+        ];
+
+        $this->actingAs($staff)->get(route('trips.create'))->assertOk()->assertSee('ABC 1234');
+
+        $response = $this->post(route('trips.store'), $form);
+        $trip = DB::table('trips')->first();
+
+        $response->assertRedirect(route('trips.show', $trip->id))->assertSessionHasNoErrors();
+        $this->assertSame('pending', $trip->status);
+        $this->assertSame($this->truckerId, (int) $trip->trucker_id);
+        $this->assertSame($this->truckTypeId('L300'), (int) $trip->truck_type_id);
+        $this->assertSame('6:00 AM', $trip->call_time);
+        $this->assertSame(40, (int) $trip->total_boxes);
+        // The repeated code is one stop; the trip takes the highest stop rate.
+        $this->assertSame(2, DB::table('trip_stops')->where('trip_id', $trip->id)->count());
+        $this->assertEquals(4400, $trip->rate);
+        $this->get(route('trips.show', $trip->id))->assertOk();
+    }
+
+    public function test_a_trip_added_by_hand_names_what_is_wrong_and_saves_nothing(): void
+    {
+        $this->trip(['delivery_date' => '2026-12-20']);
+        $this->actingAs($this->userWith('upload trips'));
+        $form = ['delivery_date' => '2026-12-20', 'depot_id' => $this->depotId, 'truck_id' => $this->truckId, 'store_codes' => '100'];
+
+        // Same truck, same day: a second trip needs its own group number.
+        $this->post(route('trips.store'), $form)->assertSessionHasErrors('truck_id');
+        $this->post(route('trips.store'), ['delivery_date' => '2026-12-21', 'store_codes' => '100, 999'] + $form)->assertSessionHasErrors('store_codes');
+        $this->post(route('trips.store'), ['store_codes' => ' '] + $form)->assertSessionHasErrors('store_codes');
+        $this->post(route('trips.store'), ['depot_id' => 9999] + $form)->assertSessionHasErrors('depot_id');
+        $this->assertSame(1, DB::table('trips')->count());
+
+        $this->post(route('trips.store'), ['group_number' => '2'] + $form)->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('trips')->count());
+    }
+
+    // Upload a CSV as the signed-in person and return the preview token.
+    private function previewToken(string $csv, string $name = 'week.csv'): string
+    {
+        $response = $this->post(route('schedule.preview'), ['file' => UploadedFile::fake()->createWithContent($name, $csv)]);
+        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        return $query['preview'];
+    }
+
+    public function test_a_checked_file_can_be_saved_as_a_draft_opened_later_and_submitted(): void
+    {
+        $csv = "delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n12/20/2026,STA ROSA,NOPE 999,200\n";
+        $this->actingAs($this->userWith('upload trips'));
+        $token = $this->previewToken($csv);
+
+        // Saved with a problem row in it: nothing is made, the file is kept under its name.
+        $this->post(route('schedule.drafts.store'), ['token' => $token])->assertRedirect(route('schedule.create'))->assertSessionHas('success');
+        $this->assertSame(0, DB::table('trips')->count());
+        $draft = DB::table('schedule_drafts')->sole();
+        $this->assertSame('week.csv', $draft->name);
+        $this->assertSame(2, (int) $draft->row_count);
+        $this->get(route('schedule.create'))->assertOk()->assertSee('Saved drafts')->assertSee('week.csv');
+
+        // Opening it checks the rows again and still shows the problem.
+        $open = $this->get(route('schedule.drafts.open', $draft->id));
+        parse_str(parse_url($open->headers->get('Location'), PHP_URL_QUERY), $query);
+        $this->assertSame((string) $draft->id, $query['draft']);
+        $this->get(route('schedule.create', $query))->assertOk()->assertSee('Update draft')->assertSee('NOPE 999');
+
+        // Saving again updates the same draft instead of adding another.
+        $this->post(route('schedule.drafts.store'), ['token' => $query['preview'], 'draft' => $draft->id])->assertSessionHas('success');
+        $this->assertSame(1, DB::table('schedule_drafts')->count());
+
+        // A good file opened from a draft is submitted, and the draft is used up.
+        $good = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n");
+        $this->post(route('schedule.drafts.store'), ['token' => $good, 'draft' => $draft->id]);
+        $this->post(route('schedule.store'), ['token' => $good, 'draft' => $draft->id])->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('trips')->count());
+        $this->assertSame(0, DB::table('schedule_drafts')->count());
+    }
+
+    public function test_a_draft_belongs_to_the_person_who_saved_it(): void
+    {
+        $mine = $this->userWith('upload trips');
+        $other = $this->userWith('upload trips');
+        $this->actingAs($mine);
+        $this->post(route('schedule.drafts.store'), ['token' => $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n", 'mine-only.csv')]);
+        $id = DB::table('schedule_drafts')->value('id');
+        $this->get(route('schedule.create'))->assertSee('mine-only.csv');
+
+        $this->actingAs($other);
+        $this->get(route('schedule.create'))->assertDontSee('mine-only.csv');
+        $this->get(route('schedule.drafts.open', $id))->assertNotFound();
+        $this->delete(route('schedule.drafts.destroy', $id))->assertNotFound();
+        // Another person's id in the form updates nothing of theirs: it makes a new draft of the sender's own.
+        $token = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/21/2026,STA ROSA,ABC 1234,100\n");
+        $this->post(route('schedule.drafts.store'), ['token' => $token, 'draft' => $id]);
+        $this->assertSame(2, DB::table('schedule_drafts')->count());
+        $this->assertSame(1, DB::table('schedule_drafts')->where('id', $id)->where('user_id', $mine->id)->count());
+
+        $this->actingAs($mine)->delete(route('schedule.drafts.destroy', $id))->assertRedirect(route('schedule.create'));
+        $this->assertSame(1, DB::table('schedule_drafts')->count());
+    }
+
+    public function test_a_person_keeps_a_limited_number_of_drafts(): void
+    {
+        $user = $this->userWith('upload trips');
+        $this->actingAs($user);
+        $token = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n");
+
+        for ($i = 0; $i < \App\Models\ScheduleDraft::MAX_PER_USER; $i++) {
+            $this->post(route('schedule.drafts.store'), ['token' => $token]);
+        }
+
+        $this->post(route('schedule.drafts.store'), ['token' => $token])->assertSessionHasErrors('file');
+        $this->assertSame(\App\Models\ScheduleDraft::MAX_PER_USER, DB::table('schedule_drafts')->count());
     }
 
     public function test_a_file_without_the_needed_columns_is_refused(): void
@@ -295,6 +415,11 @@ class TripTest extends TestCase
         $this->get(route('schedule.template'))->assertForbidden();
         $this->post(route('schedule.preview'))->assertForbidden();
         $this->post(route('schedule.store'))->assertForbidden();
+        $this->post(route('schedule.drafts.store'))->assertForbidden();
+        $this->get(route('schedule.drafts.open', 1))->assertForbidden();
+        $this->delete(route('schedule.drafts.destroy', 1))->assertForbidden();
+        $this->get(route('trips.create'))->assertForbidden();
+        $this->post(route('trips.store'))->assertForbidden();
 
         $this->actingAs($this->userWith());
         $this->get(route('trips.index'))->assertForbidden();

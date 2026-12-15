@@ -26,13 +26,14 @@
 
         <div class="grid grid-cols-1 gap-4 {{ $token ? '' : 'lg:grid-cols-5' }}">
             <x-work.card class="{{ $token ? '' : 'lg:col-span-3' }}">
-                <form method="POST" action="{{ route('schedule.preview') }}" enctype="multipart/form-data" class="flex flex-col gap-3 {{ $token ? 'sm:flex-row sm:items-stretch' : '' }}">
+                <form method="POST" action="{{ route('schedule.preview') }}" enctype="multipart/form-data" data-needs-file class="flex flex-col gap-3 {{ $token ? 'sm:flex-row sm:items-stretch' : '' }}">
                     @csrf
                     <x-work.dropzone name="file" accept=".csv,text/csv" class="min-w-0 flex-1 {{ $token ? '' : '!py-12' }}"
                                      :label="__('Schedule CSV file')" :hint="__('Press, or drop the file here. One row per store.')" />
-                    <x-work.button :variant="$token ? 'secondary' : 'primary'" class="sm:self-center">{{ $token ? __('Replace file') : __('Check the file') }}</x-work.button>
+                    {{-- Nothing to check yet: ui/work.js shows the button once a file is picked. --}}
+                    <x-work.button :variant="$token ? 'secondary' : 'primary'" data-when-file hidden class="sm:self-center">{{ $token ? __('Replace file') : __('Check the file') }}</x-work.button>
                 </form>
-                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ __('Nothing is saved until you press Submit.') }}</p>
+                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ __('Nothing is submitted until you press Submit. Save as draft keeps the file to finish later.') }}</p>
             </x-work.card>
 
             @unless ($token)
@@ -52,11 +53,45 @@
                             <dt class="font-semibold text-gray-900 dark:text-white">{{ __('Optional') }}</dt>
                             <dd class="mt-1 break-words font-mono text-xs">{{ implode(', ', array_diff(\App\Support\ScheduleImport::COLUMNS, ['delivery_date', 'depot', 'plate_number', 'store_code'])) }}</dd>
                         </div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Dates look like 5/20/2026 or 2026-05-20. Plates, depots and store codes must already be in Master Data.') }}</p>
+                        <div>
+                            <dt class="font-semibold text-gray-900 dark:text-white">{{ __('Dates') }}</dt>
+                            <dd class="mt-1 text-xs">
+                                {{ __('Month first: :format, like :example.', ['format' => \App\Support\FlexibleDate::HINT, 'example' => \App\Support\FlexibleDate::example()]) }}
+                                {{ __('5/20/26, 2026-05-20 and May 20, 2026 work too. The preview shows the date it understood.') }}
+                            </dd>
+                        </div>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Plates, depots and store codes must already be in Master Data.') }}</p>
                     </dl>
                 </x-work.card>
             @endunless
         </div>
+
+        @if (! $token && $drafts)
+            <x-work.card :title="__('Saved drafts')">
+                <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+                    @foreach ($drafts as $saved)
+                        <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div class="min-w-0">
+                                <p class="truncate font-semibold text-gray-900 dark:text-white">{{ $saved->name }}</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    {{ trans_choice(':count row|:count rows', $saved->row_count) }} · {{ __('saved :when', ['when' => \Illuminate\Support\Carbon::parse($saved->updated_at)->diffForHumans()]) }}
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <x-work.button variant="secondary" :href="route('schedule.drafts.open', $saved->id)">{{ __('Open') }}</x-work.button>
+                                <form method="POST" action="{{ route('schedule.drafts.destroy', $saved->id) }}"
+                                      data-confirm="{{ __(':name is deleted. Nothing was submitted from it.', ['name' => $saved->name]) }}"
+                                      data-confirm-title="{{ __('Delete this draft?') }}" data-confirm-yes="{{ __('Delete') }}" data-confirm-danger>
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-work.button variant="danger">{{ __('Delete') }}</x-work.button>
+                                </form>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </x-work.card>
+        @endif
 
         @if ($token)
             <div data-stagger class="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -79,13 +114,27 @@
                             {{ __(':count repeated rows were combined.', ['count' => $repeats]) }}
                         @endif
                     </p>
-                    <form method="POST" action="{{ route('schedule.store') }}"
-                          data-confirm="{{ trans_choice(':count trip is saved and its trucker is told.|:count trips are saved and the truckers are told.', $trips) }}"
-                          data-confirm-title="{{ __('Submit the schedule?') }}" data-confirm-yes="{{ __('Submit') }}">
-                        @csrf
-                        <input type="hidden" name="token" value="{{ $token }}">
-                        <x-work.button :disabled="$problems > 0">{{ __('Submit and tell truckers') }}</x-work.button>
-                    </form>
+                    <div class="flex flex-wrap items-center gap-2">
+                        {{-- A draft keeps the file as it is, problems and all, to finish later. --}}
+                        <form method="POST" action="{{ route('schedule.drafts.store') }}">
+                            @csrf
+                            <input type="hidden" name="token" value="{{ $token }}">
+                            @if ($draft)
+                                <input type="hidden" name="draft" value="{{ $draft }}">
+                            @endif
+                            <x-work.button variant="secondary">{{ $draft ? __('Update draft') : __('Save as draft') }}</x-work.button>
+                        </form>
+                        <form method="POST" action="{{ route('schedule.store') }}"
+                              data-confirm="{{ trans_choice(':count trip is saved and its trucker is told.|:count trips are saved and the truckers are told.', $trips) }}"
+                              data-confirm-title="{{ __('Submit the schedule?') }}" data-confirm-yes="{{ __('Submit') }}">
+                            @csrf
+                            <input type="hidden" name="token" value="{{ $token }}">
+                            @if ($draft)
+                                <input type="hidden" name="draft" value="{{ $draft }}">
+                            @endif
+                            <x-work.button :disabled="$problems > 0">{{ __('Submit and tell truckers') }}</x-work.button>
+                        </form>
+                    </div>
                 </div>
 
                 <div role="group" aria-label="{{ __('Rows to show') }}" class="mb-3 flex flex-wrap gap-2">
@@ -103,7 +152,7 @@
                     <table class="min-w-full text-sm">
                         <thead>
                             <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                                @foreach ([__('Line'), __('Check'), __('Plate'), __('Store code'), __('Store'), __('Area'), __('Driver'), __('Suggested rate')] as $heading)
+                                @foreach ([__('Line'), __('Check'), __('Delivery date'), __('Depot'), __('Plate'), __('Store code'), __('Store'), __('Area'), __('Driver'), __('Suggested rate')] as $heading)
                                     <th scope="col" class="px-3 py-2">{{ $heading }}</th>
                                 @endforeach
                             </tr>
@@ -117,6 +166,8 @@
                                         <x-work.status :status="$row['ok'] ? ($row['rate'] === null ? 'pending' : 'ready') : 'declined'"
                                                        :label="$row['problem'] ?? ($row['rate'] === null ? 'No rate' : 'Ready')" />
                                     </td>
+                                    <td class="whitespace-nowrap px-3 py-2 tabular-nums">{{ $row['date'] ? \App\Support\FlexibleDate::show($row['date']) : ($row['delivery_date'] !== '' ? $row['delivery_date'] : '—') }}</td>
+                                    <td class="whitespace-nowrap px-3 py-2">{{ $row['depot'] !== '' ? $row['depot'] : '—' }}</td>
                                     <td class="whitespace-nowrap px-3 py-2 font-semibold">{{ $row['plate_number'] }}</td>
                                     <td class="px-3 py-2 tabular-nums">{{ $row['store_code'] }}</td>
                                     <td class="px-3 py-2">{{ $row['store_label'] ?? '—' }}</td>

@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 594 tests)
+php artisan test                      # all (baseline 2026-12-15: 589 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -17,7 +17,7 @@ npm run test:browser                  # builds the assets, then the browser test
   - `userWith('view users', ...)` — user with exactly those permissions; use it for **403** cases.
   - `User::factory()->profileIncomplete()` — a Google sign-up that has not finished its profile; the plain factory user is complete.
 - `tests/Support/MakesTruckingData` — one depot, one trucker with a truck, two stores and their rates, and a `trip()` helper.
-- Tests that need an app name set it through `config`, not `.env` (a developer's `.env` such as `GOOGLE_CHAT_APP_NAME` must never leak into a test).
+- Tests that need an app name set it through `config`, not `.env` (a developer's `.env` value must never leak into a test).
 - Tests that build PhpSpreadsheet books (none yet) must free them (`gc_collect_cycles()` in `tearDown`).
 
 ## Browser tests (Playwright)
@@ -36,7 +36,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; on a phone the top bar's icon opens it over the bar and Escape closes it; the list holds only the pages the person may open |
 | `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
-| `pwa.spec.js` | the manifest is linked and every icon it names loads; the service worker takes control and, with the network off, shows the offline page, storing only `/offline` and `/build/*`; the *Install app* row of the account menu appears only after `beforeinstallprompt` and runs the prompt |
+| `pwa.spec.js` | the manifest is linked and every icon it names loads; the service worker takes control and, with the network off, shows the offline page, storing only `/offline` and `/build/*`; the *Install app* row of the account menu appears only after `beforeinstallprompt` and runs the prompt; the floating install banner of the landing page appears the same way, *Not now* keeps it away across a reload, and Install runs the prompt |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
 | `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
@@ -56,7 +56,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Area | Tests |
 |---|---|
 | Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
-| Rate rules and effective dates, upload checks and repeated rows, decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
+| Rate rules and effective dates, upload checks and repeated rows, a trip added by hand (priced, repeated codes, wrong store, same truck twice), schedule drafts (save with problems, open, update, submit uses it up, private to the owner, limit of 20), decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
 | Stop files: add, open, remove, type / size / count limits, per-action 403s, another company and another trip, a billed trip (browser: `stop-documents.spec.js`, unsaved answers stay) | `StopDocumentTest` |
 | Reporting an incident with photos, who is told, resolve / reopen, another company's 404, refused reports keep no file, per-action 403s, the permission migration; charges from a report (waiting, billed, carried to the next bill, who may add and see them); the report's GL account (kept, shown, preselected in *Add charge*, ignored without `adjust bills`) | `IncidentTest` |
 | Our own trucks: upload confirmed and priced from the salary matrix, helpers and extras, the pay form and its permissions, the three *after close* settings (summary page, billed, only shown), the settings, the spreadsheet import, the separate *Internal truckers* list and its permissions | `InternalTruckingTest` |
@@ -85,11 +85,11 @@ npm run test:browser                  # builds the assets, then the browser test
 | Notifications (`Notifier` events: a sign-up tells the watchers, a role change and a staff password reset tell the person; own-action exclusion; the bell feed, the page, mark read, open redirects only to local paths, pruning) | `NotificationTest` |
 | Notification queue (ONE job on the `notifications` queue, nothing written by the request, queue name from config, 3 tries + backoff + the `failed()` log) | `NotificationQueueTest` |
 | Email copy of notifications (off by default, on = person and watchers mailed in their own words with an absolute link, a mail failure never fails delivery) | `NotificationEmailTest` |
-| Google Chat copy (off by default, a DM with the bell's words, token request is an RS256 JWT for `chat.bot`, skips people without a Google id / key / app, a failure never reaches the request) and the Profile card / sign-in prompt / Welcome | `GoogleChatNotificationTest`, `ProfileGoogleChatTest` |
 | System configuration (defaults, permissions, validation, three tabs, a missing field changes nothing, watchers, switches) | `SettingTest` |
 | App name and logo (defaults, trimmed, escaped, empty / blank / 61-char refused, only `edit settings`, raster-only logo, old file deleted after the new one is saved) | `BrandingTest` |
 | Group overview pages (a card per page the person may open, 404 for a group with nothing for them or an unknown one, the group title is the current page, the stat cards and charts: counts, a trucker's own company only, empty charts left out, one query per table) | `OverviewTest`, browser: `group-overview.spec.js` |
 | Installable app (the manifest follows the app name, theme colour and logo, a square 192 px+ logo is the icon and a small one is not, the icons exist, the offline page is public and script-free, every `<head>` links the manifest, the account menu has the install row, `sw.js` stores only the offline page and the build files) | `PwaTest`, browser: `pwa.spec.js` |
+| Device tier (every layout prints the before-paint tier script, the stylesheet keeps the lite rules that switch off blur, row animations and the shrinking bar, the scripts ask `ui/perf.js`) | `DeviceTierTest` |
 | Colour theme (every theme complete and 4.5:1 for button text light and dark, gradient themes, hero shade, saved theme printed in every `<head>`, an unknown value reads as the default) and the theme shell (switch, before-paint script, account menu) | `ThemeTest`, `ThemeShellTest` |
 | Legal pages and Support page (public, built-in text, saved Markdown rendered with raw HTML escaped and unsafe links dropped, contact block only when set, `tel:` digits only, "Last updated" moves only on a real edit) | `LegalPagesTest`, `SupportPageTest` |
 | Landing page and its links; error pages (each listed status shows its own title and the theme, 418 / 507 fall back, no stack trace) | `WelcomeTest`, `ErrorPagesTest` |

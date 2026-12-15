@@ -102,5 +102,6 @@
                 </div>
             </main>
         </div>
+        <x-install-banner />
     </body>
 </html>

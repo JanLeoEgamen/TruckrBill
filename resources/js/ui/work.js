@@ -4,7 +4,8 @@
  *
  * 1. A form the browser is really posting shows a spinner on the button pressed, and cannot be sent
  *    twice. The button is not `disabled`: that would drop its name / value from the post.
- * 2. <x-work.dropzone>: shows the name of the file picked or dropped. A `multiple` one keeps
+ * 2. <x-work.dropzone>: shows the name of the file picked or dropped, with its size and a tick that
+ *    draws itself. A form with `data-needs-file` shows its `data-when-file` buttons only once a file is in. A `multiple` one keeps
  *    thumbnails: each pick adds to them, and a file can be taken off.
  * 3. The chosen filter chip is scrolled into view on a phone.
  * 4. A form (or one of its buttons) with `data-confirm="question"` asks first. `data-confirm-title` and
@@ -193,9 +194,47 @@ document.addEventListener('change', (event) => {
         return;
     }
 
+    const file = input.files[0];
+    const zone = dropzoneOf(input);
+    const meta = zone.querySelector('[data-drop-meta]');
+
     text.dataset.empty ??= text.textContent;
-    text.textContent = input.files[0]?.name ?? text.dataset.empty;
+    text.textContent = file?.name ?? text.dataset.empty;
+
+    if (meta) {
+        meta.textContent = file ? fileSize(file.size) : '';
+        meta.classList.toggle('hidden', !file);
+    }
+
+    // Draw attention: the box turns solid and the arrow becomes a tick that draws itself. Taking the
+    // attribute off and putting it back (after a frame) restarts the animation on a second pick.
+    zone.removeAttribute('data-picked');
+
+    if (file) {
+        requestAnimationFrame(() => zone.setAttribute('data-picked', ''));
+    }
+
+    // A form with `data-needs-file` keeps its buttons (`data-when-file`) away until a file is in.
+    const form = input.form;
+
+    if (form?.hasAttribute('data-needs-file')) {
+        const filled = [...form.querySelectorAll('input[type=file]')].some((field) => field.files.length > 0);
+
+        form.querySelectorAll('[data-when-file]').forEach((button) => {
+            const wasHidden = button.hidden;
+
+            button.hidden = !filled;
+
+            if (filled && wasHidden) {
+                button.classList.remove('file-reveal');
+                void button.offsetWidth; // restart the animation
+                button.classList.add('file-reveal');
+            }
+        });
+    }
 });
+
+const fileSize = (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`);
 
 document.addEventListener('dragenter', (event) => dropzoneOf(event.target)?.setAttribute('data-over', ''));
 ['dragleave', 'drop'].forEach((type) => document.addEventListener(type, (event) => dropzoneOf(event.target)?.removeAttribute('data-over')));

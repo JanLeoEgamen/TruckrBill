@@ -105,7 +105,7 @@ abstract class SheetImport extends ExcelImport
             $sheet->getStyle($letters[$key] . ':' . $letters[$key])->getNumberFormat()->setFormatCode('#,##0.00');
         }
 
-        $sheet->getStyle($date . ':' . $date)->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        $sheet->getStyle($date . ':' . $date)->getNumberFormat()->setFormatCode('mm/dd/yyyy');
         self::header($sheet, 'A1:' . $date . '1');
         $sheet->freezePane('A2');
 
@@ -135,7 +135,7 @@ abstract class SheetImport extends ExcelImport
             self::validation($sheet, $range($key), DataValidation::TYPE_DECIMAL, (string) $lowest, (string) self::MAX_AMOUNT, $heading . ' must be ' . $lowest . ' or more.');
         }
 
-        self::validation($sheet, $range('effective_date'), DataValidation::TYPE_DATE, (string) ExcelDate::PHPToExcel('2000-01-01'), (string) ExcelDate::PHPToExcel('2100-12-31'), 'Type a date like 2026-01-31.');
+        self::validation($sheet, $range('effective_date'), DataValidation::TYPE_DATE, (string) ExcelDate::PHPToExcel('2000-01-01'), (string) ExcelDate::PHPToExcel('2100-12-31'), 'Type a date like 01/31/2026 (month, day, year).');
 
         $book->setActiveSheetIndex(0);
 
@@ -265,7 +265,7 @@ abstract class SheetImport extends ExcelImport
             $date = self::date($raw['effective_date']);
 
             if ($date === null) {
-                $problems[] = 'Starts on must be a date like 2026-01-31.';
+                $problems[] = 'Starts on must be a date, month first like 01/31/2026.';
             }
 
             if ($problems) {

@@ -12,7 +12,7 @@
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
             'billing' => [__('Billing'), __('Billing days, own trucks')],
-            'notifications' => [__('Notifications'), __('Email, Google Chat, who is told')],
+            'notifications' => [__('Notifications'), __('Email, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
     @endphp
@@ -160,19 +160,6 @@
                                     @endif
                                 </x-slot:note>
                                 <x-settings.switch name="email_notifications" id="email-notifications" :checked="$emailNotifications" :disabled="! $canEdit" />
-                            </x-settings.field>
-
-                            <x-settings.field :label="__('Send notifications to Google Chat')" for="google-chat-notifications" switch
-                                :hint="__('Also send each notification as a Google Chat message.')"
-                                :detail="__('Everyone who gets a notification also gets it as a Google Chat direct message. Only people who signed in with Google and added the Chat app can be reached; the others still get the bell. Needs a running queue worker.')">
-                                <x-slot:note>
-                                    @if ($googleChatNotifications && ! $googleChatReady)
-                                        <p class="mt-2 text-xs font-medium text-red-700 dark:text-red-300">
-                                            {{ __('The Chat app key is not set up on the server (GOOGLE_CHAT_CREDENTIALS), so nothing is sent.') }}
-                                        </p>
-                                    @endif
-                                </x-slot:note>
-                                <x-settings.switch name="google_chat_notifications" id="google-chat-notifications" :checked="$googleChatNotifications" :disabled="! $canEdit" />
                             </x-settings.field>
                         </x-settings.section>
 

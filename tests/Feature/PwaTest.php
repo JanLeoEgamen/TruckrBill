@@ -112,6 +112,22 @@ class PwaTest extends TestCase
             ->assertSee('Install app');
     }
 
+    public function test_the_landing_and_sign_in_pages_carry_the_floating_install_banner(): void
+    {
+        Setting::setAppName('Casa Verde');
+
+        foreach (['/', '/login'] as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertSee('data-pwa-banner', false)
+                ->assertSee('Install Casa Verde')
+                ->assertSee('data-pwa-dismiss', false);
+        }
+
+        // Signed in, the account menu row is the way to install: no floating card over the work.
+        $this->actingAs($this->superAdmin())->get('/dashboard')->assertDontSee('data-pwa-banner', false);
+    }
+
     public function test_the_service_worker_is_a_plain_file_that_never_stores_a_page(): void
     {
         $worker = file_get_contents(public_path('sw.js'));

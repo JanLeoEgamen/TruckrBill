@@ -1420,6 +1420,106 @@ button[aria-busy='true']::after {
     background-color: rgb(var(--brand-100) / 0.7);
 }
 
+/* A file dragged over the box: the arrow bobs. */
+.dropzone[data-over] [data-drop-icon] {
+    animation: drop-bob 0.7s ease-in-out infinite;
+}
+
+@keyframes drop-bob {
+    50% { transform: translateY(-5px); }
+}
+
+/* A file is in: the box goes solid and gives one pulse, the arrow becomes a tick that draws itself,
+   the name and size rise in. Only transform / opacity / stroke move (nothing re-lays out the page). */
+.dropzone[data-picked] {
+    border-style: solid;
+    border-color: rgb(var(--brand-600));
+    background-color: rgb(var(--brand-50) / 0.8);
+    animation: drop-pulse 0.55s ease-out;
+}
+
+.dropzone[data-picked] [data-drop-icon],
+.dropzone[data-picked] [data-drop-hint] {
+    display: none;
+}
+
+.dropzone[data-picked] [data-drop-done] {
+    display: block;
+    animation: drop-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dropzone[data-picked] [data-drop-text],
+.dropzone[data-picked] [data-drop-meta] {
+    animation: file-rise 0.35s 0.1s ease-out backwards;
+}
+
+.dropzone .drop-tick {
+    stroke-dasharray: 1;
+}
+
+.dropzone[data-picked] .drop-tick {
+    animation: drop-draw 0.45s 0.15s ease-out backwards;
+}
+
+@keyframes drop-pulse {
+    from { box-shadow: 0 0 0 0 rgb(var(--brand-500) / 0.45); }
+    to { box-shadow: 0 0 0 14px rgb(var(--brand-500) / 0); }
+}
+
+@keyframes drop-pop {
+    from { opacity: 0; transform: scale(0.4); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes drop-draw {
+    from { stroke-dashoffset: 1; }
+}
+
+@keyframes file-rise {
+    from { opacity: 0; transform: translateY(6px); }
+}
+
+/* The button that appears once there is a file to check. */
+.file-reveal {
+    animation: file-reveal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes file-reveal {
+    from { opacity: 0; transform: translateY(8px) scale(0.9); }
+}
+
+/* Tailwind's `inline-flex` would beat the hidden attribute. */
+[data-when-file][hidden] {
+    display: none !important;
+}
+
+/* While the file is being sent (ui/work.js sets data-sending): a bar sweeps along the bottom edge. */
+form[data-sending] .dropzone[data-picked] {
+    overflow: hidden;
+}
+
+form[data-sending] .dropzone[data-picked]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 4px;
+    width: 40%;
+    border-radius: 9999px;
+    background: rgb(var(--brand-600));
+    animation: drop-send 1s ease-in-out infinite;
+}
+
+@keyframes drop-send {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
+}
+
+/* A weak phone gets the state change, not the looping bob. */
+html[data-perf='lite'] .dropzone[data-over] [data-drop-icon] {
+    animation: none;
+}
+
 .dropzone:has([data-invalid]) {
     border-color: rgb(220 38 38);
 }
@@ -1886,6 +1986,7 @@ html [data-card-actions] a[data-row-link] {
 .shell-bar {
     border-bottom: 1px solid theme('colors.gray.200');
     background-color: rgb(247 246 242 / 0.85);
+    -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
 }
 
@@ -2739,4 +2840,84 @@ details[open] > :not(summary) {
     from { opacity: 0; transform: translateX(0.5rem); }
     40% { opacity: 1; }
     to { opacity: 0; transform: translateX(-2.5rem); }
+}
+
+/* ---------------------------------------------------------------------------
+   The "lite" device tier: `<html data-perf="lite">`, set before the first paint by layouts/theme-script
+   for a phone, a tablet, a weak or data saving device, and by ui/perf.js for any device whose page
+   changes were choppy (resources/js/ui/perf.js). A computer keeps "full".
+
+   What a phone paints slowly, and so does not get: the blur behind a bar or a dim layer (the browser
+   re-blurs what is behind it on every frame), animations of size (layout, not the GPU), an entrance per
+   table row or list item, and decoration that never stops. Colour, opacity and the one slide of a menu
+   stay: those run on the GPU in every browser. Last in the file, so these win by order and by specificity.
+--------------------------------------------------------------------------- */
+
+/* No blur behind anything: the bars and dim layers are given a (nearly) solid colour instead. */
+html[data-perf='lite'] [class*='backdrop-blur'],
+html[data-perf='lite'] .shell-bar {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+html[data-perf='lite'] .shell-bar {
+    background-color: rgb(247 246 242 / 0.98);
+}
+
+html.dark[data-perf='lite'] .shell-bar {
+    background-color: rgb(20 20 19 / 0.98);
+}
+
+/* The top bar stays one size (ui/sidebar.js does not shrink it): no layout animation at all. */
+html[data-perf='lite'] .shell-bar,
+html[data-perf='lite'] .shell-bar > a > *,
+html[data-perf='lite'] .shell-bar :is([data-guide-open], [data-theme-toggle], [data-quick-links-open], [data-notif-bell], [aria-controls$='-account'], [aria-controls$='-account'] > span) {
+    transition-property: background-color, color, box-shadow, opacity;
+    transition-duration: 0.15s;
+}
+
+/* A page arrives with a fade, not a slide of the whole page. */
+html[data-perf='lite'] main {
+    animation: page-fade 0.2s ease-out backwards;
+}
+
+/* No entrance per list item or table row (a table of 100 rows is 100 animations), no looping pulse. */
+html[data-perf='lite'] [data-stagger] > *,
+html[data-perf='lite'] .dt-container table.dataTable tbody tr,
+html[data-perf='lite'] :where([data-row-kind]:not([hidden]), [data-find]:not(.hidden)),
+html[data-perf='lite'] .progress-now::after,
+html[data-perf='lite'] .progress-fill,
+html[data-perf='lite'] .grow-x,
+html[data-perf='lite'] .grow-y {
+    animation: none;
+}
+
+/* Hovering a card is not a thing on a touch screen, and a transform on a big list repaints it. */
+html[data-perf='lite'] .lift {
+    transition: none;
+}
+
+/* The signed-out hero: the glow, the floating cards, the lit steps and the grid mask are decoration that
+   never stops; the road keeps its truck but not the lines, wheels and wind that repaint every frame. */
+html[data-perf='lite'] :is(.hero-glow, .hero-float, .step-lit, .road-line, .road-rig, .road-wheel, .road-wind i) {
+    animation: none;
+}
+
+html[data-perf='lite'] .road-wind {
+    display: none;
+}
+
+html[data-perf='lite'] .hero-grid {
+    -webkit-mask-image: none;
+    mask-image: none;
+    opacity: 0.5;
+}
+
+/* The bottom bar: its own layer, and the plain slide only (no fade of an element with a shadow). */
+@media (max-width: 1023.98px) {
+    html[data-perf='lite'] #app-sidebar,
+    html[data-perf='lite'].nav-away #app-sidebar:not(:has(:focus-visible), :has(.nav-sheet:not([hidden]))) {
+        transition: translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        opacity: 1;
+    }
 }

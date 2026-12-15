@@ -3,9 +3,7 @@
 namespace App\Support;
 
 use App\Models\Trip;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 // The schedule CSV Logistics uploads: one row per store, with the columns of today's template.
 // read() turns the file into rows, check() fills in the store, driver and rate and names every
@@ -122,7 +120,9 @@ class ScheduleImport
             $key = $date && $depot && $truck ? self::key($date, $depot->id, $truck->id, $row['group_number']) : null;
 
             $problem = match (true) {
-                $date === null => 'Delivery date is not a date',
+                $date === null => trim($row['delivery_date']) === ''
+                    ? 'Delivery date is empty. Use ' . FlexibleDate::HINT
+                    : 'Delivery date "' . mb_substr($row['delivery_date'], 0, 20) . '" is not a date. Use ' . FlexibleDate::HINT,
                 $depot === null => 'Unknown depot',
                 $truck === null => 'Plate not in masterlist',
                 $store === null => 'Unknown store code',
@@ -176,6 +176,12 @@ class ScheduleImport
     // Save every trip of a file with no problem rows. Returns [trucker_id => number of trips].
     public static function create(array $rows): array
     {
+        return self::save($rows)['made'];
+    }
+
+    // The same, and the ids of the trips made too (a trip added by hand opens its page).
+    public static function save(array $rows): array
+    {
         return DB::transaction(function () use ($rows) {
             // One upload at a time, so two people sending the same file cannot both pass the check.
             DB::table('depots')->orderBy('id')->lockForUpdate()->get(['id']);
@@ -187,6 +193,7 @@ class ScheduleImport
             }
 
             $made = [];
+            $ids = [];
             $now = now();
 
             foreach (collect($rows)->groupBy('key') as $stops) {
@@ -238,29 +245,17 @@ class ScheduleImport
                 ])->values()->all());
 
                 $made[$first['trucker_id']] = ($made[$first['trucker_id']] ?? 0) + 1;
+                $ids[] = $tripId;
             }
 
-            return $made;
+            return ['made' => $made, 'ids' => $ids];
         });
     }
 
-    // 5/20/2026 (the template) or 2026-05-20, as Y-m-d; null when it is neither.
+    // 05/20/2026 (the template), 5/20/26, 2026-05-20, May 20, 2026 ... as Y-m-d; null when it is none (FlexibleDate).
     public static function date(string $value): ?string
     {
-        foreach (['n/j/Y', 'Y-m-d'] as $format) {
-            try {
-                $date = Carbon::createFromFormat('!' . $format, $value);
-            } catch (Throwable) {
-                continue;
-            }
-
-            // 2/30 would roll over into March: only accept a date that reads back the same.
-            if ($date && ($date->format($format) === $value || $date->format('m/d/Y') === $value)) {
-                return $date->toDateString();
-            }
-        }
-
-        return null;
+        return FlexibleDate::parse($value);
     }
 
     private static function plain(?string $value): string

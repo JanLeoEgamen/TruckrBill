@@ -74,3 +74,36 @@ test('the Install app row shows only when the browser offers the install', async
     // Once asked it goes away, until the browser offers it again.
     await expect(page.locator('[data-pwa-install]:visible')).toHaveCount(0);
 });
+
+test('the floating install banner on the landing page waits for the browser, and Not now keeps it away', async ({ page }) => {
+    const offerInstall = () => page.evaluate(() => {
+        const offer = new Event('beforeinstallprompt', { cancelable: true });
+
+        offer.prompt = () => { window.promptCalled = true; };
+        offer.userChoice = Promise.resolve({ outcome: 'accepted' });
+        window.dispatchEvent(offer);
+    });
+    const banner = page.locator('[data-pwa-banner]');
+
+    await page.goto('/');
+    await expect(banner).toBeHidden();
+
+    await offerInstall();
+    await expect(banner).toBeVisible();
+    await expect(banner.getByRole('button', { name: 'Install', exact: true })).toBeVisible();
+
+    // Not now: gone, and still gone on the next visit even when the browser offers the install again.
+    await banner.getByRole('button', { name: 'Not now' }).click();
+    await expect(banner).toBeHidden();
+    await page.reload();
+    await offerInstall();
+    await expect(banner).toBeHidden();
+
+    // Clearing the choice brings it back; Install runs the browser's prompt and the banner leaves.
+    await page.evaluate(() => localStorage.removeItem('truckrbill.pwa.dismissed'));
+    await page.reload();
+    await offerInstall();
+    await banner.getByRole('button', { name: 'Install', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => window.promptCalled)).toBe(true);
+    await expect(banner).toBeHidden();
+});

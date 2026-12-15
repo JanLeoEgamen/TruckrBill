@@ -1,6 +1,6 @@
 {{--
     The "?" next to a page title: a step by step guide of that page (config/guides.php, by route
-    name), animated like the Google Chat install guide. Each step draws a small mock of that part
+    name), animated. Each step draws a small mock of that part
     of the screen; its rows arrive one by one, the pointer glides onto the control, presses it and
     the result pops up. Alpine inline, no script file. `tick`: 1 mock, 2 rows, 3 pointer, 4 press,
     5 result. With prefers-reduced-motion everything is shown at once. Once per page.
@@ -12,8 +12,6 @@
     // What a step may depend on (System Configuration, mostly). Only asked for when a step names it.
     $isOn = fn (string $name) => match ($name) {
         'email' => \App\Models\Setting::emailNotifications(),
-        'chat' => \App\Models\Setting::googleChatNotifications(),
-        'chat.card' => \App\Support\GoogleChat::pageState(auth()->user()) !== null,
     };
 
     $steps = array_values(array_filter($guide['steps'] ?? [], function (array $step) use ($isOn) {

@@ -7,6 +7,8 @@
  *     browser says the app can be installed, and runs the install when it is clicked. Android and desktop
  *     Chrome / Edge send `beforeinstallprompt`; iOS Safari never does and has no install button to call, so
  *     there the row only explains the Share menu.
+ *   - Does the same for the floating banner of the landing and sign in pages (`<x-install-banner>`,
+ *     `[data-pwa-banner]`), which "Not now" (`[data-pwa-dismiss]`) keeps away for a week in this browser.
  *   - Stays hidden inside the installed app itself, and once the install is done.
  *
  * Loaded on every page through app.js, like the theme switch. The account menu is part of the shell, which a
@@ -23,7 +25,23 @@ let offer = null;
 
 const rows = () => document.querySelectorAll('[data-pwa-install]');
 
-const show = (visible) => rows().forEach((row) => row.classList.toggle('hidden', !visible));
+const KEY = 'truckrbill.pwa.dismissed';
+const QUIET_DAYS = 7;
+
+// "Not now" was pressed within the last week (storage can throw: then the banner just shows).
+const dismissed = () => {
+    try {
+        return Date.now() - Number(localStorage.getItem(KEY) || 0) < QUIET_DAYS * 86400000;
+    } catch (error) {
+        return false;
+    }
+};
+
+const show = (visible) => {
+    rows().forEach((row) => row.classList.toggle('hidden', !visible));
+    // The banner's own Install button is one of the rows above; the banner around it also respects "Not now".
+    document.querySelectorAll('[data-pwa-banner]').forEach((banner) => banner.classList.toggle('hidden', !visible || dismissed()));
+};
 
 if ('serviceWorker' in navigator) {
     // After the page has loaded, so that the first paint never waits for it. Fails quietly where it cannot
@@ -52,6 +70,18 @@ if (!isInstalledApp()) {
 }
 
 document.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-pwa-dismiss]')) {
+        try {
+            localStorage.setItem(KEY, String(Date.now()));
+        } catch (error) {
+            // The banner is only hidden for this visit then.
+        }
+
+        document.querySelectorAll('[data-pwa-banner]').forEach((banner) => banner.classList.add('hidden'));
+
+        return;
+    }
+
     if (!event.target.closest('[data-pwa-install]')) {
         return;
     }
