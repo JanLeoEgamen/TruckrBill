@@ -89,6 +89,16 @@ return [
             ['Find a bill', 'Press a status to see only those bills. Search by number or trucker, or press Filters to pick dates.', 'Filters', ['list', 'Bill number or trucker', 'top', ['Sample Trucking|For check', 'Blue Line|Closed'], null]],
             ['Make bills without waiting', 'The app makes the bills by itself every week. Make bills now does it right away, for the dates you pick.', 'Make bills now', ['form', 'Make bills now', null, ['Trips delivered from|Thursday', 'Until|Sunday'], 'Bills made'], 'generate bills'],
             ['Get the BOS file', 'BOS Excel file downloads the sheet to upload to BOS, with the bills waiting to be processed.', 'BOS Excel file', ['card', 'For process', null, ['Bills|3'], 'File saved'], 'process bills'],
+            ['Type the RFP numbers', 'RFP numbers lists every bill that has none yet. Type them, or copy a column in Excel and paste it into the first box, then save once.', 'RFP numbers', ['form', 'RFP numbers', null, ['SMPL000001|10023', 'SMPL000002|10024'], 'Saved'], 'process bills'],
+        ],
+    ],
+
+    'bills.rfp' => [
+        'title' => 'RFP numbers',
+        'steps' => [
+            ['Type the first number', 'Press Fill in sequence: the boxes below count up from it. You can also type them, or paste a column from Excel.', 'Fill in sequence', ['form', 'RFP numbers', null, ['First RFP number|RFP-001'], 'Filled']],
+            ['Check each bill', 'Make sure each number sits beside the right bill, and change any that is wrong. An empty box is skipped and stays on this page for later.', 'Fill in sequence', ['list', 'Bills', 'top', ['SMPL000001|RFP-001', 'SMPL000002|RFP-002'], null]],
+            ['Save', 'Nothing is kept until you press Save RFP numbers and say yes. A bill that is For process moves to For release.', 'Save RFP numbers', ['card', 'Ready to save', null, ['Bills|2'], 'Saved']],
         ],
     ],
 
@@ -100,7 +110,7 @@ return [
             ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add its photos or PDF (you can add several).', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photos of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
-            ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
+            ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check. RFP numbers on the Bills page takes many bills at once.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
             ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
         ],
     ],

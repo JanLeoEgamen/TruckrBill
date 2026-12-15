@@ -127,6 +127,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/bills', [BillController::class, 'index'])->name('bills.index');
     Route::post('/bills/generate', [BillController::class, 'generate'])->name('bills.generate');
     Route::get('/bills/bos-export', [BillController::class, 'bosExport'])->name('bills.bos-export');
+    Route::get('/bills/rfp', [BillController::class, 'rfp'])->name('bills.rfp');
+    Route::post('/bills/rfp', [BillController::class, 'saveRfp'])->name('bills.rfp.store');
     Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
         Route::get('/', [BillController::class, 'show'])->name('show');
         Route::get('/invoice-file/{file?}', [BillController::class, 'invoice'])->whereNumber('file')->name('invoice-file');

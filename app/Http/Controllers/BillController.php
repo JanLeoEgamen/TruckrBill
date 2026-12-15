@@ -32,7 +32,7 @@ class BillController extends Controller implements HasMiddleware
             new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice']),
             new Middleware('permission:generate bills', only: ['generate']),
             new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment']),
-            new Middleware('permission:process bills', only: ['bosExport']),
+            new Middleware('permission:process bills', only: ['bosExport', 'rfp', 'saveRfp']),
             // Which of these a step needs depends on the bill's status: checked again in step().
             new Middleware('permission:confirm bills|approve-first bills|approve-final bills|process bills|adjust bills', only: ['step']),
         ];
@@ -66,6 +66,7 @@ class BillController extends Controller implements HasMiddleware
             'older' => $from && $request->user()->can('generate bills') ? Bill::unbilledBefore($from) : 0,
             // Truckers the run skips until their tax codes are set.
             'noCode' => $request->user()->can('generate bills') ? Bill::truckersWithoutTaxCodes() : [],
+            'noRfp' => $request->user()->can('process bills') ? Bill::countMissingRfp() : 0,
         ]);
     }
 
@@ -209,6 +210,48 @@ class BillController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', 'Bill ' . $bill->number . ' is now: ' . BillFlow::STATUSES[$definition['to']] . '.')
+            ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')));
+    }
+
+    /* -------- RFP numbers, many at once -------- */
+
+    public function rfp()
+    {
+        return view('bills.rfp', ['bills' => Bill::missingRfp(), 'total' => Bill::countMissingRfp()]);
+    }
+
+    public function saveRfp(Request $request)
+    {
+        $validated = $request->validate([
+            'rfp' => ['required', 'array', 'max:' . Bill::RFP_PAGE_MAX],
+            'rfp.*' => ['nullable', 'string', 'max:60'],
+        ], [], ['rfp' => 'RFP numbers', 'rfp.*' => 'RFP number']);
+
+        // A box left empty is a bill whose number is not known yet.
+        $numbers = array_filter($validated['rfp'], fn ($number) => (string) $number !== '');
+
+        if ($numbers === []) {
+            return back()->withErrors(['rfp' => 'Type at least one RFP number.']);
+        }
+
+        ['saved' => $saved, 'moved' => $moved] = Bill::saveRfpNumbers($numbers, $request->user()->id);
+
+        if ($saved === 0) {
+            return back()->withErrors(['rfp' => 'Nothing was saved: those bills have moved on or already have a number.']);
+        }
+
+        // One notification for the lot, not one per bill.
+        if ($moved !== []) {
+            $first = $moved[0];
+            $one = count($moved) === 1;
+
+            Notifier::work('bill_for_release', BillFlow::waitingFor('for_release', (int) $first->trucker_id),
+                ($one ? 'Bill ' . $first->number : count($moved) . ' bills') . ': ' . BillFlow::STATUSES['for_release'],
+                'The RFP numbers are in. Release the checks.',
+                $one ? route('bills.show', $first->id, false) : route('bills.index', ['status' => 'for_release'], false), (int) $first->id);
+        }
+
+        return back()->with('success', $saved . ($saved === 1 ? ' RFP number saved.' : ' RFP numbers saved.'))
             ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')));
     }
 

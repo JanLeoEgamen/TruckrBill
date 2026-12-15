@@ -122,12 +122,14 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `GET /bills/{id}/invoice-file/{file?}` `` | same as the bill | One file of the uploaded sales invoice (private disk): `file` is its position, 0 when left out. |
 | `` `POST /bills/generate` `` | `generate bills` | `from` (optional date, empty = however old) and `to` (date, not in the future): bill the closed, unbilled trips delivered between them. The page prefills the days set in System Configuration; with older trips switched off it also asks for `from` and warns about closed trips older than that. |
 | `` `GET /bills/bos-export` `` | `process bills` | Excel file for BOS of the bills in *For process*. |
+| `` `GET /bills/rfp` `` | `process bills` | One box per bill without an RFP number (*For process*, *For release*, *For closing*, *Closed*), by bill number as in the BOS file, at most 200. |
+| `` `POST /bills/rfp` `` | `process bills` | `rfp[<bill id>]` (≤ 60 characters, at most 200); empty ones are skipped, a number already there is not replaced. A *For process* bill moves to *For release*; one notification covers all of them. |
 | `` `POST /bills/{id}/confirm` `` | `confirm bills` | Waiting for trucker → For 1st approval. |
 | `` `POST /bills/{id}/approve` `` | `approve-first bills` | → For 2nd approval. |
 | `` `POST /bills/{id}/final-approve` `` | `approve-final bills` | → For check. |
 | `` `POST /bills/{id}/check` `` | `process bills` | → Awaiting SI. |
 | `` `POST /bills/{id}/invoice` `` | `confirm bills` | `si_number`, `invoice[]` (1 to 10 files, each jpg / png / webp / pdf ≤ 8 MB) → For process. |
-| `` `POST /bills/{id}/process` `` | `process bills` | `rfp_number` → For release. |
+| `` `POST /bills/{id}/process` `` | `process bills` | `rfp_number` (required, ≤ 60) → For release. |
 | `` `POST /bills/{id}/release` `` | `process bills` | → For closing. |
 | `` `POST /bills/{id}/receive` `` | `confirm bills` | → Closed. |
 | `` `POST /bills/{id}/request-adjustment` `` | `confirm bills` | `reason`. Only while *Waiting for trucker* → Returned. |

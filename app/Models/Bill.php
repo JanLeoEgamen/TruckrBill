@@ -18,6 +18,9 @@ class Bill
 {
     public const INVOICE_FILES_MAX = 10;
 
+    // How many bills the RFP numbers page takes at once.
+    public const RFP_PAGE_MAX = 200;
+
     protected static function query(): Builder
     {
         return DB::table('bills')
@@ -44,6 +47,56 @@ class Bill
             ->orderByDesc('bills.id')
             ->paginate(20)
             ->withQueryString();
+    }
+
+    // Bills still without an RFP number, in the order of the BOS file, so a copied column lines up.
+    public static function missingRfp(): Collection
+    {
+        return self::withoutRfp(self::query())->orderBy('bills.number')->limit(self::RFP_PAGE_MAX)->get();
+    }
+
+    public static function countMissingRfp(): int
+    {
+        return self::withoutRfp(DB::table('bills'))->count();
+    }
+
+    private static function withoutRfp(Builder $query): Builder
+    {
+        return $query->whereNull('bills.rfp_number')->whereIn('bills.status', BillFlow::RFP_STATUSES);
+    }
+
+    // Many RFP numbers at once (bill id => number). A bill still "For process" is processed by it. A bill
+    // that has a number meanwhile, or cannot take one, is left alone. Returns how many were saved and
+    // which bills moved on to "For release".
+    public static function saveRfpNumbers(array $numbers, int $userId): array
+    {
+        return DB::transaction(function () use ($numbers, $userId) {
+            $bills = self::withoutRfp(DB::table('bills'))->whereIn('id', array_keys($numbers))->lockForUpdate()->get();
+            $events = [];
+            $moved = [];
+
+            foreach ($bills as $bill) {
+                $number = $numbers[$bill->id];
+                $processed = $bill->status === 'for_process';
+
+                self::update((int) $bill->id, ['rfp_number' => $number] + ($processed ? ['status' => 'for_release', 'reason' => null] : []));
+
+                $events[] = [
+                    'bill_id' => $bill->id, 'user_id' => $userId,
+                    'action' => $processed ? BillFlow::STEPS['process']['label'] : 'RFP number added',
+                    'status' => $processed ? 'for_release' : $bill->status,
+                    'remarks' => 'RFP ' . $number, 'created_at' => now(),
+                ];
+
+                if ($processed) {
+                    $moved[] = $bill;
+                }
+            }
+
+            DB::table('bill_events')->insert($events);
+
+            return ['saved' => count($events), 'moved' => $moved];
+        });
     }
 
     // status => how many bills sit there, among those the filters leave.

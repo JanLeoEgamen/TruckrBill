@@ -153,6 +153,12 @@
                         @endif
                     </dl>
 
+                    @can('process bills')
+                        @if (! $bill->rfp_number && $bill->status !== 'for_process' && in_array($bill->status, $flow::RFP_STATUSES, true))
+                            <a href="{{ route('bills.rfp') }}" class="mt-3 block text-sm font-semibold text-indigo-700 underline underline-offset-4 dark:text-indigo-300">{{ __('Add the RFP number') }}</a>
+                        @endif
+                    @endcan
+
                     @if ($bill->si_number || $bill->rfp_number)
                         <div class="mt-3 space-y-3 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
                             <div class="min-w-0 space-y-1 break-words">

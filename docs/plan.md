@@ -28,7 +28,7 @@ Truckers and depot staff use the same pages on a phone: lists are cards with lar
 | 8 | Manager | 2nd approval | *For check* |
 | 9 | Finance | Check the bill | *Awaiting SI* |
 | 10 | Trucker | Upload the sales invoice | *For process* |
-| 11 | Finance | Export to BOS, type the RFP number, release the check | *For release* → *For closing* |
+| 11 | Finance | Export to BOS, type the RFP number (one bill or many at once), release the check | *For release* → *For closing* |
 | 12 | Trucker | Confirm the payment | *Closed* |
 
 When someone says no:
@@ -58,6 +58,7 @@ When someone says no:
 - **Weekly run** (confirmed 2026-12-11): every Wednesday, the closed trips delivered **Thursday to Sunday** of the week before. The run day and both delivery days can be changed in System Configuration → Billing. **Monday to Wednesday deliveries are billed the following Wednesday** (confirmed 2026-12-11), as is any older trip that was closed late: the switch *Also bill older trips* is on by default. With it off, only the delivery days are billed and the Bills page warns about older trips.
 - A bill's adjustment (amount and remarks) is recorded beside the total, as AppSheet does; it does not change the total, VAT or withholding.
 - A trip keeps the rate it was given; later price changes do not alter it.
+- **RFP number** (2026-12-14): required to move a bill from *For process* to *For release*, typed on the bill or for many bills at once.
 
 ## 5. Phases
 

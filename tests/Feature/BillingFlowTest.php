@@ -90,6 +90,8 @@ class BillingFlowTest extends TestCase
         $this->assertSame('TST000001', $rows[1][19]);
         $this->assertEquals(4400, $rows[1][12]);
         $this->actingAs($finance)->get(route('bills.bos-export'))->assertOk()->assertDownload();
+        // No going on without the RFP number.
+        $this->actingAs($finance)->post(route('bills.process', $bill->id))->assertSessionHasErrors('rfp_number');
         $this->step($finance, $bill->id, 'process', 'for_release', ['rfp_number' => '88808']);
         $this->step($finance, $bill->id, 'release', 'for_closing');
 
@@ -108,6 +110,34 @@ class BillingFlowTest extends TestCase
         $this->actingAs($depot)->get(route('trips.show', $trip->id))->assertOk();
         $this->actingAs($logistics)->get(route('trips.unassigned'))->assertOk();
         $this->actingAs($trucker)->get(route('dashboard'))->assertOk();
+    }
+
+    public function test_rfp_numbers_are_saved_for_many_bills_at_once(): void
+    {
+        $first = $this->billedTrip(1000);
+        $second = $this->billedTrip(2000);
+        $third = $this->billedTrip(3000);
+        DB::table('bills')->whereIn('id', [$first, $third])->update(['status' => 'for_process']);
+        DB::table('bills')->where('id', $second)->update(['status' => 'for_release']);
+        $finance = $this->person('Finance');
+
+        $this->actingAs($finance)->get(route('bills.index'))->assertOk()->assertSee('RFP numbers (3)');
+        $this->get(route('bills.rfp'))->assertOk()->assertSee(['TST000001', 'TST000002', 'TST000003']);
+        $this->post(route('bills.rfp.store'), ['rfp' => [$first => '']])->assertSessionHasErrors('rfp');
+
+        // The empty box is skipped.
+        $this->post(route('bills.rfp.store'), ['rfp' => [$first => '501', $second => '502', $third => '']])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', '2 RFP numbers saved.');
+
+        $bills = DB::table('bills')->orderBy('id')->get();
+        $this->assertSame(['501', '502', null], $bills->pluck('rfp_number')->all());
+        $this->assertSame(['for_release', 'for_release', 'for_process'], $bills->pluck('status')->all());
+        $this->get(route('bills.rfp'))->assertDontSee('TST000001')->assertSee('TST000003');
+
+        // A number already there is not written over, and a bill not yet in BOS takes none.
+        DB::table('bills')->where('id', $third)->update(['status' => 'awaiting_si']);
+        $this->post(route('bills.rfp.store'), ['rfp' => [$first => '999', $third => '503']])->assertSessionHasErrors('rfp');
+        $this->assertSame(['501', '502', null], DB::table('bills')->orderBy('id')->pluck('rfp_number')->all());
     }
 
     public function test_the_message_after_a_bill_step_links_to_the_bills(): void
@@ -296,6 +326,8 @@ class BillingFlowTest extends TestCase
 
         $this->actingAs($viewer)->post(route('bills.generate'), ['to' => '2026-12-06'])->assertForbidden();
         $this->get(route('bills.bos-export'))->assertForbidden();
+        $this->get(route('bills.rfp'))->assertForbidden();
+        $this->post(route('bills.rfp.store'), ['rfp' => [$billId => '1']])->assertForbidden();
         $this->post(route('bills.adjustment', $billId))->assertForbidden();
         $this->post(route('bills.trips.rate', [$billId, 1]))->assertForbidden();
         $this->delete(route('bills.trips.destroy', [$billId, 1]))->assertForbidden();

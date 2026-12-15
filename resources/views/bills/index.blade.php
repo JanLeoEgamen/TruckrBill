@@ -3,6 +3,7 @@
         <x-page-header title="{{ __('Bills') }}">
             @can('process bills')
                 <x-work.button variant="secondary" :href="route('bills.bos-export')" data-soft-nav="off" class="max-sm:flex-1">{{ __('BOS Excel file') }}</x-work.button>
+                <x-work.button variant="secondary" :href="route('bills.rfp')" class="max-sm:flex-1">{{ __('RFP numbers') }}{{ $noRfp ? ' (' . $noRfp . ')' : '' }}</x-work.button>
             @endcan
             @can('generate bills')
                 <x-work.dialog name="make-bills" variant="primary" class="max-sm:flex-1" :title="__('Make bills now')" :submit="__('Make bills')" :action="route('bills.generate')"

@@ -20,6 +20,9 @@ class BillFlow
         'archived' => 'Archived',
     ];
 
+    // Where a bill can still be given its RFP number: from the BOS upload on.
+    public const RFP_STATUSES = ['for_process', 'for_release', 'for_closing', 'closed'];
+
     // The straight path, for the progress line on a bill.
     public const PATH = ['waiting_trucker', 'for_logistics', 'for_manager', 'for_check', 'awaiting_si', 'for_process', 'for_release', 'for_closing', 'closed'];
 
@@ -45,7 +48,7 @@ class BillFlow
         'for_manager' => 'Check the total, then give the 2nd approval.',
         'for_check' => 'Check the bill. The trucker is then asked for the sales invoice.',
         'awaiting_si' => 'Write your sales invoice for the total, then send a photo of it.',
-        'for_process' => 'Download the BOS Excel file on the Bills page, upload it to BOS, then type the RFP number.',
+        'for_process' => 'Download the BOS Excel file on the Bills page, upload it to BOS, then type the RFP number here, or for many bills at once under Bills, RFP numbers.',
         'for_release' => 'Release the check, then mark it here.',
         'for_closing' => 'When the payment arrives, confirm it. That closes the bill.',
         'returned' => 'Fix the rates, trips or adjustment below, then resubmit.',

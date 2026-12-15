@@ -48,6 +48,14 @@ $trip = DB::table('trips')->insertGetId([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// Two bills waiting for their RFP number (bill-rfp.spec.js).
+foreach (['BRW000001', 'BRW000002'] as $number) {
+    DB::table('bills')->insert([
+        'number' => $number, 'trucker_id' => $trucker, 'status' => 'for_process', 'total' => 4312,
+        'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
     'roles' => DB::table('roles')->pluck('id', 'name'),

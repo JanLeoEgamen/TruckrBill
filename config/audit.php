@@ -97,6 +97,7 @@ return [
         'bills.check' => 'Checked a bill',
         'bills.invoice' => 'Sent a sales invoice',
         'bills.process' => 'Processed a bill',
+        'bills.rfp.store' => 'Added RFP numbers',
         'bills.release' => 'Released a payment',
         'bills.receive' => 'Confirmed a payment',
         'bills.resubmit' => 'Resubmitted a bill',
