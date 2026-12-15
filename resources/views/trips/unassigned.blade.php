@@ -15,15 +15,17 @@
         </x-work.hint>
 
         @if ($depots->isNotEmpty())
-            <nav data-chip-row aria-label="{{ __('Depot') }}" class="-m-1 flex gap-2 overflow-x-auto p-1 lg:flex-wrap">
-                <x-work.chip :href="route('trips.unassigned', $kept)" :active="! $depot" :count="(int) $depots->sum('total')">{{ __('All depots') }}</x-work.chip>
-                @foreach ($depots as $one)
-                    <x-work.chip :href="route('trips.unassigned', $kept + ['depot' => $one->id])" :active="$depot === (int) $one->id" :count="(int) $one->total">{{ $one->name }}</x-work.chip>
-                @endforeach
-            </nav>
-
             <x-work.filters :action="route('trips.unassigned')" :placeholder="__('Store name or code')" :search="$search"
-                            :keep="['depot' => $depot]" :clear="route('trips.unassigned', array_filter(['depot' => $depot]))" />
+                            :keep="['depot' => $depot]" :clear="route('trips.unassigned', array_filter(['depot' => $depot]))">
+                <x-slot:tabs>
+                    <nav data-chip-row aria-label="{{ __('Depot') }}" class="flex gap-1 overflow-x-auto lg:flex-wrap">
+                        <x-work.chip :href="route('trips.unassigned', $kept)" :active="! $depot" :count="(int) $depots->sum('total')">{{ __('All depots') }}</x-work.chip>
+                        @foreach ($depots as $one)
+                            <x-work.chip :href="route('trips.unassigned', $kept + ['depot' => $one->id])" :active="$depot === (int) $one->id" :count="(int) $one->total">{{ $one->name }}</x-work.chip>
+                        @endforeach
+                    </nav>
+                </x-slot:tabs>
+            </x-work.filters>
         @endif
 
         @if ($stops->isEmpty())

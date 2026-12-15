@@ -11,7 +11,7 @@
                         <span class="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">₱{{ number_format($line['amount'], 2) }}</span>
                     </span>
                     <span class="mt-1.5 block h-2 overflow-hidden rounded-r bg-gray-100 dark:bg-gray-700" aria-hidden="true">
-                        <span class="block h-full rounded-r bg-indigo-500" style="width: {{ $line['share'] }}%"></span>
+                        <span class="grow-x block h-full rounded-r bg-indigo-500" style="width: {{ $line['share'] }}%"></span>
                     </span>
                     <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">
                         {{ trans_choice(':count bill|:count bills', $line['count']) }} ·

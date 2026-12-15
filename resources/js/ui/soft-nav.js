@@ -33,6 +33,7 @@
  */
 
 import { moveNavIndicator } from './nav-indicator';
+import { slideChips, slideHighlight, slideTabs } from './nav-slide';
 import { showToast } from './toast';
 import { confirmDiscard, forgetChanges, hasUnsavedChanges } from './unsaved-guard';
 
@@ -163,6 +164,12 @@ const progress = {
 
 /* ---- sidebar: the active link ------------------------------------------------------ */
 
+// Which way the last menu choice went: 1 = further down the menu (right, on the phone's bar), -1 = back.
+let menuStep = 0;
+
+const currentIn = (links) => links.findIndex((link) => link.getAttribute('aria-current') === 'page');
+const stepBetween = (was, now) => (was < 0 || now < 0 ? 0 : Math.sign(now - was));
+
 const syncNav = (doc) => {
     const current = document.querySelector('#app-sidebar nav');
     const next = doc.querySelector('#app-sidebar nav');
@@ -181,8 +188,11 @@ const syncNav = (doc) => {
         return false;
     }
 
-    from.forEach((link, index) => {
-        // The pill's colours are classes; copying them lets the highlight ease over.
+    const menu = [...current.querySelectorAll('a[href]')];
+    const was = currentIn(menu);
+
+    slideHighlight(() => from.forEach((link, index) => {
+        // The pill's colours are classes.
         link.className = to[index].className;
 
         if (to[index].hasAttribute('aria-current')) {
@@ -190,8 +200,9 @@ const syncNav = (doc) => {
         } else {
             link.removeAttribute('aria-current');
         }
-    });
+    }));
 
+    menuStep = stepBetween(was, currentIn(menu));
     moveNavIndicator();
 
     return true;
@@ -200,7 +211,12 @@ const syncNav = (doc) => {
 /* ---- the page change ----------------------------------------------------------- */
 
 const LEAVE_MS = 140;
-const ENTER_MS = 280;
+// The time and curve of the menu highlight (nav-slide.js): the page and the pill move as one.
+const ENTER_MS = 340;
+const ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+// How far the page travels, in pixels: enough to be seen, not a slide show.
+const LEAVE_PX = 18;
+const ENTER_PX = 40;
 const WAIT_FOR_ROWS_MS = 900;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -209,20 +225,55 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Download the new page's scripts while the old page is still on screen. */
 const preload = (names) => Promise.all(names.map((name) => modules['../pages/' + name + '.js']?.().catch(() => {})));
 
+const depth = (path) => new URL(path, location.origin).pathname.split('/').filter(Boolean).length;
+
 /**
- * Fade the page on screen out before it is swapped. Returns the function that lifts the fade again.
- * A timer, not the animation's `finished` promise: that one does not settle in a background tab.
+ * Which way the content travels, so that it follows the highlight: up and down with the desktop sidebar,
+ * sideways with the phone's bottom bar and a row of tabs. Within one menu entry, a deeper address (a
+ * record opened from its list) goes forward and the way back goes back.
  */
-const leave = async (element) => {
+const direction = (outgoing, incoming, tabbed, destination) => {
+    if (tabbed) {
+        const links = (root) => [...root.querySelectorAll('[data-tabs] a[href]')];
+        const old = links(outgoing);
+        const stacked = old.length > 1 && old[0].offsetTop !== old[1].offsetTop;
+
+        return { axis: stacked ? 'Y' : 'X', step: stepBetween(currentIn(old), currentIn(links(incoming))) || 1 };
+    }
+
+    return {
+        axis: window.matchMedia('(min-width: 1024px)').matches ? 'Y' : 'X',
+        step: menuStep || (depth(destination) < depth(currentPath) ? -1 : 1),
+    };
+};
+
+// What travels. Never the whole page area or its header: a transform there would drag the floating
+// "Add" button along for as long as it runs.
+const movers = (element) => (element.id === ROOT_ID
+    ? [element.querySelector('header h2'), element.querySelector('main')].filter(Boolean)
+    : [element]);
+
+const shifted = ({ axis }, pixels) => 'translate' + axis + '(' + pixels + 'px)';
+
+/**
+ * Fade the page on screen out, a little way towards where it is going, before it is swapped. Returns the
+ * function that undoes this. A timer, not the animation's `finished` promise: that one does not settle in
+ * a background tab.
+ */
+const leave = async (element, way) => {
     if (reducedMotion()) {
         return () => {};
     }
 
-    const fade = element.animate([{ opacity: 0 }], { duration: LEAVE_MS, easing: 'ease-out', fill: 'forwards' });
+    const options = { duration: LEAVE_MS, easing: 'ease-in', fill: 'forwards' };
+    const running = [
+        element.animate([{ opacity: 0 }], options),
+        ...movers(element).map((part) => part.animate([{ transform: shifted(way, -way.step * LEAVE_PX) }], options)),
+    ];
 
     await sleep(LEAVE_MS);
 
-    return () => fade.cancel();
+    return () => running.forEach((animation) => animation.cancel());
 };
 
 // A table fed by AJAX that is not built yet, or still says "Loading...".
@@ -242,11 +293,55 @@ const settled = async (root, signal) => {
     }
 };
 
-const reveal = (element) => {
+const reveal = (element, way) => {
     element.style.opacity = '';
 
-    if (!reducedMotion()) {
-        element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ENTER_MS, easing: 'ease-out' });
+    if (reducedMotion()) {
+        return;
+    }
+
+    const options = { duration: ENTER_MS, easing: ENTER_EASING };
+
+    // Content that starts lower or further right must not flash a scrollbar.
+    const frame = document.getElementById(ROOT_ID).parentElement;
+
+    frame.style.overflow = 'clip';
+    setTimeout(() => (frame.style.overflow = ''), ENTER_MS);
+
+    element.animate([{ opacity: 0 }, { opacity: 1 }], options);
+
+    for (const part of movers(element)) {
+        part.animate([{ transform: shifted(way, way.step * ENTER_PX) }, { transform: 'none' }], options);
+    }
+};
+
+/**
+ * The same page again, so nothing leaves first: what changed just arrives. After a filter that is the
+ * list under the filter card; otherwise the content fades up from part way, without moving.
+ */
+const refresh = (root, { filtered, typing }) => {
+    if (reducedMotion()) {
+        return;
+    }
+
+    const options = { duration: ENTER_MS, easing: ENTER_EASING };
+    const list = [];
+
+    // Not while someone types in the search box: a list that jumps at every pause is tiring.
+    if (filtered && !typing) {
+        const card = root.querySelector('[data-in-place], [data-chip-row]');
+
+        for (let part = card?.nextElementSibling; part; part = part.nextElementSibling) {
+            list.push(part);
+        }
+    }
+
+    for (const part of list) {
+        part.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], options);
+    }
+
+    if (!list.length) {
+        root.querySelector('main')?.animate([{ opacity: 0.4 }, { opacity: 1 }], options);
     }
 };
 
@@ -284,18 +379,31 @@ const swappable = (response, doc) => {
         && !incoming.querySelector('script');
 };
 
+// The search box of a filter bar (`data-in-place`, see ui/work.js).
+const SEARCH_BOX = '[data-in-place] input[type="search"]';
+
+// Pages that share a panel of tabs name it (`data-tabs`): between them the title and the panel stay as they
+// are, and only the tab's own part (`data-tab-body`) fades.
+const tabsOf = (root) => root.querySelector('[data-tabs]')?.getAttribute('data-tabs') ?? null;
+
 /**
  * Put the page the server sent on screen, as `destination`. `quiet` = the same page again (after a
- * button): no fade, no entrance animations, and the scroll stays where it is.
+ * button, a filter chip or a search): no fade, no entrance animations, and the scroll stays where it is.
  */
-const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false }) => {
+const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, filtered = false }) => {
     const incoming = doc.getElementById(ROOT_ID);
     const outgoing = document.getElementById(ROOT_ID);
     const names = namesIn(doc);
 
     await preload(names);
 
-    const appear = quiet ? () => {} : await leave(outgoing);
+    const tabbed = !quiet && tabsOf(outgoing) !== null && tabsOf(outgoing) === tabsOf(incoming);
+    const changing = () => (tabbed ? outgoing.querySelector('[data-tab-body]') : outgoing);
+
+    // Worked out now: the old page's tabs and address are gone after the swap.
+    const way = quiet ? null : direction(outgoing, incoming, tabbed, destination);
+
+    const appear = quiet ? () => {} : await leave(changing(), way);
 
     // A newer click came in during the fade: it takes over.
     if (mine.signal.aborted) {
@@ -327,16 +435,34 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false }
     // A modal of the page being left may still hold the page still.
     document.body.classList.remove('overflow-hidden', 'overflow-y-hidden');
 
-    // Hidden while its script builds it (below). `data-swapped` switches off the CSS entrance of a full
-    // page load, which would otherwise run unseen.
+    // `data-swapped` switches off the CSS entrance of a full page load, which would otherwise run unseen.
+    outgoing.dataset.swapped = '';
+    outgoing.toggleAttribute('data-quiet', quiet || tabbed);
+
+    // Someone may still be typing in the search box: its text and cursor go to the new one (below).
+    const typing = quiet && document.activeElement?.matches(SEARCH_BOX) ? document.activeElement : null;
+
+    const slideTab = tabbed ? slideTabs(outgoing) : null;
+    const slideChip = quiet && filtered ? slideChips(outgoing) : null;
+
+    outgoing.replaceChildren(...document.adoptNode(incoming).childNodes);
+
+    // A visit cut short may have left the whole area hidden.
+    outgoing.style.opacity = '';
+
+    // Hidden while its script builds it (below).
     if (!quiet) {
-        outgoing.style.opacity = '0';
+        changing().style.opacity = '0';
     }
 
-    outgoing.dataset.swapped = '';
-    outgoing.toggleAttribute('data-quiet', quiet);
-    outgoing.replaceChildren(...document.adoptNode(incoming).childNodes);
     appear();
+    slideTab?.();
+    slideChip?.();
+
+    if (quiet) {
+        refresh(outgoing, { filtered, typing: Boolean(typing) });
+    }
+
     currentPath = location.pathname + location.search;
 
     const anchor = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
@@ -356,6 +482,19 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false }
         main.focus({ preventScroll: true });
     }
 
+    const box = typing && outgoing.querySelector(SEARCH_BOX);
+
+    if (box) {
+        box.value = typing.value;
+        // It widens on focus (components/work/filters): the box being typed in must arrive already wide,
+        // not grow again at every pause.
+        box.parentElement.style.transition = 'none';
+        box.focus({ preventScroll: true });
+        void box.parentElement.offsetWidth;
+        box.parentElement.style.transition = '';
+        box.setSelectionRange(typing.selectionStart, typing.selectionEnd);
+    }
+
     // One tick, so Alpine has initialised the new markup (x-data drawers, modals) before the
     // page module looks for it, as it has on a full page load.
     await sleep(0);
@@ -369,7 +508,7 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false }
     }
 
     if (!quiet) {
-        reveal(outgoing);
+        reveal(changing(), way);
     }
 
     progress.done();
@@ -377,7 +516,8 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false }
     document.dispatchEvent(new CustomEvent('soft-nav:load', { detail: { url: destination } }));
 };
 
-const visit = async (target, { push = true, scrollY = 0 } = {}) => {
+// `inPlace`: a filter of the list on screen, so the same page is updated where it is.
+const visit = async (target, { push = true, scrollY = 0, inPlace = false } = {}) => {
     request?.abort();
 
     const mine = new AbortController();
@@ -422,8 +562,11 @@ const visit = async (target, { push = true, scrollY = 0 } = {}) => {
     const finalUrl = new URL(response.url, location.href);
     const destination = finalUrl.pathname + finalUrl.search + (finalUrl.hash || new URL(target, location.href).hash);
 
-    return show(doc, destination, { push, scrollY, mine });
+    return show(doc, destination, { push, scrollY, mine, filtered: inPlace, quiet: inPlace && finalUrl.pathname === location.pathname });
 };
+
+// Filter chips and filter bars: what they change is the list on screen.
+const filtersInPlace = (element) => Boolean(element.closest('[data-chip-row], [data-in-place]'));
 
 /* ---- sending a form -------------------------------------------------------------- */
 
@@ -573,7 +716,7 @@ const eligible = (event) => {
         return null;
     }
 
-    return url;
+    return { url, inPlace: filtersInPlace(link) };
 };
 
 if (document.getElementById(ROOT_ID)) {
@@ -591,16 +734,18 @@ if (document.getElementById(ROOT_ID)) {
     window.addEventListener('pagehide', remember);
 
     document.addEventListener('click', (event) => {
-        const url = eligible(event);
+        const link = eligible(event);
 
-        if (!url) {
+        if (!link) {
             return;
         }
+
+        const { url, inPlace } = link;
 
         event.preventDefault();
 
         // The link of the page you are on is a refresh, not a new history entry.
-        visit(url.href, { push: url.pathname + url.search !== location.pathname + location.search });
+        visit(url.href, { push: url.pathname + url.search !== location.pathname + location.search, inPlace });
     });
 
     // Every form of a page is sent in the background. On `window`, which hears a submit last: a form a
@@ -628,7 +773,11 @@ if (document.getElementById(ROOT_ID)) {
             url.search = new URLSearchParams([...new FormData(form)].filter(([, value]) => value !== '')).toString();
 
             event.preventDefault();
-            visit(url.href, { push: url.pathname + url.search !== location.pathname + location.search });
+            // `data-replace`: sent while typing (ui/work.js), which must not fill the history.
+            visit(url.href, {
+                push: !form.hasAttribute('data-replace') && url.pathname + url.search !== location.pathname + location.search,
+                inPlace: filtersInPlace(form),
+            });
         }
     });
 

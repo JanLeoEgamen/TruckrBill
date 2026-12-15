@@ -35,9 +35,10 @@ npm run test:browser                  # builds the assets, then the browser test
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; the list holds only the pages the person may open |
-| `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button |
+| `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
+| `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |

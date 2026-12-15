@@ -30,7 +30,7 @@
     {{-- Optional secondary actions (e.g. the masterlist's "Manage Types"); they are
          not the page's primary action, so they must not carry `data-fab`. --}}
     @if (! $slot->isEmpty())
-        <div class="ml-auto flex items-center gap-3">{{ $slot }}</div>
+        <div class="ml-auto flex flex-wrap items-center justify-end gap-3 [&>a]:whitespace-nowrap [&>button]:whitespace-nowrap">{{ $slot }}</div>
     @endif
 
     @if ($actionLabel && $actionId)

@@ -206,7 +206,7 @@
                 </div>
 
                 {{-- Rows: the resource on the left, its actions as light chips (a tick = the accent) --}}
-                <ul x-show="isOpen({{ $s }})" class="px-3 py-1">
+                <ul x-show="isOpen({{ $s }})" class="animate-fade-in px-3 py-1">
                     @foreach ($group['resources'] as $r => $row)
                         <li x-show="rowShown({{ $s }}, {{ $r }})" class="flex items-start gap-3 py-1.5">
                             <span class="w-28 flex-shrink-0 pt-1 text-sm text-gray-800 dark:text-gray-100">{{ $row['label'] }}</span>

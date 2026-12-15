@@ -642,6 +642,31 @@ html.dark .nav-shape path {
         color: rgb(var(--accent-on));
     }
 
+    /* Changing page, the highlight slides to the new link (ui/nav-slide.js). The pill passes UNDER the
+       words, and the link it is heading for stays bare until it lands. */
+    .nav-slide {
+        position: absolute;
+        top: 0;
+        left: 0;
+        border-radius: 0.75rem;
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        box-shadow: theme('boxShadow.sm');
+        pointer-events: none;
+    }
+
+    #app-sidebar nav .sidebar-link,
+    #app-sidebar nav .nav-group-title {
+        position: relative;
+        z-index: 1;
+    }
+
+    #app-sidebar nav .sidebar-link[data-arriving] {
+        background: transparent;
+        box-shadow: none;
+        transition: color 0.2s ease 0.1s;
+    }
+
     /* A group: its title is a button that folds it; the pages hang on a thin line under the title's icon. */
     .nav-group {
         margin-top: 0.75rem;
@@ -1084,7 +1109,8 @@ main {
     animation: page-fade 0.4s ease-out backwards;
 }
 
-/* After a soft visit the whole page area is faded in by ui/soft-nav.js instead, once it is built. */
+/* After a soft visit ui/soft-nav.js brings the page in instead, once it is built: from the side the menu
+   highlight moved to. */
 #page-root[data-swapped] > header,
 #page-root[data-swapped] main {
     animation: none;
@@ -1857,6 +1883,34 @@ html input[type='file'].file\:bg-accent::file-selector-button:hover {
     filter: brightness(1.12);
 }
 
+/* The same between the status tabs of a list: the pill takes the chosen chip's own colours
+   (ui/nav-slide.js), under the words, while the chip it is heading for stays bare. */
+[data-chip-row] {
+    position: relative;
+}
+
+[data-chip-row] a {
+    position: relative;
+    z-index: 1;
+}
+
+/* No fill image or shadow: the sidebar's `.nav-slide` carries the theme's gradient, which would lie over
+   the pale colour and leave the dark words on a dark pill. */
+[data-chip-row] .nav-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    background-image: none;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+[data-chip-row] a[data-arriving] {
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
 /* The signed-in person's initials, a solid circle like the current page in the menu. */
 html button[aria-controls$='-account'] > span.bg-accent {
     border: 0;
@@ -2319,6 +2373,47 @@ html.dark .dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td[data
 /* A System Configuration tab arrives when it is picked. */
 [data-settings-panel]:not(.hidden) {
     animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Everything answers: hover and focus ease in, a press sinks, and what opens or appears arrives.
+   `:where()` gives these no specificity, so a utility or rule with a movement of its own wins. */
+:where(a, button, summary, input, select, textarea, label, [role='button']) {
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease,
+        opacity 0.15s ease, transform 0.15s ease, scale 0.15s ease;
+}
+
+/* `scale`, not `transform`: it adds to whatever already places the button. Those with the `transition`
+   utility sink by the rule in the Motion section. */
+:where(button:not(:disabled):not(.transition), summary):active {
+    scale: 0.97;
+}
+
+/* A folded section opening, a row coming back after a filter, a warning turning up. */
+details[open] > :not(summary) {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:where([data-row-kind]:not([hidden]), [data-find]:not(.hidden)) {
+    animation: row-in 0.25s ease-out;
+}
+
+:where([role='alert']:not(.hidden), [data-field-error]) {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The bars of the dashboard grow from their baseline. */
+.grow-x {
+    transform-origin: left;
+    animation: progress-fill 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards;
+}
+
+.grow-y {
+    transform-origin: bottom;
+    animation: grow-y 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards;
+}
+
+@keyframes grow-y {
+    from { transform: scaleY(0); }
 }
 
 /* The sign in forms: the hidden token comes first, so `space-y-*` pushed the first field down. */

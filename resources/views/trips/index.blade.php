@@ -32,16 +32,17 @@
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <x-work.errors />
 
-        <nav data-chip-row aria-label="{{ __('Trip status') }}" class="-m-1 flex gap-2 overflow-x-auto p-1 lg:flex-wrap">
-            <x-work.chip :href="route('trips.index', $kept)" :active="! $filters['status']" :count="(int) array_sum($counts)">{{ __('All') }}</x-work.chip>
-            @foreach (\App\Models\Trip::STATUSES as $value => $label)
-                <x-work.chip :href="route('trips.index', $kept + ['status' => $value])" :active="$filters['status'] === $value" :count="(int) ($counts[$value] ?? 0)">{{ __($label) }}</x-work.chip>
-            @endforeach
-        </nav>
-
         <x-work.filters :action="route('trips.index')" :placeholder="__('Plate or trucker')" :search="$filters['search']"
                         :keep="['status' => $filters['status']]" :applied="$applied"
                         :clear="route('trips.index', array_filter(['status' => $filters['status']]))">
+            <x-slot:tabs>
+                <nav data-chip-row aria-label="{{ __('Trip status') }}" class="-m-1 flex gap-1 overflow-x-auto p-1 lg:flex-wrap">
+                    <x-work.chip :href="route('trips.index', $kept)" :active="! $filters['status']" :count="(int) array_sum($counts)">{{ __('All') }}</x-work.chip>
+                    @foreach (\App\Models\Trip::STATUSES as $value => $label)
+                        <x-work.chip hide-empty :href="route('trips.index', $kept + ['status' => $value])" :active="$filters['status'] === $value" :count="(int) ($counts[$value] ?? 0)">{{ __($label) }}</x-work.chip>
+                    @endforeach
+                </nav>
+            </x-slot:tabs>
             <x-work.field :label="__('Delivered from')">
                 <input type="date" name="from" value="{{ $filters['from'] }}" class="work-input">
             </x-work.field>
@@ -91,8 +92,8 @@
         @else
             @foreach ($trips->getCollection()->groupBy(fn ($trip) => substr($trip->delivery_date, 0, 10)) as $date => $day)
                 @php($when = \Illuminate\Support\Carbon::parse($date))
-                <section class="space-y-3 pt-2">
-                    <h3 class="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
+                <section class="space-y-3 pt-4">
+                    <h3 class="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
                         {{ $when->translatedFormat('l, M j') }}
                         @if ($when->isToday() || $when->isTomorrow())
                             <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ $when->isToday() ? __('Today') : __('Tomorrow') }}</span>

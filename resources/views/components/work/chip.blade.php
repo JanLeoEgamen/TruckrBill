@@ -1,15 +1,24 @@
-@props(['href', 'active' => false, 'count' => null])
+@props(['href', 'active' => false, 'count' => null, 'hideEmpty' => false])
 
-{{-- One filter of a list, inside a `data-chip-row`. A count of 0 is dimmed: nothing to see there. --}}
-<a href="{{ $href }}" @if ($active) aria-current="true" @endif
-   {{ $attributes->class([
-       'inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 dark:focus-visible:ring-gray-600',
-       'border-accent bg-accent text-accent-on' => $active,
-       'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700' => ! $active,
-       'opacity-60' => ! $active && $count === 0,
-   ]) }}>
-    {{ $slot }}
-    @if ($count !== null)
-        <span class="min-w-6 rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums {{ $active ? 'bg-white/25' : 'bg-white text-gray-900 dark:bg-gray-700 dark:text-white' }}">{{ $count }}</span>
-    @endif
-</a>
+{{-- One tab of a list, inside a `data-chip-row`. Only the chosen one has a shape, so a row of many
+     stays quiet. A count of 0 is faded: nothing to see there. With `hide-empty` (a list with many
+     statuses) it is left out instead, unless it is the chosen one. --}}
+@if (! $hideEmpty || $active || $count !== 0)
+    <a href="{{ $href }}" @if ($active) aria-current="true" @endif
+       {{ $attributes->class([
+           'inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 lg:min-h-9 dark:focus-visible:ring-gray-600',
+           'border-indigo-300 bg-indigo-50 font-semibold text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/10 dark:text-indigo-200' => $active,
+           'border-transparent font-medium hover:bg-indigo-50/70 dark:hover:bg-indigo-400/10' => ! $active,
+           'text-gray-700 dark:text-gray-200' => ! $active && $count !== 0,
+           'text-gray-400 dark:text-gray-500' => ! $active && $count === 0,
+       ]) }}>
+        {{ $slot }}
+        @if ($count !== null)
+            <span @class([
+                'text-xs tabular-nums',
+                'font-bold' => $active,
+                'text-gray-500 dark:text-gray-400' => ! $active && $count !== 0,
+            ])>{{ $count }}</span>
+        @endif
+    </a>
+@endif

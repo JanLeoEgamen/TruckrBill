@@ -20,7 +20,7 @@
                             @if ($bar['peak'])
                                 <span class="mb-1 whitespace-nowrap text-xs font-semibold text-gray-900 dark:text-white" aria-hidden="true">{{ $bar['peak'] }}</span>
                             @endif
-                            <span class="block w-full max-w-6 shrink-0 rounded-t bg-indigo-500 transition-opacity group-hover:opacity-75" style="height: {{ $bar['height'] }}%" aria-hidden="true"></span>
+                            <span class="grow-y block w-full max-w-6 shrink-0 rounded-t bg-indigo-500 transition-opacity group-hover:opacity-75" style="height: {{ $bar['height'] }}%" aria-hidden="true"></span>
                             {{-- The first bars open their note to the right and the last to the left, so it stays on the card. --}}
                             <span class="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-lg bg-gray-900 px-2 py-1 text-xs text-white group-hover:block group-focus:block dark:bg-white dark:text-gray-900 {{ $loop->index < 2 ? 'left-0' : ($loop->remaining < 2 ? 'right-0' : 'left-1/2 -translate-x-1/2') }}" aria-hidden="true">{{ $bar['label'] }}: {{ $bar['text'] }}</span>
                         </li>

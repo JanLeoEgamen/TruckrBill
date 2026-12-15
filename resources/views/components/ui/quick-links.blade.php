@@ -65,6 +65,7 @@
     {{-- mousedown.prevent: Safari does not focus a clicked link, so the focusout above would close
          the list before the click lands. --}}
     <div x-show="show" x-cloak @mousedown.prevent
+         x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
          class="absolute inset-x-0 z-40 mt-2 animate-pop overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card-lift dark:border-gray-700 dark:bg-gray-800">
         <ul id="{{ $id }}-quick-links-list" x-ref="list" data-soft-nav role="listbox" aria-label="{{ __('Pages') }}"
             class="sidebar-scroll max-h-[min(22rem,60vh)] space-y-0.5 overflow-y-auto p-2">

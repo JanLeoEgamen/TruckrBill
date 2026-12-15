@@ -49,14 +49,14 @@
         </div>
 
         {{-- Synced --}}
-        <div x-show="state === 'connected'" x-cloak>
+        <div x-show="state === 'connected'" x-cloak class="animate-fade-in">
             <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">
                 {{ __('Your notifications are sent to your chat with :app.', ['app' => $app]) }}
             </p>
         </div>
 
         {{-- Not synced: how to connect --}}
-        <div x-show="state === 'not_added'" x-cloak>
+        <div x-show="state === 'not_added'" x-cloak class="animate-fade-in">
             <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
                 @if ($googleChat['listing'])
                     <li>{{ __('Click Install :app and follow the Google page.', ['app' => $app]) }}</li>
@@ -85,7 +85,7 @@
         </div>
 
         {{-- Google or the server could not answer --}}
-        <div x-show="state === 'error'" x-cloak>
+        <div x-show="state === 'error'" x-cloak class="animate-fade-in">
             <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">
                 {{ __('We could not check your Google Chat right now. Please try again in a moment.') }}
             </p>

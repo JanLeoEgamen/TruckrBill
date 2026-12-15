@@ -16,6 +16,8 @@
  * floating away from its row. Styling of the items: "Row menu" in resources/css/app.css.
  */
 
+import { popAway } from './panel';
+
 const escapeAttr = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
 }[character]));
@@ -49,7 +51,13 @@ const close = (returnFocus = false) => {
 
     const toggle = openMenu.querySelector('[data-row-menu-toggle]');
 
-    openMenu.querySelector('[data-row-menu-panel]')?.classList.add('hidden');
+    const panel = openMenu.querySelector('[data-row-menu-panel]');
+
+    if (panel) {
+        popAway(panel);
+        panel.classList.add('hidden');
+    }
+
     toggle?.setAttribute('aria-expanded', 'false');
 
     if (returnFocus) {

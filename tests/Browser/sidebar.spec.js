@@ -29,3 +29,24 @@ test('the circle collapses and expands the sidebar, and the browser remembers', 
     await expect(name).toBeVisible();
     await expect.poll(width).toBe(open);
 });
+
+test('the highlight slides to the next page and leaves nothing behind', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await signIn(page, 'test@example.com');
+    await sidebar(page, '/roles');
+
+    // Every pill that appears in the menu is counted: it is gone again within half a second.
+    await page.evaluate(() => {
+        window.pills = 0;
+        new MutationObserver((changes) => changes.forEach((change) => change.addedNodes.forEach((node) => {
+            window.pills += node.classList?.contains('nav-slide') ? 1 : 0;
+        }))).observe(document.querySelector('#app-sidebar nav'), { childList: true });
+    });
+
+    await sidebar(page, '/users');
+
+    await expect.poll(() => page.evaluate(() => window.pills)).toBe(1);
+    await expect(page.locator('.nav-slide')).toHaveCount(0);
+    await expect(page.locator('#app-sidebar [data-arriving]')).toHaveCount(0);
+    await expect(page.locator('#app-sidebar a[aria-current="page"]')).toHaveAttribute('data-label', 'Users');
+});

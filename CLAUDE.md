@@ -69,6 +69,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
 - **Store sync never blanks a value** (`App\Support\StoreSync`): the customer list is empty in many places the seeded stores are not. Its city and province drive trip prices (`RateFinder::key` ignores "City" and ñ): a new way of writing a place there can silently change a rate.
 - Schedule CSVs from the real source **repeat a store on several rows**: that is one stop, not an error (`ScheduleImport`).
+- **Never mix inline `@php(...)` with a later `@php … @endphp` block in one Blade view**: Blade reads from the first `@php` to the first `@endphp` and the page dies with a `ParseError`. Use the block form.
 - **Never `data-columns` (or any DataTables option name) as a data attribute on a `<table>`**: DataTables reads it as configuration and the table silently never fills. PHPUnit cannot see it: open the page.
 - yajra escapes every column by default. A table whose script escapes must call `->escapeColumns([])`, or `A & E` shows as `A &amp; E`.
 - `scripts/harness.php` reads every quoted string inside `Role::PERMISSIONS` as a permission: an apostrophe in a comment there breaks it.

@@ -105,6 +105,41 @@ const showChosenChip = () => document.querySelectorAll('[data-chip-row] [aria-cu
 showChosenChip();
 document.addEventListener('soft-nav:load', showChosenChip);
 
+/* ---- search as you type --------------------------------------------------------- */
+
+// Only with a mouse or trackpad: the box is replaced by each answer, and a phone closes its keyboard
+// when that happens. There the keyboard's Search key (or the arrow button) sends it.
+const TYPING_PAUSE_MS = 350;
+let typingPause = null;
+
+document.addEventListener('input', (event) => {
+    const input = event.target;
+
+    if (!(input instanceof HTMLInputElement) || input.type !== 'search' || !input.closest('#page-root [data-in-place]')
+        || !window.matchMedia('(pointer: fine)').matches) {
+        return;
+    }
+
+    const list = input.form.getAttribute('action');
+
+    clearTimeout(typingPause);
+    typingPause = setTimeout(() => {
+        // An earlier answer may have replaced the form meanwhile; another page may be on screen by now.
+        const form = document.querySelector('#page-root [data-in-place] form[role="search"]');
+
+        if (form?.getAttribute('action') !== list) {
+            return;
+        }
+
+        form.setAttribute('data-replace', '');
+        form.requestSubmit();
+        form.removeAttribute('data-replace');
+    }, TYPING_PAUSE_MS);
+});
+
+// Sent by hand before the pause was over.
+document.addEventListener('submit', () => clearTimeout(typingPause));
+
 /* ---- dialogs ------------------------------------------------------------------- */
 
 window.addEventListener('open-modal', (event) => {
