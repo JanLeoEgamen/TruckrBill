@@ -28,6 +28,9 @@
             @if ($canEdit && $type === 'stores')
                 <x-work.button type="button" variant="secondary" id="sync-stores">{{ __('Sync') }}</x-work.button>
             @endif
+            @if ($canEdit && isset($definition['import']))
+                <x-work.button type="button" variant="secondary" id="import-records">{{ __('Import') }}</x-work.button>
+            @endif
         </x-page-header>
     </x-slot>
 
@@ -158,6 +161,10 @@
                 </form>
             </x-ui.modal>
         @endif
+
+        @isset($definition['import'])
+            @include('masterlists.partials.import', ['import' => $definition['import']])
+        @endisset
 
         <x-edit-confirmation-modal />
         <x-delete-confirmation-modal />

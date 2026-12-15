@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-14: 487 tests)
+php artisan test                      # all (baseline 2026-12-15: 557 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -64,6 +64,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
 | Store sync (add and update, a blank keeps the old value, preview, nothing removed, a repeated number, seed first, an unreadable or empty list, 403, place names with ñ price the same) | `StoreSyncTest` |
+| Import from Excel: price lists (preview saves nothing, change against new start date, one bad row stores nothing, a wrong file) and record lists (own fleet company → crew → trucks, an empty cell keeps, bad rows, two of one name); every downloaded list goes back unchanged; 403s; in a browser `rate-import.spec.js` | `RateImportTest`, `SalaryRateImportTest`, `ListImportTest` |
 | Tax codes: the loaded list, permissions per action, add / edit / delete / add again, a code in use, the trucker's dropdowns, rates and names copied onto bills and into BOS, a trucker with a missing code | `TaxCodeTest` |
 | Truck types: the loaded list, add / delete / add again, a type in use, permissions, a trip keeping its type when the truck changes, reassigning, the audit trail naming the type | `TruckTypeTest` |
 | Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them; a truck type the list lacks is added once) | `MasterlistSeederTest` |

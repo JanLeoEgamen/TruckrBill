@@ -7,6 +7,7 @@
 import DataTable from 'datatables.net-dt';
 import { initTableToolbar } from '../ui/table-toolbar';
 import { clearFields, flagFields } from '../ui/field-errors';
+import { initImportWizard } from '../ui/import-wizard';
 import { showToast } from '../ui/toast';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -275,6 +276,9 @@ const start = () => {
             runSync(false);
         });
     }
+
+    // Rates and the salary matrix: from an Excel file (the Import button and its modal).
+    initImportWizard({ name: 'import-records', send, showErrors, reload: () => table.ajax.reload() });
 
     deleteForm.addEventListener('submit', async (event) => {
         event.preventDefault();

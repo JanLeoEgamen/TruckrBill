@@ -4,6 +4,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
 use App\Http\Controllers\Masterlists\MasterlistController;
+use App\Http\Controllers\Masterlists\MasterlistImportController;
 use App\Http\Controllers\Masterlists\StoreSyncController;
 use App\Http\Controllers\Masterlists\TruckerAccountController;
 use App\Http\Controllers\ScheduleController;
@@ -79,12 +80,18 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/stores/sync', StoreSyncController::class)->name('stores.sync');
 
     // Master data: one controller for all six lists (config/masterlists.php). view / edit masterlists.
-    foreach (array_keys(config('masterlists.types')) as $type) {
+    foreach (config('masterlists.types') as $type => $definition) {
         Route::get("/{$type}", [MasterlistController::class, 'index'])->defaults('type', $type)->name("{$type}.index");
         Route::post("/{$type}", [MasterlistController::class, 'store'])->defaults('type', $type)->name("{$type}.store");
         Route::get("/{$type}/{id}/edit", [MasterlistController::class, 'edit'])->defaults('type', $type)->whereNumber('id')->name("{$type}.edit");
         Route::put("/{$type}/{id}", [MasterlistController::class, 'update'])->defaults('type', $type)->whereNumber('id')->name("{$type}.update");
         Route::delete("/{$type}/{id}", [MasterlistController::class, 'destroy'])->defaults('type', $type)->whereNumber('id')->name("{$type}.destroy");
+
+        // From an Excel file: the template to fill in, and the upload.
+        if (isset($definition['import'])) {
+            Route::get("/{$type}/import/template", [MasterlistImportController::class, 'template'])->defaults('type', $type)->name("{$type}.import.template");
+            Route::post("/{$type}/import", [MasterlistImportController::class, 'import'])->defaults('type', $type)->name("{$type}.import");
+        }
     }
 
     // Tax codes: a list of its own under the System Configuration permissions (view / edit settings).

@@ -138,23 +138,29 @@ return [
 
     'truckers.index' => $masterlist('Truckers', 'Add trucker', 'Sample Trucking', 'TST',
         ['Let them sign in', 'Accounts on a row says who signs in for that company. Those people only see their own trips and bills.', 'Accounts', ['list', 'Sample Trucking', 'row', ['Sample Trucking|TST'], null], 'edit users'],
-        ['Our own trucks', 'Your own company is not listed here: it is on the Internal truckers tab. To move a company there, press Edit and set Fleet to Internal.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists']),
+        ['Our own trucks', 'Your own company is not listed here: it is on the Internal truckers tab. To move a company there, press Edit and set Fleet to Internal.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import truckers', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
     'internal-truckers.index' => $masterlist('Internal truckers', 'Add internal trucker', 'Own Fleet', 'OWN',
-        ['How their trips work', 'Trips of these companies need no confirmation, and the driver and helpers are paid from the Salary matrix. To move a company to Truckers, press Edit and set Fleet to Outside.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists']),
+        ['How their trips work', 'Trips of these companies need no confirmation, and the driver and helpers are paid from the Salary matrix. To move a company to Truckers, press Edit and set Fleet to Outside.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import internal truckers', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
-    'trucks.index' => $masterlist('Trucks', 'Add truck', 'NAB 5678', 'L300'),
+    'trucks.index' => $masterlist('Trucks', 'Add truck', 'NAB 5678', 'L300',
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import trucks', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
-    'drivers.index' => $masterlist('Drivers and crew', 'Add driver', 'Juan Cruz', 'Driver'),
+    'drivers.index' => $masterlist('Drivers and crew', 'Add driver', 'Juan Cruz', 'Driver',
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import drivers and crew', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
     'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila',
         ['Get them from the customer list', 'Sync adds new stores from the company customer list and updates yours. It says what will change before you confirm, and a blank there never erases anything here.', 'Sync', ['card', 'Sync stores', null, ['To add|12', 'To update|5'], null], 'edit masterlists']),
 
     'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
-        ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists']),
+        ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import rates', null, ['To add|12', 'Prices to change|5'], null], 'edit masterlists']),
 
     'salary-rates.index' => $masterlist('Salary matrix', 'Add salary rate', 'Cavite, ELF', '₱750.00',
-        ['How a trip is matched', 'To can be a store name, city, province or area, tried in that order. A trip takes the highest amount of its stores.', 'Search', ['list', 'Cavite', 'top', ['Cavite|Driver ₱750.00'], null]]),
+        ['How a trip is matched', 'To can be a store name, city, province or area, tried in that order. A trip takes the highest amount of its stores.', 'Search', ['list', 'Cavite', 'top', ['Cavite|Driver ₱750.00'], null]],
+        ['Add many at once', 'Import takes an Excel file: download the current salary rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import salary rates', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
     'crew-pay.index' => [
         'title' => 'Crew Pay',

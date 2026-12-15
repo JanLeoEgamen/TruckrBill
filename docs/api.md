@@ -219,6 +219,19 @@ Fields: `type` (`VAT` or `Withholding`), `code` (unique, stored upper case), `de
 
 A store is matched by `code` = `customer_number`: new numbers are added, known ones updated from `bos_customer_name` (name), `ship_to_address` (address), `city`, `province`, `bos_location` (location) and `distribution_channel` (sale type). A blank (or `-`) in the list keeps what the store has. No store is removed, and a deleted one stays deleted.
 
+**Import from an Excel file** — permission `edit masterlists` (an import 20 a minute):
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /truckers/import/template` `` · `` `GET /internal-truckers/import/template` `` · `` `GET /trucks/import/template` `` · `` `GET /drivers/import/template` `` · `` `GET /rates/import/template` `` · `` `GET /salary-rates/import/template` `` | Download `.xlsx`: sheets *Instructions*, the data sheet (named as the page's title), *Lists* (the dropdowns). `current=1` fills it with what is there now. |
+| `` `POST /truckers/import` `` · `` `POST /internal-truckers/import` `` · `` `POST /trucks/import` `` · `` `POST /drivers/import` `` · `` `POST /rates/import` `` · `` `POST /salary-rates/import` `` | `file` (`.xlsx`, ≤ 2 MB, ≤ 5,000 rows), `preview=1` only says what would change. Answers `{status,message,details:[[record, change]]}` (`details` only for a preview, ≤ 100 lines). 422 with `errors.file`, one line per bad row: then nothing is saved. |
+
+**Truckers, internal truckers, trucks, drivers and crew:** the columns are the list's form fields (not *Fleet*), checked by the same rules; dropdown fields are typed as their name (truckers and drivers also by code). Rows are matched by code / plate number: a match changes what differs, any other row is new. An empty cell keeps what is there. 422 for a deleted code or plate, a company that is on the other truckers page, or a name that fits two records. A file never deletes and never moves a company between the two pages; a new one takes the page's fleet.
+
+Rate columns: Depot, Truck type (both by name, must exist), Area, Province, City, Price per trip (≥ 1), Starts on (a date cell, `YYYY-MM-DD` or `M/D/YYYY`). A row whose depot, truck type, area, province, city and start date match a stored rate (places compared as `RateFinder::key` does) changes its price; any other row is a new rate, which needs a Province or an Area (a City needs its Province).
+
+Salary matrix columns: From (depot), Truck type, To (required), Driver pay per trip, Crew pay per trip (both required, ≥ 0), Starts on. The same depot, truck type, destination (compared as `SalaryFinder::key` does) and start date change the amounts; any other row is new. In both, nothing is deleted and no trip is repriced.
+
 **Trucker sign-ins** — permission `edit users` (and `AccessGuard` must cover the account):
 
 | Endpoint | Notes |

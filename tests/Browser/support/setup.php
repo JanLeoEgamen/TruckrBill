@@ -48,6 +48,17 @@ $trip = DB::table('trips')->insertGetId([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// One price and one salary rate (rate-import.spec.js): downloaded and sent back.
+DB::table('rates')->insert([
+    'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'province' => 'Cavite',
+    'amount' => 4400, 'effective_date' => '2025-10-01', 'created_at' => now(), 'updated_at' => now(),
+]);
+
+DB::table('salary_rates')->insert([
+    'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'destination' => 'Cavite',
+    'driver_pay' => 750, 'crew_pay' => 500, 'effective_date' => '2025-10-01', 'created_at' => now(), 'updated_at' => now(),
+]);
+
 // Two more waiting trips, one without a rate, confirmed together (trips-bulk.spec.js).
 foreach ([2 => 4400, 3 => null] as $days => $rate) {
     DB::table('trips')->insert([

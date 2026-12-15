@@ -16,9 +16,17 @@
 //            default: chosen in the add form, and stored when the field is left empty
 //   upper    columns kept in upper case, besides plate_number and code
 //   revive   a unique column: adding the value of a deleted record brings that record back
+//   import   the App\Support\ExcelImport of the list: it gets an Import (from Excel) button
 //            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
 // No closures: `php artisan config:cache` cannot store them.
+
+use App\Support\DriverImport;
+use App\Support\InternalTruckerImport;
+use App\Support\RateImport;
+use App\Support\SalaryRateImport;
+use App\Support\TruckerImport;
+use App\Support\TruckImport;
 
 // The fields of a trucking company, outside or our own.
 $trucker = [
@@ -42,20 +50,20 @@ return [
 
         // Truckers and internal truckers are one table, split by `fleet`.
         'truckers' => [
-            'table' => 'truckers', 'title' => 'Truckers', 'singular' => 'Trucker', 'order' => 'company_name',
+            'table' => 'truckers', 'title' => 'Truckers', 'singular' => 'Trucker', 'order' => 'company_name', 'import' => TruckerImport::class,
             'split' => ['fleet', 'Internal', false],
             'fields' => $trucker + ['fleet' => $fleet + ['default' => 'Outside']],
         ],
 
         // Our own trucks: paid from the salary matrix, and their trips need no confirmation.
         'internal-truckers' => [
-            'table' => 'truckers', 'title' => 'Internal truckers', 'singular' => 'Internal trucker', 'order' => 'company_name',
+            'table' => 'truckers', 'title' => 'Internal truckers', 'singular' => 'Internal trucker', 'order' => 'company_name', 'import' => InternalTruckerImport::class,
             'split' => ['fleet', 'Internal', true],
             'fields' => $trucker + ['fleet' => $fleet + ['default' => 'Internal']],
         ],
 
         'trucks' => [
-            'table' => 'trucks', 'title' => 'Trucks', 'singular' => 'Truck', 'order' => 'plate_number',
+            'table' => 'trucks', 'title' => 'Trucks', 'singular' => 'Truck', 'order' => 'plate_number', 'import' => TruckImport::class,
             'fields' => [
                 'plate_number' => ['label' => 'Plate number', 'type' => 'text', 'rules' => 'required|string|max:20', 'list' => true, 'unique' => true],
                 'trucker_id' => ['label' => 'Trucker', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truckers', 'company_name']],
@@ -67,7 +75,7 @@ return [
         ],
 
         'drivers' => [
-            'table' => 'drivers', 'title' => 'Drivers and crew', 'singular' => 'Driver', 'order' => 'name',
+            'table' => 'drivers', 'title' => 'Drivers and crew', 'singular' => 'Driver', 'order' => 'name', 'import' => DriverImport::class,
             'fields' => [
                 'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|string|max:30', 'list' => true, 'unique' => true],
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:150', 'list' => true],
@@ -92,7 +100,7 @@ return [
         ],
 
         'rates' => [
-            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true,
+            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true, 'import' => RateImport::class,
             'fields' => [
                 'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
                 'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
@@ -106,7 +114,7 @@ return [
 
         // Driver and crew pay of our own trucks, per trip.
         'salary-rates' => [
-            'table' => 'salary_rates', 'title' => 'Salary matrix', 'singular' => 'Salary rate', 'order' => 'destination', 'paged' => true,
+            'table' => 'salary_rates', 'title' => 'Salary matrix', 'singular' => 'Salary rate', 'order' => 'destination', 'paged' => true, 'import' => SalaryRateImport::class,
             'fields' => [
                 'depot_id' => ['label' => 'From (depot)', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
                 'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
