@@ -19,6 +19,9 @@ class ImportSalaryMatrix extends Command
 
     protected $description = 'Import the driver and crew salary matrix of our own trucks';
 
+    // The name MasterlistSeeder looks for. The command itself takes any file.
+    public const FILE = 'table eggs salary matrix.xlsx';
+
     public function handle(): int
     {
         $file = $this->argument('file');

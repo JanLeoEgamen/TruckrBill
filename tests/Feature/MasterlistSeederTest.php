@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Console\Commands\ImportMasterData;
+use App\Console\Commands\ImportSalaryMatrix;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,27 @@ class MasterlistSeederTest extends TestCase
         $this->assertSame(['Abc Logistics'], DB::table('truckers')->pluck('company_name')->all());
     }
 
+    public function test_a_seed_loads_the_salary_matrix_and_keeps_a_change_made_in_the_app(): void
+    {
+        $this->spreadsheets();
+        $this->seed(DatabaseSeeder::class);
+        $this->assertDatabaseCount('salary_rates', 0);
+
+        // Added later: a database seeded before gets it on the next seed.
+        $this->salaryMatrix();
+        $this->seed(DatabaseSeeder::class);
+
+        $rate = DB::table('salary_rates')->sole();
+        $this->assertSame(['Imus', 600.0], [$rate->destination, (float) $rate->driver_pay]);
+        // The depot the master data made is used, not a second one.
+        $this->assertSame(1, DB::table('depots')->where('name', 'STA ROSA')->count());
+
+        DB::table('salary_rates')->update(['driver_pay' => 700]);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertEquals(700, DB::table('salary_rates')->value('driver_pay'));
+    }
+
     public function test_without_the_spreadsheets_the_seed_still_runs(): void
     {
         $this->artisan('db:seed')
@@ -95,6 +117,13 @@ class MasterlistSeederTest extends TestCase
 
         $this->workbook(ImportMasterData::STORES, [
             'customers' => [['customer_number', 'customer_name'], ['1001', 'Corner Store']],
+        ]);
+    }
+
+    private function salaryMatrix(): void
+    {
+        $this->workbook(ImportSalaryMatrix::FILE, [
+            'matrix' => [['Driver (Elf Truck)'], ['From\To', 'Imus'], ['DC Sta Rosa', '600']],
         ]);
     }
 

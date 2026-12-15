@@ -19,13 +19,13 @@ and add a line to `docs/changelog.md`.** Do not wait to be asked.
 ```
 composer install && npm install
 cp .env.example .env && php artisan key:generate
-php artisan migrate --seed          # owner = SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD in .env; local also gets test@example.com / password (Super Admin); master data too if the 2 spreadsheets are in storage/app/private/masterlist/
+php artisan migrate --seed          # owner = SEED_OWNER_EMAIL / SEED_OWNER_PASSWORD in .env; local also gets test@example.com / password (Super Admin); master data and salary matrix too if the 3 spreadsheets are in storage/app/private/masterlist/
 php artisan storage:link            # needed for the uploaded logo
 composer dev                        # server + queue worker (notifications,default) + pail logs + vite
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
 php artisan truckrbill:import-salary <file.xlsx> [--from=Y-m-d] [--dry-run] # driver and crew pay of our own trucks
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 557 tests)
+php artisan test                    # PHPUnit (baseline: 558 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 php scripts/harness.php             # docs-drift check + tests;  --docs = drift only

@@ -17,8 +17,9 @@ return [
         'last_name' => env('SEED_OWNER_LAST_NAME', 'Account'),
     ],
 
-    // The folder with truckrbill_masterlist.xlsx and "DIR LIST v2.xlsx" (MasterlistSeeder). The
-    // default is ignored by git. Set it to an empty value to seed no master data.
+    // The folder with truckrbill_masterlist.xlsx, "DIR LIST v2.xlsx" and "table eggs salary
+    // matrix.xlsx" (MasterlistSeeder). The default is ignored by git. Set it to an empty value to
+    // seed no master data.
     'masterlist_folder' => env('SEED_MASTERLIST_FOLDER', storage_path('app/private/masterlist')),
 
 ];

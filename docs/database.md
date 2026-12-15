@@ -88,7 +88,7 @@ bills 1─* trips, bill_events
 
 `DatabaseSeeder` also runs `BusinessRoleSeeder`: the job roles (only the missing ones) and the five depots with their profit centers. It also takes `view trips` / `view bills` off the *Trucker* role if someone added them.
 
-`DatabaseSeeder` ends with `MasterlistSeeder`: when `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx` are in `storage/app/private/masterlist/` (ignored by git; another folder: `SEED_MASTERLIST_FOLDER`, empty = off) it runs the import below. Without the files it warns and carries on. It only loads when there are no truckers and no stores, so seeding again never overwrites a change made in the app.
+`DatabaseSeeder` ends with `MasterlistSeeder`: when `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx` are in `storage/app/private/masterlist/` (ignored by git; another folder: `SEED_MASTERLIST_FOLDER`, empty = off) it runs the import below. It then loads the salary matrix from `table eggs salary matrix.xlsx` in the same folder (`truckrbill:import-salary`, start date 1 January of that year). Without the files it warns and carries on. The master data only loads when there are no truckers and no stores, the salary matrix only when `salary_rates` is empty, so seeding again never overwrites a change made in the app.
 
 **Starting data** comes from the spreadsheets: `php artisan truckrbill:import <folder> [--dry-run]` reads `truckrbill_masterlist.xlsx` and `DIR LIST v2.xlsx`. It matches by code / plate / name, so it can be run again. It imports no users or PINs.
 
