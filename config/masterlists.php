@@ -33,8 +33,7 @@ return [
                 'bos_code' => ['label' => 'BOS code', 'type' => 'text', 'rules' => 'nullable|string|max:40'],
                 'vat_code_id' => ['label' => 'VAT code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'VAT'], 'with' => 'description'],
                 'wtax_code_id' => ['label' => 'Withholding tax code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'Withholding'], 'with' => 'description'],
-                'gl_account_number' => ['label' => 'GL account number', 'type' => 'text', 'rules' => 'nullable|string|max:30'],
-                'gl_account_description' => ['label' => 'GL account name', 'type' => 'text', 'rules' => 'nullable|string|max:100'],
+                'gl_account_id' => ['label' => 'GL account', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['gl_accounts', 'account_number'], 'with' => 'name'],
             ],
         ],
 
@@ -96,6 +95,16 @@ return [
             ],
         ],
 
+        // Picked by truckers, tax codes and bill charges ("What is it for?"). BOS gets the number.
+        'gl-accounts' => [
+            'table' => 'gl_accounts', 'title' => 'GL accounts', 'singular' => 'GL account', 'order' => 'account_number',
+            'revive' => 'account_number',
+            'fields' => [
+                'account_number' => ['label' => 'GL account number', 'type' => 'text', 'rules' => 'required|string|max:30', 'list' => true, 'unique' => true],
+                'name' => ['label' => 'GL account name', 'type' => 'text', 'rules' => 'required|string|max:150', 'list' => true],
+            ],
+        ],
+
         // Rates are priced per depot and truck type.
         'truck-types' => [
             'table' => 'truck_types', 'title' => 'Truck types', 'singular' => 'Truck type', 'order' => 'name',
@@ -118,7 +127,7 @@ return [
                 'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|string|max:20', 'list' => true, 'unique' => true],
                 'description' => ['label' => 'Description', 'type' => 'text', 'rules' => 'required|string|max:100', 'list' => true],
                 'rate' => ['label' => 'Rate (%)', 'type' => 'number', 'rules' => 'required|numeric|between:0,100', 'list' => true],
-                'gl_account_number' => ['label' => 'GL account number', 'type' => 'text', 'rules' => 'nullable|string|max:30', 'list' => true],
+                'gl_account_id' => ['label' => 'GL account', 'type' => 'select', 'rules' => 'nullable|integer', 'list' => true, 'from' => ['gl_accounts', 'account_number'], 'with' => 'name'],
                 'vat_relief' => ['label' => 'VAT relief', 'type' => 'text', 'rules' => 'nullable|string|max:30'],
                 'vat_relief_category' => ['label' => 'VAT relief category', 'type' => 'text', 'rules' => 'nullable|string|max:60'],
             ],
@@ -127,6 +136,7 @@ return [
 
     // A record that others point at cannot be deleted: type => [[table, column, what it is], ...].
     'in_use' => [
+        'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it']],
         'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'trucks' => [['trips', 'truck_id', 'trips']],

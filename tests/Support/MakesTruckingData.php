@@ -7,6 +7,13 @@ use Illuminate\Support\Facades\DB;
 // A small trucking world: one depot, one VAT trucker with one L300, two stores and their prices.
 trait MakesTruckingData
 {
+    // A GL account by its name, made once; its number is made up from the name.
+    protected function glAccount(string $name): int
+    {
+        return (int) (DB::table('gl_accounts')->where('name', $name)->value('id')
+            ?? DB::table('gl_accounts')->insertGetId(['name' => $name, 'account_number' => (string) crc32($name), 'created_at' => now(), 'updated_at' => now()]));
+    }
+
     protected int $depotId;
 
     protected int $truckerId;

@@ -135,6 +135,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');
         Route::delete('/trips/{trip}', [BillController::class, 'removeTrip'])->whereNumber('trip')->name('trips.destroy');
         Route::post('/adjustment', [BillController::class, 'adjustment'])->name('adjustment');
+        Route::post('/charges', [BillController::class, 'addCharge'])->name('charges.store');
+        Route::delete('/charges/{charge}', [BillController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
 
         foreach (array_keys(BillFlow::STEPS) as $step) {
             Route::post("/{$step}", [BillController::class, 'step'])->defaults('step', $step)->name($step);

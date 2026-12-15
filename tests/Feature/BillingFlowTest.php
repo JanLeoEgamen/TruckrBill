@@ -87,6 +87,7 @@ class BillingFlowTest extends TestCase
         // 11. BOS file, RFP number, release.
         $rows = BosExport::rows();
         $this->assertCount(2, $rows);
+        $this->assertStringStartsWith('TST000001 12/04/2026 - 12/04/2026', $rows[1][10]);
         $this->assertSame('TST000001', $rows[1][19]);
         $this->assertEquals(4400, $rows[1][12]);
         $this->actingAs($finance)->get(route('bills.bos-export'))->assertOk()->assertDownload();
@@ -350,6 +351,82 @@ class BillingFlowTest extends TestCase
             $this->get(route('bills.index'))->assertOk()->assertDontSee('TST000001');
             $this->get(route('trips.index'))->assertOk()->assertDontSee('ABC 1234');
         }
+    }
+
+    public function test_charges_change_the_total_but_no_tax_in_any_status(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $logistics = $this->person('Logistics');
+        $before = DB::table('bills')->find($billId);
+
+        $this->actingAs($logistics)->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Toll fee'), 'kind' => 'add', 'amount' => '500'])->assertSessionHasNoErrors();
+        $this->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Penalty'), 'kind' => 'deduct', 'amount' => '120.50'])->assertSessionHasNoErrors();
+
+        $bill = DB::table('bills')->find($billId);
+        $this->assertEquals(379.5, $bill->charges_amount);
+        $this->assertEquals($before->total + 379.5, $bill->total);
+        $this->assertEquals($before->vat_amount, $bill->vat_amount);
+        $this->assertEquals($before->wtax_amount, $bill->wtax_amount);
+        $this->get(route('bills.show', $billId))->assertOk()->assertSee('Toll fee')->assertSee('−₱120.50', false)->assertSee('Add charge');
+
+        // An archived bill has no trips left: a charge must not wipe its subtotal.
+        DB::table('trips')->where('bill_id', $billId)->update(['bill_id' => null]);
+        DB::table('bills')->where('id', $billId)->update(['status' => 'archived']);
+        $toll = DB::table('bill_charges')->where('description', 'Toll fee')->value('id');
+        $this->delete(route('bills.charges.destroy', [$billId, $toll]))->assertSessionHasNoErrors();
+
+        $bill = DB::table('bills')->find($billId);
+        $this->assertEquals(1000, $bill->subtotal);
+        $this->assertEquals($before->total - 120.5, $bill->total);
+        $this->assertSame(['Charge removed', 'Charge added'], DB::table('bill_events')->where('bill_id', $billId)->orderByDesc('id')->limit(2)->pluck('action')->all());
+    }
+
+    public function test_a_charge_is_refused_below_zero_or_without_permission(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $logistics = $this->person('Logistics');
+        $total = DB::table('bills')->value('total');
+
+        $this->actingAs($logistics)->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Too much'), 'kind' => 'deduct', 'amount' => '999999'])->assertSessionHasErrors('bill');
+        $this->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Nothing'), 'kind' => 'add', 'amount' => '0'])->assertSessionHasErrors('amount');
+        $this->delete(route('bills.charges.destroy', [$billId, 999]))->assertSessionHasErrors('bill');
+        $this->assertDatabaseCount('bill_charges', 0);
+        $this->assertEquals($total, DB::table('bills')->value('total'));
+
+        $this->actingAs($this->person('Finance'));
+        $this->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Toll'), 'kind' => 'add', 'amount' => '1'])->assertForbidden();
+        $this->delete(route('bills.charges.destroy', [$billId, 1]))->assertForbidden();
+        $this->get(route('bills.show', $billId))->assertOk()->assertDontSee(route('bills.charges.store', $billId));
+    }
+
+    public function test_each_charge_goes_to_bos_as_its_own_untaxed_line(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $this->actingAs($this->person('Logistics'));
+        $this->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Deduction'), 'kind' => 'deduct', 'amount' => '50']);
+        $this->post(route('bills.charges.store', $billId), ['gl_account_id' => $this->glAccount('Toll'), 'kind' => 'add', 'amount' => '80', 'remarks' => 'SLEX both ways']);
+        $this->get(route('bills.show', $billId))->assertOk()->assertSee('SLEX both ways');
+        DB::table('bills')->where('id', $billId)->update(['status' => 'for_process']);
+        $hauling = DB::table('gl_accounts')->insertGetId(['account_number' => '56001010', 'name' => 'HAULING FEES']);
+        DB::table('truckers')->update(['gl_account_id' => $hauling]);
+
+        $rows = BosExport::rows();
+
+        $this->assertCount(4, $rows);
+        $this->assertEquals([1000, 0], [$rows[1][12], $rows[1][13]]);
+        $this->assertEquals([0, 50], [$rows[2][12], $rows[2][13]]);
+        $this->assertEquals([80, 0], [$rows[3][12], $rows[3][13]]);
+        $this->assertSame(['', 'IC150', 'VATIX'], [$rows[2][0], $rows[2][9], $rows[2][17]]);
+
+        // Remarks: the bill and its billing period. Item Remarks names each charge.
+        $number = DB::table('bills')->value('number');
+        $this->assertStringStartsWith($number . ' 12/04/2026 - 12/04/2026', $rows[1][10]);
+        $this->assertSame($rows[1][10], $rows[2][10]);
+        $this->assertSame($rows[1][10] . '; SLEX both ways', $rows[3][10]);
+        $this->assertSame([$number, $number . ' Deduction', $number . ' Toll'], [$rows[1][19], $rows[2][19], $rows[3][19]]);
+
+        // GL Account: the trucker's on the trip line, the picked account on a charge line.
+        $this->assertSame(['56001010', (string) crc32('Deduction'), (string) crc32('Toll')], [$rows[1][11], $rows[2][11], $rows[3][11]]);
     }
 
     private function period(): array

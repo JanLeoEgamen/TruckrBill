@@ -10,6 +10,8 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 ## [Unreleased]
 
+- feat: **a GL account is a number and a name, and is picked from a dropdown.** *Truckers* and *Internal truckers* (two typed fields before) and *Tax Codes* (a typed number) now choose a GL account from Master Data → GL accounts, shown as *number - name*, as does a charge's *What is it for?*. The number is the *GL Account* of a BOS line (a charge made before keeps its name there). An account in use cannot be deleted. The import adds the accounts its sheet names. — `config/{masterlists,guides}`, `Masterlist`, `ReadsCharge`, `Bill`, `BosExport`, `ImportMasterData`, tests; api, database, plan, architecture
+- schema: `gl_accounts.account_number` (name no longer unique), `gl_account_id` on `truckers` and `tax_codes` in place of the typed columns, `bill_charges.gl_account`. **Run `php artisan migrate`.**
 - feat: on phones and tablets the top bar, with its logo and buttons, gets smaller once the page is scrolled and is full size again only at the top. — `ui/sidebar.js`, `app.css`; frontend
 
 - feat: on phones and tablets the bottom bar slides away while you scroll down a page and returns when you scroll up (the *Add* button moves into its room). — `ui/sidebar.js`, `app.css`; frontend
@@ -23,9 +25,24 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 - fix (test): `master-data-panel.spec.js` counted the Truckers page's own first fade when it came late, and failed. It now waits for that fade to finish. — `tests/Browser`; testing
 
+- feat: **a GL account is only a label** (the separate number is gone): it names the charge and is the *GL Account* of its BOS line. — `config/{masterlists,audit,guides}`, `ReadsCharge`, `MasterlistController`, `BosExport`, `GlAccountTest`; database, plan
+- schema: `gl_accounts.code` and `bill_charges.gl_account` dropped, `gl_accounts.name` unique. **Run `php artisan migrate`.**
+
+- feat: **GL accounts list.** A new Master Data list (name and number) that you can add to, edit and delete from. *What is it for?* on a charge is now a dropdown of it (before: free text), and the number is the *GL Account* of the charge's BOS line. Charges made before keep their text there. — `config/{masterlists,audit,guides}`, `ReadsCharge`, `Bill`, `BosExport`, `components/work/charges`, `GlAccountTest`; api, database, plan, testing, frontend, known-issues
+- schema: new table `gl_accounts`, `bill_charges.gl_account`. **Run `php artisan migrate`.**
+
 - feat: the colour theme picker offers **shades of green only** (14 solid: Emerald, Green, Lime, Olive, Sage, Pine, Forest, Bottle, Jade, Shamrock, Kelly, Fern, Moss, Avocado; 9 gradients: Citrus, Woodland, Meadow, Rainforest, Evergreen, Lagoon, Spring, Matcha, Eucalyptus); every other colour and Ink were removed. A saved theme that was removed reads as Emerald. — `config/themes.php`, `config/guides.php`, `ThemeTest`, docs/frontend.md
+- feat: **optional remarks on a charge**, shown under its name, kept in the history and added to the *Remarks* of its BOS line. — `ReadsCharge`, `Bill`, `BosExport`, `components/work/charges`, `BillingFlowTest`; api, database, plan
+- schema: `bill_charges.remarks`. **Run `php artisan migrate`.**
+
+- feat: **a charge's *What is it for?* is the GL Account of its BOS line** (before: the trucker's GL account). Trip lines are unchanged. — `BosExport`, `BillingFlowTest`; plan, known-issues
+- feat: **each charge is its own line in the BOS file** (before: one net line per bill), with its name, and the incident type if it came from a report, in *Item Remarks*. — `BosExport`, `BillingFlowTest`, `IncidentTest`; plan, known-issues
+- feat: **the BOS file's *Remarks* carries the billing period** after the bill number (`ADRT000003 12/03/2026 - 12/06/2026 Payable to ...`), on the charges line too. — `BosExport`, `BillingFlowTest`; plan
 - feat: **a more balanced Bills page.** The stage chips are an even grid (3, 4 or 6 across; one scrolling row on a phone), bill rows line up in columns under a header band on wide screens, and a bill of one day shows one date. Shared by the work lists: the search box is a white pill that fills the row, chip counts are gray badges, and header buttons wrap instead of squeezing their words. — `bills/index`, `components/work/{chip,filters}`, `components/page-header`; frontend, CLAUDE.md
 - fix (error, found while making the change above): the Bills page answered 500 (`ParseError ... unexpected token "endforeach"`). Cause: an inline `@php(...)` before a `@php … @endphp` block in the same view. Fixed by writing both as blocks.
+
+- feat: **charges on a bill.** *Add charge* in the *Amount* card (charges listed with +/−, the total and withholding in one highlighted panel) adds or deducts a named amount, and the x beside it removes it, in any status (`adjust bills`). No VAT or withholding on it; the total cannot go below zero; each change is in the history. The BOS file gets an extra line per bill with charges, under the exempt codes. — `BillController`, `Bill`, `BosExport`, `bills/show`, `config/{audit,guides}`, `BillingFlowTest`; api, security, database, plan, testing, known-issues
+- schema: new table `bill_charges`, `bills.charges_amount`. **Run `php artisan migrate`.**
 
 - feat: **the highlight slides in the Master Data panel too**, as in the sidebar, both as the side panel and as the row of pills (off with reduced motion). — `ui/nav-slide.js` (`slideTabs`), `ui/soft-nav.js`, `app.css`, `master-data-panel.spec.js`; frontend
 

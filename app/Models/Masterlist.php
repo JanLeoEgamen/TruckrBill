@@ -117,7 +117,7 @@ class Masterlist
             $query = DB::table($table)->where($column, $id);
 
             // Master data that was deleted no longer counts.
-            if (in_array($table, ['truckers', 'trucks', 'drivers', 'rates'], true)) {
+            if (in_array($table, ['truckers', 'trucks', 'drivers', 'rates', 'tax_codes'], true)) {
                 $query->whereNull('deleted_at');
             }
 
@@ -136,7 +136,8 @@ class Masterlist
             ->distinct()->orderBy($column)->pluck($column, $column)->all();
     }
 
-    // id => name, for a dropdown. $where narrows the rows; $with adds a second column: "code - description".
+    // id => name, for a dropdown. $where narrows the rows; $with adds a second column: "code - description"
+    // (an empty one is left out).
     public static function options(string $table, string $label, array $where = [], ?string $with = null): array
     {
         $query = DB::table($table)->whereNull('deleted_at')->where($where)->orderBy($label);
@@ -146,7 +147,7 @@ class Masterlist
         }
 
         return $query->get(['id', $label, $with])
-            ->mapWithKeys(fn (object $row) => [$row->id => $row->{$label} . ' - ' . $row->{$with}])
+            ->mapWithKeys(fn (object $row) => [$row->id => implode(' - ', array_filter([$row->{$label}, $row->{$with}], fn ($part) => (string) $part !== ''))])
             ->all();
     }
 }

@@ -140,6 +140,8 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate`. Only a *Returned* bill. |
 | `` `DELETE /bills/{id}/trips/{trip}` `` | `adjust bills` | Only a *Returned* bill; the trip can be billed again. |
 | `` `POST /bills/{id}/adjustment` `` | `adjust bills` | `adjustment_amount`, `adjustment_remarks`. Recorded beside the total. |
+| `` `POST /bills/{id}/charges` `` | `adjust bills` | `gl_account_id` (a GL account), `kind` (`add` / `deduct`), `amount` (0.01 to 99,999,999, 2 decimals), optional `remarks` (≤ 255). Any status. No tax; refused if the total would go below zero. |
+| `` `DELETE /bills/{id}/charges/{charge}` `` | `adjust bills` | Any status. |
 
 ## Master data — `view masterlists` (page and feed), `edit masterlists` (the rest)
 
@@ -153,11 +155,14 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | Stores (paged by the server) | `` `GET /stores` `` · `` `POST /stores` `` · `` `GET /stores/{id}/edit` `` · `` `PUT /stores/{id}` `` · `` `DELETE /stores/{id}` `` |
 | Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
 | Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
+| GL accounts | `` `GET /gl-accounts` `` · `` `POST /gl-accounts` `` · `` `GET /gl-accounts/{id}/edit` `` · `` `PUT /gl-accounts/{id}` `` · `` `DELETE /gl-accounts/{id}` `` |
 | Truck types | `` `GET /truck-types` `` · `` `POST /truck-types` `` · `` `GET /truck-types/{id}/edit` `` · `` `PUT /truck-types/{id}` `` · `` `DELETE /truck-types/{id}` `` |
 
 Trucks and rates post `truck_type_id` (required; an id of a truck type that is not deleted, else 422). A truck type has one field, `name` (unique, stored upper case); one that trucks, rates or trips use cannot be deleted (422), and adding a deleted name again brings it back.
 
-Truckers post `vat_code_id` and `wtax_code_id` (optional; an id of a tax code of that type, else 422).
+Truckers post `vat_code_id` and `wtax_code_id` (optional; an id of a tax code of that type, else 422) and `gl_account_id` (optional; a GL account that is not deleted).
+
+A GL account posts `account_number` (≤ 30, unique) and `name` (≤ 150), both required. One that truckers or tax codes use cannot be deleted (422); adding a deleted number again brings it back.
 
 ## Tax codes — `view settings` (page and feed), `edit settings` (the rest)
 
@@ -167,7 +172,7 @@ The same AJAX CRUD and view as the master lists, on a page of its own (`TaxCodeC
 |---|---|
 | Tax codes | `` `GET /tax-codes` `` · `` `POST /tax-codes` `` · `` `GET /tax-codes/{id}/edit` `` · `` `PUT /tax-codes/{id}` `` · `` `DELETE /tax-codes/{id}` `` |
 
-Fields: `type` (`VAT` or `Withholding`), `code` (unique, stored upper case), `description`, `rate` (0–100), `gl_account_number?`, `vat_relief?`, `vat_relief_category?`. A code a trucker uses cannot be deleted or change its type (422). Adding a deleted code again brings it back.
+Fields: `type` (`VAT` or `Withholding`), `code` (unique, stored upper case), `description`, `rate` (0–100), `gl_account_id?` (a GL account), `vat_relief?`, `vat_relief_category?`. A code a trucker uses cannot be deleted or change its type (422). Adding a deleted code again brings it back.
 
 **Store sync** — permission `edit masterlists`, 10 a minute:
 

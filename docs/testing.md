@@ -52,8 +52,9 @@ npm run test:browser                  # builds the assets, then the browser test
 
 | Area | Tests |
 |---|---|
-| Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company | `BillingFlowTest` |
+| Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
 | Rate rules and effective dates, upload checks and repeated rows, decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
+| GL accounts: add, edit, delete, the charge dropdown, the copy kept on a charge, 403 without `edit masterlists` | `GlAccountTest` |
 | The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |

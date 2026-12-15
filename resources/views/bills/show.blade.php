@@ -143,15 +143,33 @@
             <div class="space-y-4">
                 <x-work.card :title="__('Amount')">
                     <dl class="space-y-2 text-sm text-gray-600 dark:text-gray-300">
-                        <div class="flex justify-between"><dt>{{ $bill->is_vat ? __('VATable amount') : __('VAT exempt amount') }}</dt><dd class="tabular-nums">{{ $money($bill->subtotal) }}</dd></div>
-                        <div class="flex justify-between"><dt>{{ $bill->is_vat ? __('VAT :rate%', ['rate' => (float) $bill->vat_rate]) : __('VAT (exempt trucker)') }}</dt><dd class="tabular-nums">{{ $money($bill->vat_amount) }}</dd></div>
-                        <div class="flex justify-between border-t border-gray-100 pt-2 text-lg font-bold text-gray-900 dark:border-gray-700 dark:text-white"><dt>{{ __('Total') }}</dt><dd class="tabular-nums">{{ $money($bill->total) }}</dd></div>
-                        <div class="flex justify-between text-xs"><dt>{{ __('Withholding tax :rate%', ['rate' => (float) $bill->wtax_rate]) }}</dt><dd class="tabular-nums">{{ $money($bill->wtax_amount) }}</dd></div>
-                        @if ((float) $bill->adjustment_amount !== 0.0)
-                            <div class="flex justify-between"><dt>{{ __('Adjustment') }}</dt><dd class="tabular-nums">{{ $money($bill->adjustment_amount) }}</dd></div>
-                            <p class="text-xs">{{ $bill->adjustment_remarks }}</p>
-                        @endif
+                        <div class="flex justify-between gap-3"><dt>{{ $bill->is_vat ? __('VATable amount') : __('VAT exempt amount') }}</dt><dd class="tabular-nums">{{ $money($bill->subtotal) }}</dd></div>
+                        <div class="flex justify-between gap-3"><dt>{{ $bill->is_vat ? __('VAT :rate%', ['rate' => (float) $bill->vat_rate]) : __('VAT (exempt trucker)') }}</dt><dd class="tabular-nums">{{ $money($bill->vat_amount) }}</dd></div>
                     </dl>
+
+                    @if ($charges->isNotEmpty() || auth()->user()->can('adjust bills'))
+                        <div class="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700">
+                            @if ($charges->isNotEmpty())
+                                <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Charges') }}</p>
+                            @endif
+
+                            <x-work.charges :charges="$charges" :store="route('bills.charges.store', $bill->id)" :accounts="$glAccounts"
+                                            :destroy="fn ($charge) => route('bills.charges.destroy', [$bill->id, $charge->id])"
+                                            :intro="__('It changes the total. No VAT or withholding tax is worked out on it.')" />
+                        </div>
+                    @endif
+
+                    <dl class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-400/30 dark:bg-indigo-400/10">
+                        <div class="flex items-baseline justify-between gap-3 text-gray-900 dark:text-white"><dt class="text-base font-semibold">{{ __('Total') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($bill->total) }}</dd></div>
+                        <div class="mt-2 flex justify-between gap-3 border-t border-indigo-200 pt-2 text-xs text-gray-600 dark:border-indigo-400/30 dark:text-gray-300"><dt>{{ __('Withholding tax :rate%', ['rate' => (float) $bill->wtax_rate]) }}</dt><dd class="tabular-nums">{{ $money($bill->wtax_amount) }}</dd></div>
+                    </dl>
+
+                    @if ((float) $bill->adjustment_amount !== 0.0)
+                        <dl class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+                            <div class="flex justify-between gap-3"><dt>{{ __('Adjustment') }}</dt><dd class="tabular-nums">{{ $money($bill->adjustment_amount) }}</dd></div>
+                        </dl>
+                        <p class="mt-1 break-words text-xs text-gray-500 dark:text-gray-400">{{ $bill->adjustment_remarks }}</p>
+                    @endif
 
                     @can('process bills')
                         @if (! $bill->rfp_number && $bill->status !== 'for_process' && in_array($bill->status, $flow::RFP_STATUSES, true))

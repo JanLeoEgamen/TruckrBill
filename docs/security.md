@@ -73,7 +73,7 @@ is not listed below.
 | Quick links | `view quick-links` (the page search in the top bar and the phone drawer; it only draws links, each page still checks its own permission). |
 | Master data | `view masterlists`, `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
-| Bills | `view bills` (**every** company), `generate bills`, `adjust bills`, `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
+| Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
 | Dashboard | `view work-queue`, `view dashboard-today`, `view dashboard-reminders`, `view dashboard-calendar`, `view dashboard-money`, `view dashboard-pipeline`, `view dashboard-trend`, `view dashboard-delivery`, `view dashboard-truckers` (the last five cover **every** company: money, pipeline, trend and the trucker comparison also need `view bills`, delivery needs `view trips`; seeded to *Manager* and *Super Admin* only) |
 
 `BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.

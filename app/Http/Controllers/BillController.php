@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ReadsCharge;
 use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Bill;
 use App\Models\Masterlist;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
 // Which button exists when is App\Support\BillFlow.
 class BillController extends Controller implements HasMiddleware
 {
+    use ReadsCharge;
     use ScopesToTrucker;
 
     public static function middleware(): array
@@ -31,7 +33,7 @@ class BillController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice']),
             new Middleware('permission:generate bills', only: ['generate']),
-            new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment']),
+            new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment', 'addCharge', 'removeCharge']),
             new Middleware('permission:process bills', only: ['bosExport', 'rfp', 'saveRfp']),
             // Which of these a step needs depends on the bill's status: checked again in step().
             new Middleware('permission:confirm bills|approve-first bills|approve-final bills|process bills|adjust bills', only: ['step']),
@@ -85,6 +87,8 @@ class BillController extends Controller implements HasMiddleware
         return view('bills.show', [
             'bill' => $bill,
             'trips' => Bill::trips((int) $bill->id),
+            'charges' => Bill::charges((int) $bill->id),
+            'glAccounts' => $this->glAccountOptions($user),
             'events' => Bill::events((int) $bill->id),
             'steps' => $steps,
             'editable' => $bill->status === 'returned' && $user->can('adjust bills'),
@@ -293,6 +297,28 @@ class BillController extends Controller implements HasMiddleware
         }, 'Adjustment saved.');
     }
 
+    /* -------- Charges: in every status, with adjust bills -------- */
+
+    public function addCharge(Request $request, $id)
+    {
+        $this->bill($request, (int) $id);
+        $charge = $this->chargeInput($request);
+
+        return $this->edit((int) $id, fn (object $bill) => Bill::insertCharge($bill, $charge, $request->user()->id),
+            'Charge added.', statuses: array_keys(BillFlow::STATUSES), fromTrips: false);
+    }
+
+    public function removeCharge(Request $request, $id, $charge)
+    {
+        $this->bill($request, (int) $id);
+
+        return $this->edit((int) $id, function (object $bill) use ($request, $charge) {
+            $row = DB::table('bill_charges')->where('id', (int) $charge)->where('bill_id', $bill->id)->first()
+                ?? throw new RuleViolation('That charge is no longer on this bill.');
+            Bill::deleteCharge($row, $bill, $request->user()->id);
+        }, 'Charge removed.', statuses: array_keys(BillFlow::STATUSES), fromTrips: false);
+    }
+
     /* -------- Files -------- */
 
     public function invoice(Request $request, $id, $file = 0)
@@ -334,13 +360,13 @@ class BillController extends Controller implements HasMiddleware
             ?? throw new RuleViolation('That trip is not on this bill.');
     }
 
-    // A change to a returned bill, then its amounts again.
-    private function edit(int $id, Closure $change, string $done, ?array $link = null): RedirectResponse
+    // A change to a bill (by default only a returned one), then its amounts again.
+    private function edit(int $id, Closure $change, string $done, ?array $link = null, array $statuses = ['returned'], bool $fromTrips = true): RedirectResponse
     {
         try {
-            Bill::change($id, ['returned'], function () use ($id, $change) {
-                $change();
-                Bill::recalculate($id);
+            Bill::change($id, $statuses, function (object $bill) use ($id, $change, $fromTrips) {
+                $change($bill);
+                Bill::recalculate($id, $fromTrips);
             });
         } catch (RuleViolation $violation) {
             return back()->withErrors(['bill' => $violation->getMessage()]);

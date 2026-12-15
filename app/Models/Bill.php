@@ -178,27 +178,71 @@ class Bill
         });
     }
 
+    // Charges typed onto the bill, oldest first. A deduction is below zero.
+    public static function charges(int $billId): Collection
+    {
+        return DB::table('bill_charges')->where('bill_id', $billId)->orderBy('id')->get();
+    }
+
+    // Put a charge on $bill. $charge = description, amount and
+    // remarks. Call inside a transaction: a deduction that takes the total below zero throws
+    // RuleViolation and must roll the row back.
+    public static function insertCharge(?object $bill, array $charge, int $userId): void
+    {
+        DB::table('bill_charges')->insert($charge + [
+            'bill_id' => $bill?->id, 'user_id' => $userId, 'created_at' => now(),
+        ]);
+
+        if ($bill) {
+            self::addEvent((int) $bill->id, $userId, 'Charge added', $bill->status,
+                $charge['description'] . ': ' . number_format($charge['amount'], 2) . ($charge['remarks'] ? ' (' . $charge['remarks'] . ')' : ''));
+            self::recalculate((int) $bill->id, false);
+        }
+    }
+
+    // The reverse of insertCharge(), also inside a transaction.
+    public static function deleteCharge(object $charge, ?object $bill, int $userId): void
+    {
+        DB::table('bill_charges')->where('id', $charge->id)->delete();
+
+        if ($bill) {
+            self::addEvent((int) $bill->id, $userId, 'Charge removed', $bill->status, $charge->description . ': ' . number_format((float) $charge->amount, 2));
+            self::recalculate((int) $bill->id, false);
+        }
+    }
+
     // Subtotal = the trip rates. VAT is added on top for a VAT trucker; withholding is a share of the
-    // amount before VAT. The adjustment is recorded beside the total and changes neither.
-    public static function amounts(float $subtotal, float $vatRate, float $wtaxRate): array
+    // amount before VAT. Charges are added to the total after tax: neither VAT nor withholding sees them.
+    // The adjustment is recorded beside the total and changes nothing.
+    public static function amounts(float $subtotal, float $vatRate, float $wtaxRate, float $charges = 0): array
     {
         $subtotal = round($subtotal, 2);
         $vat = round($subtotal * $vatRate / 100, 2);
+        $charges = round($charges, 2);
 
         return [
             'subtotal' => $subtotal,
             'vat_amount' => $vat,
-            'total' => round($subtotal + $vat, 2),
+            'charges_amount' => $charges,
+            'total' => round($subtotal + $vat + $charges, 2),
             'wtax_amount' => round($subtotal * $wtaxRate / 100, 2),
         ];
     }
 
-    public static function recalculate(int $billId): void
+    // The bill's amounts again. $fromTrips = false keeps the stored subtotal: a charge must not reprice a
+    // bill, and an archived one has no trips left to add up. Throws RuleViolation.
+    public static function recalculate(int $billId, bool $fromTrips = true): void
     {
         $bill = DB::table('bills')->where('id', $billId)->first();
-        $subtotal = (float) DB::table('trips')->where('bill_id', $billId)->sum('rate');
+        $subtotal = $fromTrips ? (float) DB::table('trips')->where('bill_id', $billId)->sum('rate') : (float) $bill->subtotal;
+        $charges = (float) DB::table('bill_charges')->where('bill_id', $billId)->sum('amount');
+        $amounts = self::amounts($subtotal, (float) $bill->vat_rate, (float) $bill->wtax_rate, $charges);
 
-        self::update($billId, self::amounts($subtotal, (float) $bill->vat_rate, (float) $bill->wtax_rate));
+        if ($amounts['total'] < 0) {
+            throw new RuleViolation('The deductions would take the total below zero.');
+        }
+
+        self::update($billId, $amounts);
     }
 
     // The billing run: one bill per trucker for every closed, unbilled trip delivered from $from (null =

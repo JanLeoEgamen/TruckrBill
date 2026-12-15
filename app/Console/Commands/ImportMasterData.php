@@ -127,12 +127,12 @@ class ImportMasterData extends Command
                 }
             }
 
-            $this->save('truckers', ['code' => $code], $taxes + [
+            $account = $this->glAccount($this->whole($row['gl_account_number'] ?? ''), $value('gl_account_description'));
+
+            $this->save('truckers', ['code' => $code], $taxes + $account + [
                 'company_name' => $name,
                 'address' => $value('address'),
                 'bos_code' => $this->whole($row['bos_code'] ?? ''),
-                'gl_account_number' => $this->whole($row['gl_account_number'] ?? ''),
-                'gl_account_description' => $value('gl_account_description'),
                 'contact_name' => $value('contact_person_name'),
                 'contact_email' => filter_var($this->text($row['contact_person_email'] ?? ''), FILTER_VALIDATE_EMAIL) ?: null,
             ]);
@@ -282,6 +282,24 @@ class ImportMasterData extends Command
         }
 
         $this->info('Stores: ' . $count);
+    }
+
+    // The trucker's GL account: one the list does not have is added, a deleted one brought back. No
+    // number in the sheet keeps what the trucker has.
+    private function glAccount(?string $number, ?string $name): array
+    {
+        if ($number === null) {
+            return [];
+        }
+
+        $number = mb_substr($number, 0, 30);
+        $account = DB::table('gl_accounts')->where('account_number', $number)->first(['id', 'deleted_at']);
+
+        if (! $account || $account->deleted_at !== null) {
+            $this->save('gl_accounts', ['account_number' => $number], ($account ? [] : ['name' => mb_substr($name ?? $number, 0, 150)]) + ['deleted_at' => null]);
+        }
+
+        return ['gl_account_id' => (int) DB::table('gl_accounts')->where('account_number', $number)->value('id')];
     }
 
     // The sheets name a truck type: one the list does not have is added, a deleted one brought back.

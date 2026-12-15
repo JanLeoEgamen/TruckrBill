@@ -28,7 +28,7 @@ class TaxCodeTest extends TestCase
     {
         $this->assertSame(5, DB::table('tax_codes')->where('type', 'VAT')->count());
         $this->assertSame(29, DB::table('tax_codes')->where('type', 'Withholding')->count());
-        $this->assertDatabaseHas('tax_codes', ['code' => 'VATINP-S', 'rate' => 12, 'gl_account_number' => '14100010']);
+        $this->assertDatabaseHas('tax_codes', ['code' => 'VATINP-S', 'rate' => 12, 'gl_account_id' => DB::table('gl_accounts')->where('account_number', '14100010')->value('id')]);
         $this->assertDatabaseHas('tax_codes', ['code' => 'WI160', 'rate' => 2]);
         $this->assertDatabaseHas('tax_codes', ['code' => 'IC150', 'rate' => 0]);
     }

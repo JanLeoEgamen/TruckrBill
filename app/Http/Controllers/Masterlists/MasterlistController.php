@@ -169,7 +169,9 @@ class MasterlistController extends Controller implements HasMiddleware
         $type = $request->route('type');
         $definition = Masterlist::definition($type);
         $column = $definition['revive'] ?? null;
-        $deleted = $column ? Masterlist::deletedId($type, $column, mb_strtoupper(trim((string) $request->input($column)))) : null;
+        $typed = trim((string) ($column ? $request->input($column) : ''));
+        $upper = in_array($column, ['plate_number', 'code', ...($definition['upper'] ?? [])], true);
+        $deleted = $column ? Masterlist::deletedId($type, $column, $upper ? mb_strtoupper($typed) : $typed) : null;
 
         if ($deleted) {
             Masterlist::update($type, $deleted, $this->validateRecord($request, $deleted) + ['deleted_at' => null]);
