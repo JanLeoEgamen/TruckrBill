@@ -10,6 +10,10 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 ## [Unreleased]
 
+- feat: on phones and tablets the top bar, with its logo and buttons, gets smaller once the page is scrolled and is full size again only at the top. — `ui/sidebar.js`, `app.css`; frontend
+
+- feat: on phones and tablets the bottom bar slides away while you scroll down a page and returns when you scroll up (the *Add* button moves into its room). — `ui/sidebar.js`, `app.css`; frontend
+
 - fix: a status tab turned gray under the pointer (and while its list loaded) before the green highlight reached it; the hover is now a pale shade of the theme colour. The sliding shape itself also turned dark under a gradient theme (it kept the sidebar pill's gradient); it is pale now. — `components/work/chip`
 
 - feat: **motion everywhere.** A filtered list rises into place, the *Filters* panel unfolds (the list slides down instead of jumping), a page a button brought back fades up, dropdowns and pickers pop, folded sections, warnings and filtered rows arrive, the highlight slides between a list's status tabs, their search box widens while typed in like a table's (and no longer offers the browser's old entries), calendars, time lists, dropdowns and row menus pop away as they close, dashboard bars grow, and every button and field answers hover and press. Off with reduced motion. — `app.css`, `ui/{soft-nav,select-menu,date-picker,time-picker}.js`, a few components; frontend

@@ -1860,6 +1860,47 @@ html.dark .shell-bar {
     background-color: rgb(20 20 19 / 0.85);
 }
 
+/* Away from the top of the page the bar is smaller, and its logo and round buttons with it (ui/sidebar.js).
+   Real sizes, not `scale` on the wrapper: the notification and account panels are anchored to the bar. */
+.shell-bar {
+    transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell-bar > a > * {
+    transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1), font-size 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell], [aria-controls$='-account'], [aria-controls$='-account'] > span) {
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1), height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.page-scrolled .shell-bar {
+    height: 3rem;
+}
+
+html.page-scrolled .shell-bar > a > :first-child {
+    height: 1.5rem;
+}
+
+html.page-scrolled .shell-bar > a > span {
+    font-size: 0.875rem;
+}
+
+html.page-scrolled .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell]) {
+    width: 2.125rem;
+    height: 2.125rem;
+}
+
+html.page-scrolled .shell-bar [aria-controls$='-account'] {
+    height: 2.125rem;
+}
+
+html.page-scrolled .shell-bar [aria-controls$='-account'] > span:first-child {
+    width: 1.625rem;
+    height: 1.625rem;
+}
+
 /* ---------------------------------------------------------------------------
    Action buttons are SOLID, the same fill as the circle in the menu: Add, Save, Search, Invite and
    the header buttons. A tab, a menu item, a highlight that is not a button and the actions on a
@@ -2099,6 +2140,31 @@ html.dark .shadow-card-lift {
 @media (max-width: 639.98px) {
     [data-fab] {
         bottom: calc(7.5rem + env(safe-area-inset-bottom)) !important;
+        transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    /* The bar is out of sight: the "add" button comes down into its room. */
+    html.nav-away [data-fab] {
+        translate: 0 6.25rem;
+        transition-duration: 0.5s, 0.2s, 0.2s;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1), ease, ease;
+    }
+}
+
+/* Reading down the page puts the bar away (ui/sidebar.js). It stays while the keyboard is in it or "More"
+   is open. `translate`, so it adds to the transform that centres it. */
+@media (max-width: 1023.98px) {
+    /* Coming back it settles softly; leaving (below) it starts gently, speeds up and eases off, so it is seen
+       to go instead of snapping away. Its own layer: the shadow is not redrawn on every frame. */
+    #app-sidebar {
+        transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+        will-change: translate;
+    }
+
+    html.nav-away #app-sidebar:not(:has(:focus-visible), :has(.nav-sheet:not([hidden]))) {
+        translate: 0 calc(100% + 3rem + env(safe-area-inset-bottom));
+        opacity: 0;
+        transition: translate 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease-in;
     }
 }
 

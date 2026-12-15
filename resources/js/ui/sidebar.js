@@ -28,7 +28,45 @@ const openGroup = (group, open) => {
     group.querySelector('.nav-group-title').setAttribute('aria-expanded', String(open));
 };
 
+/**
+ * Phones and tablets: the bottom bar gets out of the way while the page is read downwards and returns on the
+ * way up. Only the class is set here; app.css moves the bar, and only below `lg`.
+ */
+const hideWhileReading = () => {
+    const root = document.documentElement;
+    // Clamped: the bounce past either end (iOS) must not count as turning round.
+    const place = () => Math.max(0, Math.min(window.scrollY, root.scrollHeight - window.innerHeight));
+    let last = place();
+    // The top bar is small as soon as the page has left the top, and full size only back there. Two marks, so
+    // it does not flicker on the line between them.
+    const shrink = () => root.classList.toggle('page-scrolled', window.scrollY > (root.classList.contains('page-scrolled') ? 4 : 24));
+
+    shrink();
+
+    window.addEventListener('scroll', () => {
+        const now = place();
+
+        shrink();
+
+        // A shaking finger is not a direction.
+        if (Math.abs(now - last) < 16) {
+            return;
+        }
+
+        root.classList.toggle('nav-away', now > last && now > 64);
+        last = now;
+    }, { passive: true });
+
+    document.addEventListener('soft-nav:load', () => {
+        root.classList.remove('nav-away');
+        last = place();
+        shrink();
+    });
+};
+
 if (aside) {
+    hideWhileReading();
+
     const root = document.documentElement;
     const handle = aside.querySelector('[data-sidebar-toggle]');
 
