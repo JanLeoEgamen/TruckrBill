@@ -66,6 +66,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **A trucker only sees their own company** (`users.trucker_id`, `Concerns\ScopesToTrucker`): any new page or file route about trips or bills must call `truckerScope()` / `ensureOwn()`. `view trips` / `view bills` mean ALL companies, so never give them to the Trucker role.
 - **A trip has its own truck type** (`trips.truck_type_id`): price and show a trip from it, never from `trucks.truck_type_id`. Any new way to make a trip or change its truck must set it.
 - **Tax comes from the trucker's codes** (`tax_codes`, the Tax Codes page), never from a setting. A bill copies code, name and rate: read those, not the trucker's, for anything about an existing bill.
+- **Incident charges follow their trip** (`bill_charges.incident_id`): any new way to put a trip on a bill or take it off must take, release or copy them (`Bill::takeIncidentCharges` / `releaseIncidentCharges` / `carryIncidentCharges`).
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
 - **Store sync never blanks a value** (`App\Support\StoreSync`): the customer list is empty in many places the seeded stores are not. Its city and province drive trip prices (`RateFinder::key` ignores "City" and ñ): a new way of writing a place there can silently change a rate.
 - Schedule CSVs from the real source **repeat a store on several rows**: that is one stop, not an error (`ScheduleImport`).

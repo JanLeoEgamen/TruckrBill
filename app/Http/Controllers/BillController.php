@@ -196,6 +196,7 @@ class BillController extends Controller implements HasMiddleware
                         ->map(fn ($trip) => substr($trip->delivery_date, 0, 10) . ' ' . $trip->plate_number . ' ' . number_format((float) $trip->rate, 2))
                         ->implode('; ');
                     $remarks = $reason . ($list ? ' (Released trips: ' . $list . ')' : '');
+                    Bill::carryIncidentCharges((int) $locked->id);
                     $trips->update(['bill_id' => null, 'updated_at' => now()]);
                 }
 
@@ -278,8 +279,10 @@ class BillController extends Controller implements HasMiddleware
         return $this->edit((int) $id, function () use ($request, $id, $trip) {
             $row = $this->tripOnBill((int) $id, (int) $trip);
             DB::table('trips')->where('id', $row->id)->update(['bill_id' => null, 'updated_at' => now()]);
+            $charges = Bill::releaseIncidentCharges((int) $id, (int) $row->id);
             Bill::addEvent((int) $id, $request->user()->id, 'Trip removed', 'returned',
-                substr($row->delivery_date, 0, 10) . ', ' . number_format((float) $row->rate, 2));
+                substr($row->delivery_date, 0, 10) . ', ' . number_format((float) $row->rate, 2)
+                . ($charges ? ', with its incident charges (' . $charges . ')' : ''));
         }, 'Trip removed. It can be billed again.', $this->toastLink($request, ['view trips'], 'View trip', route('trips.show', (int) $trip)));
     }
 

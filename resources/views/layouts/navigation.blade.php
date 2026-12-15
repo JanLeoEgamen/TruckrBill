@@ -22,6 +22,7 @@
             ['route' => 'trips.index', 'active' => 'trips.*', 'permission' => ['view trips', 'confirm trips'], 'icon' => 'trips', 'label' => __('Trips'), 'short' => __('Trips')],
             ['route' => 'schedule.create', 'active' => 'schedule.*', 'permission' => 'upload trips', 'icon' => 'upload', 'label' => __('Upload Schedule'), 'short' => __('Upload')],
             ['route' => 'bills.index', 'active' => 'bills.*', 'permission' => ['view bills', 'confirm bills'], 'icon' => 'bills', 'label' => __('Bills'), 'short' => __('Bills')],
+            ['route' => 'incidents.index', 'active' => 'incidents.*', 'permission' => ['view incidents', 'report incidents', 'resolve incidents'], 'icon' => 'incidents', 'label' => __('Incidents'), 'short' => __('Issues')],
             ['route' => 'truckers.index', 'active' => ['truckers.*', 'trucks.*', 'drivers.*', 'stores.*', 'rates.*', 'depots.*', 'truck-types.*', 'gl-accounts.*'], 'permission' => 'view masterlists', 'icon' => 'masterlists', 'label' => __('Master Data'), 'short' => __('Data')],
         ]],
         ['key' => 'access', 'label' => __('Access'), 'icon' => 'access', 'links' => [

@@ -282,6 +282,8 @@
             </x-work.card>
         @endif
 
+        @include('incidents.partials.trip-card')
+
         </div>
 
         @if ($aside)

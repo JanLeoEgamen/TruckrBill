@@ -111,6 +111,21 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
 | `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. |
 
+## Incidents
+
+Problems on a trip. Without `view incidents` an account only reaches its own company's; another company's is a **404**. "Any incident permission" = `view incidents`, `report incidents` or `resolve incidents`.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /incidents` | any incident permission | Cards, newest first, 20 a page. Filters, all optional: `status` (`open` / `resolved`), `type`, `search` (plate or trucker), `from` / `to` (day it happened), `trucker` (id, staff only). |
+| `GET /incidents/{id}` | any incident permission | One incident. |
+| `GET /incidents/{id}/photos/{file}` | any incident permission | A photo (private disk); `file` counts from 0. |
+| `POST /trips/{id}/incidents` | `report incidents` | `type` (`accident`, `breakdown`, `delay`, `damaged`, `missing`, `other`), `happened_at` (not in the future), `description` (≤ 2000), optional `store_id` (a store on the trip), `gl_account_id` (kept only from who can `adjust bills`), `location` (≤ 200), `photos[]` (≤ 5, `jpg,png,webp`, ≤ 8 MB each). Only a *Confirmed*, *Dispatched* or *Closed* trip. |
+| `POST /incidents/{id}/resolve` | `resolve incidents` | `resolution` (≤ 1000). From *Open*. |
+| `POST /incidents/{id}/reopen` | `resolve incidents` | From *Resolved*; clears the resolution. |
+| `` `POST /incidents/{id}/charges` `` | `adjust bills` | `gl_account_id`, `kind`, `amount`, `remarks?`, as on a bill. Goes on the bill of the trip, or waits until it is billed. Refused if the trip was cancelled or is another company's now. |
+| `` `DELETE /incidents/{id}/charges/{charge}` `` | `adjust bills` | Also takes it off its bill. |
+
 ## Bills
 
 Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on the step **and the bill's status** (`App\Support\BillFlow`); a step that does not fit the status redirects back with an error.

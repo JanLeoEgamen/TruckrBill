@@ -178,19 +178,36 @@ class Bill
         });
     }
 
-    // Charges typed onto the bill, oldest first. A deduction is below zero.
+    // Charges typed onto the bill, oldest first. A deduction is below zero. One that came from an incident
+    // report carries that report's type.
     public static function charges(int $billId): Collection
     {
-        return DB::table('bill_charges')->where('bill_id', $billId)->orderBy('id')->get();
+        return DB::table('bill_charges')
+            ->leftJoin('incidents', 'incidents.id', '=', 'bill_charges.incident_id')
+            ->where('bill_charges.bill_id', $billId)
+            ->orderBy('bill_charges.id')
+            ->get(['bill_charges.*', 'incidents.type as incident_type']);
     }
 
-    // Put a charge on $bill. $charge = description, amount and
+    // The charges of an incident report, with the bill each is on (none yet = waiting). The copy a
+    // disapproved bill keeps is not one of them.
+    public static function incidentCharges(int $incidentId): Collection
+    {
+        return DB::table('bill_charges')
+            ->leftJoin('bills', 'bills.id', '=', 'bill_charges.bill_id')
+            ->where('bill_charges.incident_id', $incidentId)
+            ->where(fn (Builder $q) => $q->whereNull('bills.id')->orWhere('bills.status', '!=', 'archived'))
+            ->orderBy('bill_charges.id')
+            ->get(['bill_charges.*', 'bills.number as bill_number']);
+    }
+
+    // Put a charge on $bill (null = it waits for its trip to be billed). $charge = description, amount and
     // remarks. Call inside a transaction: a deduction that takes the total below zero throws
     // RuleViolation and must roll the row back.
-    public static function insertCharge(?object $bill, array $charge, int $userId): void
+    public static function insertCharge(?object $bill, array $charge, int $userId, ?int $incidentId = null): void
     {
         DB::table('bill_charges')->insert($charge + [
-            'bill_id' => $bill?->id, 'user_id' => $userId, 'created_at' => now(),
+            'bill_id' => $bill?->id, 'incident_id' => $incidentId, 'user_id' => $userId, 'created_at' => now(),
         ]);
 
         if ($bill) {
@@ -209,6 +226,105 @@ class Bill
             self::addEvent((int) $bill->id, $userId, 'Charge removed', $bill->status, $charge->description . ': ' . number_format((float) $charge->amount, 2));
             self::recalculate((int) $bill->id, false);
         }
+    }
+
+    // A charge from an incident report: on the bill its trip is on, else it waits for generate(). Returns
+    // that bill's number, or null while it waits. Throws RuleViolation.
+    public static function addIncidentCharge(object $incident, array $charge, int $userId): ?string
+    {
+        return DB::transaction(function () use ($incident, $charge, $userId) {
+            // The bill first, then the trip: the order every other change of a bill takes them in.
+            $billId = DB::table('trips')->where('id', $incident->trip_id)->value('bill_id');
+            $bill = $billId ? DB::table('bills')->where('id', $billId)->lockForUpdate()->first() : null;
+            $trip = DB::table('trips')->where('id', $incident->trip_id)->lockForUpdate()->first();
+
+            if ((int) $trip->bill_id !== (int) $billId) {
+                throw new RuleViolation('The bill of this trip has just changed. Try again.');
+            }
+
+            if ((int) $trip->trucker_id !== (int) $incident->trucker_id) {
+                throw new RuleViolation('The trip has since been given to another company, so no bill can take this charge.');
+            }
+
+            if ($trip->status === 'cancelled') {
+                throw new RuleViolation('The trip was cancelled, so no bill can take this charge.');
+            }
+
+            self::insertCharge($bill, $charge, $userId, (int) $incident->id);
+
+            return $bill?->number;
+        });
+    }
+
+    // Remove a charge from its incident report, and so from the bill it is on. Throws RuleViolation.
+    public static function removeIncidentCharge(int $incidentId, int $chargeId, int $userId): void
+    {
+        DB::transaction(function () use ($incidentId, $chargeId, $userId) {
+            $find = fn () => DB::table('bill_charges')->where('id', $chargeId)->where('incident_id', $incidentId);
+            $billId = $find()->value('bill_id');
+            $bill = $billId ? DB::table('bills')->where('id', $billId)->lockForUpdate()->first() : null;
+            $charge = $find()->lockForUpdate()->first();
+
+            if (! $charge || (int) $charge->bill_id !== (int) $billId || $bill?->status === 'archived') {
+                throw new RuleViolation('That charge has changed. Reload the page.');
+            }
+
+            self::deleteCharge($charge, $bill, $userId);
+        });
+    }
+
+    // A trip taken off a bill takes the charges of its incident reports with it. Returns how many.
+    public static function releaseIncidentCharges(int $billId, int $tripId): int
+    {
+        return DB::table('bill_charges')->where('bill_id', $billId)
+            ->whereIn('incident_id', DB::table('incidents')->where('trip_id', $tripId)->select('id'))
+            ->update(['bill_id' => null]);
+    }
+
+    // A disapproved bill keeps its charges as they were. Those from incident reports are copied, so the
+    // bill that takes the trips next gets them too.
+    public static function carryIncidentCharges(int $billId): void
+    {
+        $copies = DB::table('bill_charges')->where('bill_id', $billId)->whereNotNull('incident_id')->orderBy('id')->get()
+            ->map(fn (object $charge) => [
+                'bill_id' => null, 'incident_id' => $charge->incident_id, 'user_id' => $charge->user_id,
+                'description' => $charge->description, 'gl_account' => $charge->gl_account, 'amount' => $charge->amount, 'remarks' => $charge->remarks, 'created_at' => $charge->created_at,
+            ]);
+
+        DB::table('bill_charges')->insert($copies->all());
+    }
+
+    // The waiting incident charges of the trips just put on a new bill. Additions first, so a deduction
+    // has the most to come out of; one that still would take the total below zero stays off (the run must
+    // not fail for it), and its report says so.
+    private static function takeIncidentCharges(int $billId, int $truckerId, Collection $tripIds, ?int $userId): void
+    {
+        $waiting = DB::table('bill_charges')
+            ->join('incidents', 'incidents.id', '=', 'bill_charges.incident_id')
+            ->whereNull('bill_charges.bill_id')
+            ->where('incidents.trucker_id', $truckerId)
+            ->whereIn('incidents.trip_id', $tripIds)
+            ->orderByDesc('bill_charges.amount')
+            ->lockForUpdate()
+            ->get(['bill_charges.id', 'bill_charges.description', 'bill_charges.amount']);
+
+        if ($waiting->isEmpty()) {
+            return;
+        }
+
+        $total = (float) DB::table('bills')->where('id', $billId)->value('total');
+
+        foreach ($waiting as $charge) {
+            if (round($total + (float) $charge->amount, 2) < 0) {
+                continue;
+            }
+
+            $total = round($total + (float) $charge->amount, 2);
+            DB::table('bill_charges')->where('id', $charge->id)->update(['bill_id' => $billId]);
+            self::addEvent($billId, $userId, 'Charge added', 'waiting_trucker', $charge->description . ': ' . number_format((float) $charge->amount, 2));
+        }
+
+        self::recalculate($billId, false);
     }
 
     // Subtotal = the trip rates. VAT is added on top for a VAT trucker; withholding is a share of the
@@ -306,6 +422,7 @@ class Bill
                 DB::table('trips')->whereIn('id', $trips->pluck('id'))->update(['bill_id' => $billId, 'updated_at' => now()]);
                 self::recalculate($billId);
                 self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker', $trips->count() . ($trips->count() === 1 ? ' trip' : ' trips'));
+                self::takeIncidentCharges($billId, (int) $truckerId, $trips->pluck('id'), $userId);
 
                 return ['id' => $billId, 'number' => $number, 'trucker_id' => (int) $truckerId];
             });

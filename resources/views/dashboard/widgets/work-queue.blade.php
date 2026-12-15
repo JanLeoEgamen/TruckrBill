@@ -1,4 +1,4 @@
-{{-- Trips and bills this person has to act on. Data: App\Support\Dashboard\WorkQueue. --}}
+{{-- Trips, bills and incidents this person has to act on. Data: App\Support\Dashboard\WorkQueue. --}}
 <x-work.card class="h-full">
     <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Waiting for you') }}</h3>
     <ul data-stagger class="grid gap-2 p-0.5 min-[360px]:grid-cols-2 lg:max-h-72 lg:grid-cols-1 lg:overflow-y-auto">

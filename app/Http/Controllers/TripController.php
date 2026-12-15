@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ReadsCharge;
 use App\Http\Controllers\Concerns\ScopesToTrucker;
+use App\Models\Incident;
 use App\Models\Masterlist;
 use App\Models\Trip;
 use App\Support\Notifier;
@@ -21,6 +23,7 @@ use Illuminate\Support\Str;
 // closes the trip. Every action posts a normal form and comes back to the page.
 class TripController extends Controller implements HasMiddleware
 {
+    use ReadsCharge;
     use ScopesToTrucker;
 
     public static function middleware(): array
@@ -63,11 +66,19 @@ class TripController extends Controller implements HasMiddleware
     public function show(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
-        $canManage = $request->user()->can('manage trips');
+        $user = $request->user();
+        $canManage = $user->can('manage trips');
+
+        $stops = Trip::stops((int) $trip->id);
 
         return view('trips.show', [
             'trip' => $trip,
-            'stops' => Trip::stops((int) $trip->id),
+            'stops' => $stops,
+            // For the "Report an incident" window.
+            'glAccounts' => $this->glAccountOptions($user),
+            'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
+                ? Incident::forTrip((int) $trip->id, $this->truckerScope($user, 'view incidents'))
+                : collect(),
             'trucks' => $canManage && in_array($trip->status, Trip::OPEN, true)
                 ? DB::table('trucks')->whereNull('deleted_at')->orderBy('plate_number')->pluck('plate_number', 'id')
                 : collect(),

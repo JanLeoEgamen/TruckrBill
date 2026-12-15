@@ -60,6 +60,7 @@ When someone says no:
 - **Charges** (2026-12-14; not in the AppSheet app): Logistics adds or deducts named amounts on a bill, **in any status**. They change the total but not VAT or withholding tax, and nobody is asked to confirm or approve again. In the BOS file **each charge is its own line** (confirmed 2026-12-14) with the exempt codes (`VATIX` / `IC150`). *What is it for?* is picked from **Master Data → GL accounts** (each a number and a name; 2026-12-15): the number goes in **GL Account** and the name in *Item Remarks*. Truckers and tax codes pick their GL account from the same list; a trip line carries the trucker's. A charge can carry optional **remarks**, added to *Remarks* of its BOS line. *Remarks* of every line carries the billing period (first to last delivery day) after the bill number.
 - A trip keeps the rate it was given; later price changes do not alter it.
 - **RFP number** (2026-12-14): required to move a bill from *For process* to *For release*, typed on the bill or for many bills at once.
+- **Incidents** (added 2026-12-14; not in the AppSheet app): the trucker (own company), the depot or Logistics reports a problem on a confirmed, dispatched or closed trip, with photos. Logistics resolves it with a note. It does not change the trip or the rate. **Charges** can be added or deducted on the report (2026-12-14): they go on the bill of the trip, or wait until it is billed, and follow the trip if it is taken off a bill or the bill is disapproved.
 
 ## 5. Phases
 

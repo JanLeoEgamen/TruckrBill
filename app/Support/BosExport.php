@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Incident;
 use Illuminate\Support\Facades\DB;
 
 // The Excel file Finance uploads into BOS: the 20 columns of today's template, one line per bill and
@@ -41,9 +42,10 @@ class BosExport
         // The charges of those bills, each an item of its own.
         $charges = DB::table('bill_charges')
             ->join('bills', 'bills.id', '=', 'bill_charges.bill_id')
+            ->leftJoin('incidents', 'incidents.id', '=', 'bill_charges.incident_id')
             ->where('bills.status', 'for_process')
             ->orderBy('bill_charges.id')
-            ->get(['bill_charges.bill_id', 'bill_charges.description', 'bill_charges.gl_account', 'bill_charges.amount', 'bill_charges.remarks'])
+            ->get(['bill_charges.bill_id', 'bill_charges.description', 'bill_charges.gl_account', 'bill_charges.amount', 'bill_charges.remarks', 'incidents.type as incident_type'])
             ->groupBy('bill_id');
 
         $rows = [self::HEADER];
@@ -89,6 +91,7 @@ class BosExport
 
             foreach ($charges->get($line->id, []) as $charge) {
                 $amount = round((float) $charge->amount, 2);
+                $incident = $charge->incident_type ? ' (Incident: ' . Incident::TYPES[$charge->incident_type] . ')' : '';
 
                 $row = $trips;
                 [$row[0], $row[8], $row[9]] = ['', self::NO_WTAX[1], self::NO_WTAX[0]];
@@ -97,7 +100,7 @@ class BosExport
                 $row[11] = $charge->gl_account ?: $charge->description;
                 $row[10] .= $charge->remarks ? '; ' . $charge->remarks : '';
                 [$row[12], $row[13]] = [max($amount, 0), max(-$amount, 0)];
-                [$row[17], $row[18], $row[19]] = [self::NO_VAT[0], self::NO_VAT[1], $line->number . ' ' . $charge->description];
+                [$row[17], $row[18], $row[19]] = [self::NO_VAT[0], self::NO_VAT[1], $line->number . ' ' . $charge->description . $incident];
                 $rows[] = $row;
             }
         }

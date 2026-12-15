@@ -74,6 +74,23 @@ return [
         ],
     ],
 
+    'incidents.index' => [
+        'title' => 'Incidents',
+        'steps' => [
+            ['Find an incident', 'Press Open to see what still needs an answer. Search by plate or trucker, or press Filters to pick a type and dates.', 'Filters', ['list', 'Plate or trucker', 'top', ['Truck breakdown|Open', 'Delay|Resolved'], null]],
+            ['Report a new one', 'Open the trip it happened on and press Report an incident. Add photos if you have them.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
+        ],
+    ],
+
+    'incidents.show' => [
+        'title' => 'Incident',
+        'steps' => [
+            ['Read what happened', 'The top says which truck, when and where. Press a photo to see it large.', 'All incidents', ['card', 'Truck breakdown', 'Open', ['Reported by|Juan Cruz'], null]],
+            ['Charge or deduct', 'Under Bill charges, Add charge puts a cost or a deduction on the bill of this trip. If the trip is not billed yet, it waits and is added when the bill is made.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Towing', 'Amount|₱1,500.00'], 'Added'], 'adjust bills'],
+            ['Close it off', 'When it is dealt with, press Mark as resolved and write what was done. The trucker is told.', 'Mark as resolved', ['form', 'Mark as resolved', null, ['What was done?|Another truck was sent'], 'Resolved'], 'resolve incidents'],
+        ],
+    ],
+
     'schedule.create' => [
         'title' => 'Upload schedule',
         'steps' => [

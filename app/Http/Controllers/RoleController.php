@@ -117,7 +117,7 @@ class RoleController extends Controller implements HasMiddleware
                 }
 
                 if ($isTrucker && array_intersect($names, Role::NOT_FOR_TRUCKERS)) {
-                    $fail(__('The Trucker role cannot have View Trips or View Bills: truckers would see every company. To show an account its own company, link it under Master Data, Truckers, Accounts.'));
+                    $fail(__('The Trucker role cannot have View Trips, View Bills or View Incidents: truckers would see every company. To show an account its own company, link it under Master Data, Truckers, Accounts.'));
                 }
             }],
             'permissions.*' => ['integer', 'exists:permissions,id'],

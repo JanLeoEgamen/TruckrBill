@@ -1169,6 +1169,7 @@ span[data-status='completed'],
 span[data-status='ready'],
 span[data-status='confirmed'],
 span[data-status='served'],
+span[data-status='resolved'],
 span[data-status='closed'] {
     --status-dot: #3f9b6e;
 }
@@ -1206,6 +1207,7 @@ span[data-status='archived'] {
 }
 
 span[data-status='pending'],
+span[data-status='open'],
 span[data-status='scheduled'] {
     --status-dot: #c9962b;
 }

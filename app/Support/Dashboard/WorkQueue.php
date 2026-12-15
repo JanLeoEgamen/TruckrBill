@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Support\BillFlow;
 use Illuminate\Support\Facades\DB;
 
-// "Waiting for you": the trips and bills this person can do something about now, as one line per
+// "Waiting for you": the trips, bills and open incidents this person can do something about now, as one line per
 // status with a count. A trucker account only counts its own company.
 class WorkQueue
 {
@@ -59,6 +59,14 @@ class WorkQueue
 
             foreach ($counts as $status => $count) {
                 $lines[] = ['group' => 'Bills', 'status' => $status, 'label' => BillFlow::STATUSES[$status], 'count' => $count, 'url' => route('bills.index', ['status' => $status])];
+            }
+        }
+
+        if ($user->can('resolve incidents')) {
+            $scope = $user->can('view incidents') ? null : (int) ($user->trucker_id ?? 0);
+
+            foreach (self::counts('incidents', ['open'], $scope) as $status => $count) {
+                $lines[] = ['group' => 'Incidents', 'status' => $status, 'label' => 'Open', 'count' => $count, 'url' => route('incidents.index', ['status' => $status])];
             }
         }
 

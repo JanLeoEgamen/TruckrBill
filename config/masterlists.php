@@ -136,7 +136,7 @@ return [
 
     // A record that others point at cannot be deleted: type => [[table, column, what it is], ...].
     'in_use' => [
-        'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it']],
+        'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it'], ['incidents', 'gl_account_id', 'incidents using it']],
         'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'trucks' => [['trips', 'truck_id', 'trips']],

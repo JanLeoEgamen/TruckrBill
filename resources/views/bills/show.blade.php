@@ -153,7 +153,14 @@
                                 <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Charges') }}</p>
                             @endif
 
-                            <x-work.charges :charges="$charges" :store="route('bills.charges.store', $bill->id)" :accounts="$glAccounts"
+                            @php
+                                $seesIncidents = auth()->user()->canAny(['view incidents', 'report incidents', 'resolve incidents']);
+                                $fromIncident = fn ($charge) => $charge->incident_id ? [
+                                    'text' => __('Incident: :type', ['type' => __(\App\Models\Incident::TYPES[$charge->incident_type])]),
+                                    'url' => $seesIncidents ? route('incidents.show', $charge->incident_id) : null,
+                                ] : null;
+                            @endphp
+                            <x-work.charges :charges="$charges" :store="route('bills.charges.store', $bill->id)" :note="$fromIncident" :accounts="$glAccounts"
                                             :destroy="fn ($charge) => route('bills.charges.destroy', [$bill->id, $charge->id])"
                                             :intro="__('It changes the total. No VAT or withholding tax is worked out on it.')" />
                         </div>

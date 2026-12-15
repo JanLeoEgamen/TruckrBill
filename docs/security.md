@@ -74,9 +74,10 @@ is not listed below.
 | Master data | `view masterlists`, `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
+| Incidents | `view incidents` (**every** company; without it: own company only), `report incidents`, `resolve incidents` (resolve and reopen; give it together with `view incidents`, or the holder only reaches their own company's) |
 | Dashboard | `view work-queue`, `view dashboard-today`, `view dashboard-reminders`, `view dashboard-calendar`, `view dashboard-money`, `view dashboard-pipeline`, `view dashboard-trend`, `view dashboard-delivery`, `view dashboard-truckers` (the last five cover **every** company: money, pipeline, trend and the trucker comparison also need `view bills`, delivery needs `view trips`; seeded to *Manager* and *Super Admin* only) |
 
-`BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.
+`BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`, `view incidents`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.
 
 ### Trucking records
 
@@ -85,6 +86,8 @@ is not listed below.
 - **A bill button is checked twice:** the route needs any bill-step permission, then the controller requires the one for this step in the bill's current status, and the change is made under a row lock that re-checks the status.
 - **Files** (driver signature, sales invoice) are stored on the private `local` disk with generated names and served only through the trip / bill routes. A signature must be a real PNG (magic bytes, ≤ 300,000 characters); an invoice is 1 to 10 files (`Bill::INVOICE_FILES_MAX`), each `jpg,png,webp,pdf` ≤ 8 MB (PHP's own `upload_max_filesize` / `post_max_size` also apply).
 - **Schedule upload:** CSV only, ≤ 2 MB, ≤ 2000 rows; the preview is cached per user under a random token.
+- **Incident charges** are bill charges (`adjust bills`). The incident page shows them only to `adjust bills`, `view bills` or `confirm bills` (a trucker reaches only their own company's reports), never to the depot. The report's GL account follows the same rule on the incident page, and only `adjust bills` can set it (the field is ignored from anyone else).
+- **Incident reports** copy the trip's truck and company as they were, so a trip given to another company later does not show them the old report. Photos are on the private `local` disk under generated names, pictures only (`jpg,png,webp`, ≤ 8 MB, 5 at most; no SVG or PDF), served only through `/incidents/{id}/photos/{file}` after the company check. The trip is locked and the company re-checked while the report is written.
 - **BOS export** writes cells as text or numbers, never formulas.
 - **Store sync** needs `edit masterlists` and is throttled. It reads another system's database on the `items` connection, which every session opens `READ ONLY`; use a database user that can only read (`ITEMS_DB_*` in `.env`, never committed). A connection error goes to the log, not the screen (it holds the host and the SQL).
 

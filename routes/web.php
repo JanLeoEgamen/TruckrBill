@@ -9,6 +9,7 @@ use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TripController;
 use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\NotificationController;
@@ -121,6 +122,18 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/dispatch', [TripController::class, 'dispatchTrip'])->name('dispatch');
         Route::post('/results', [TripController::class, 'results'])->name('results');
         Route::post('/close', [TripController::class, 'close'])->name('close');
+        Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
+    });
+
+    // Incidents on trips (reported from the trip page above). A trucker account only reaches its own.
+    Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
+    Route::prefix('/incidents/{id}')->whereNumber('id')->name('incidents.')->group(function () {
+        Route::get('/', [IncidentController::class, 'show'])->name('show');
+        Route::get('/photos/{file}', [IncidentController::class, 'photo'])->whereNumber('file')->name('photo');
+        Route::post('/resolve', [IncidentController::class, 'resolve'])->name('resolve');
+        Route::post('/reopen', [IncidentController::class, 'reopen'])->name('reopen');
+        Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
+        Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
 
     // Bills. The buttons of a bill are one route per step of App\Support\BillFlow.
