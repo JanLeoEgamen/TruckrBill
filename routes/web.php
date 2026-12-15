@@ -129,7 +129,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/bills/bos-export', [BillController::class, 'bosExport'])->name('bills.bos-export');
     Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
         Route::get('/', [BillController::class, 'show'])->name('show');
-        Route::get('/invoice-file', [BillController::class, 'invoice'])->name('invoice-file');
+        Route::get('/invoice-file/{file?}', [BillController::class, 'invoice'])->whereNumber('file')->name('invoice-file');
         Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');
         Route::delete('/trips/{trip}', [BillController::class, 'removeTrip'])->whereNumber('trip')->name('trips.destroy');
         Route::post('/adjustment', [BillController::class, 'adjustment'])->name('adjustment');

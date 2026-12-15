@@ -119,14 +119,14 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 |---|---|---|
 | `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status. Optional `status`, `search`, `trucker` (id, staff only), `since` / `until` (dates of the billed trips). |
 | `` `GET /bills/{id}` `` | `view bills` or `confirm bills`, or a staff bill permission | Trips, amounts, history, the buttons this person has. |
-| `` `GET /bills/{id}/invoice-file` `` | same as the bill | The uploaded sales invoice (private disk). |
+| `` `GET /bills/{id}/invoice-file/{file?}` `` | same as the bill | One file of the uploaded sales invoice (private disk): `file` is its position, 0 when left out. |
 | `` `POST /bills/generate` `` | `generate bills` | `from` (optional date, empty = however old) and `to` (date, not in the future): bill the closed, unbilled trips delivered between them. The page prefills the days set in System Configuration; with older trips switched off it also asks for `from` and warns about closed trips older than that. |
 | `` `GET /bills/bos-export` `` | `process bills` | Excel file for BOS of the bills in *For process*. |
 | `` `POST /bills/{id}/confirm` `` | `confirm bills` | Waiting for trucker → For 1st approval. |
 | `` `POST /bills/{id}/approve` `` | `approve-first bills` | → For 2nd approval. |
 | `` `POST /bills/{id}/final-approve` `` | `approve-final bills` | → For check. |
 | `` `POST /bills/{id}/check` `` | `process bills` | → Awaiting SI. |
-| `` `POST /bills/{id}/invoice` `` | `confirm bills` | `si_number`, `invoice` (jpg / png / webp / pdf ≤ 8 MB) → For process. |
+| `` `POST /bills/{id}/invoice` `` | `confirm bills` | `si_number`, `invoice[]` (1 to 10 files, each jpg / png / webp / pdf ≤ 8 MB) → For process. |
 | `` `POST /bills/{id}/process` `` | `process bills` | `rfp_number` → For release. |
 | `` `POST /bills/{id}/release` `` | `process bills` | → For closing. |
 | `` `POST /bills/{id}/receive` `` | `confirm bills` | → Closed. |

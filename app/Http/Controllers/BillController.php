@@ -148,25 +148,28 @@ class BillController extends Controller implements HasMiddleware
 
         if ($step === 'invoice') {
             $rules['si_number'] = ['required', 'string', 'max:60'];
-            $rules['invoice'] = ['required', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:8192'];
+            $rules['invoice'] = ['required', 'array', 'max:' . Bill::INVOICE_FILES_MAX];
+            $rules['invoice.*'] = ['file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:8192'];
         }
 
         if ($step === 'process') {
             $rules['rfp_number'] = ['required', 'string', 'max:60'];
         }
 
-        $input = $request->validate($rules, [], ['si_number' => 'sales invoice number', 'invoice' => 'photo of the invoice', 'rfp_number' => 'RFP number']);
-        $file = $step === 'invoice' ? $request->file('invoice')->store('invoices', 'local') : null;
+        $input = $request->validate($rules, [], ['si_number' => 'sales invoice number', 'invoice' => 'photos of the invoice', 'invoice.*' => 'invoice file', 'rfp_number' => 'RFP number']);
+        $files = $step === 'invoice'
+            ? array_values(array_map(fn ($file) => $file->store('invoices', 'local'), $request->file('invoice')))
+            : [];
         $reason = $input['reason'] ?? null;
 
         try {
             // Only the status the permission was checked for: a bill that moved meanwhile is refused.
-            Bill::change((int) $id, [$bill->status], function (object $locked) use ($request, $step, $definition, $input, $reason, $file) {
+            Bill::change((int) $id, [$bill->status], function (object $locked) use ($request, $step, $definition, $input, $reason, $files) {
                 $changes = ['status' => $definition['to'], 'reason' => in_array($step, ['request-adjustment', 'disapprove', 'return-invoice', 'not-received'], true) ? $reason : null];
                 $remarks = $reason;
 
                 if ($step === 'invoice') {
-                    $changes += ['si_number' => $input['si_number'], 'si_path' => $file];
+                    $changes += ['si_number' => $input['si_number'], 'si_files' => json_encode($files)];
                     $remarks = 'Invoice ' . $input['si_number'];
                 }
 
@@ -195,9 +198,7 @@ class BillController extends Controller implements HasMiddleware
                 Bill::addEvent((int) $locked->id, $request->user()->id, $definition['label'], $definition['to'], $remarks);
             });
         } catch (RuleViolation $violation) {
-            if ($file) {
-                Storage::disk('local')->delete($file);
-            }
+            Storage::disk('local')->delete($files);
 
             return back()->withErrors(['bill' => $violation->getMessage()]);
         }
@@ -251,12 +252,12 @@ class BillController extends Controller implements HasMiddleware
 
     /* -------- Files -------- */
 
-    public function invoice(Request $request, $id)
+    public function invoice(Request $request, $id, $file = 0)
     {
-        $bill = $this->bill($request, (int) $id);
-        abort_unless($bill->si_path && Storage::disk('local')->exists($bill->si_path), 404);
+        $path = Bill::invoiceFiles($this->bill($request, (int) $id))[(int) $file] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($bill->si_path);
+        return Storage::disk('local')->response($path);
     }
 
     public function bosExport()

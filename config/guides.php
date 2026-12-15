@@ -97,7 +97,7 @@ return [
         'steps' => [
             ['See where the bill is', 'The box at the top says whose turn it is. History lists everything done so far.', 'All bills', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
             ['Confirm your bill', 'Check the trips and the total. If they are right, press Confirm billing.', 'Confirm billing', ['card', 'Amount', 'Waiting for trucker', ['Total|₱9,520.00'], 'Confirmed'], 'confirm bills'],
-            ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add a photo of it.', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photo of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
+            ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add its photos or PDF (you can add several).', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photos of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
             ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],

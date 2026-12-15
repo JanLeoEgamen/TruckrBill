@@ -82,7 +82,7 @@ class BillingFlowTest extends TestCase
         $this->step($finance, $bill->id, 'check', 'awaiting_si');
 
         // 10. The invoice.
-        $this->step($trucker, $bill->id, 'invoice', 'for_process', ['si_number' => '0148', 'invoice' => UploadedFile::fake()->image('si.jpg')]);
+        $this->step($trucker, $bill->id, 'invoice', 'for_process', ['si_number' => '0148', 'invoice' => [UploadedFile::fake()->image('si.jpg'), UploadedFile::fake()->create('page2.pdf', 20, 'application/pdf')]]);
 
         // 11. BOS file, RFP number, release.
         $rows = BosExport::rows();
@@ -100,8 +100,11 @@ class BillingFlowTest extends TestCase
         // Every page of the finished flow renders.
         $this->actingAs($finance)->get(route('bills.index'))->assertOk()->assertSee('TST000001');
         $this->get(route('bills.show', $bill->id))->assertOk()->assertSee('4,928.00')
-            // The invoice is there as a small picture, not only as a link.
-            ->assertSee('<img src="' . route('bills.invoice-file', $bill->id) . '"', false);
+            // Each invoice file is there as a small preview, not only as a link.
+            ->assertSee('<img src="' . route('bills.invoice-file', [$bill->id, 0]) . '"', false)
+            ->assertSee(route('bills.invoice-file', [$bill->id, 1]), false);
+        $this->get(route('bills.invoice-file', [$bill->id, 1]))->assertOk();
+        $this->get(route('bills.invoice-file', [$bill->id, 2]))->assertNotFound();
         $this->actingAs($depot)->get(route('trips.show', $trip->id))->assertOk();
         $this->actingAs($logistics)->get(route('trips.unassigned'))->assertOk();
         $this->actingAs($trucker)->get(route('dashboard'))->assertOk();
@@ -113,6 +116,22 @@ class BillingFlowTest extends TestCase
 
         $this->actingAs($this->person('Trucker', $this->truckerId))->post(route('bills.confirm', $billId))
             ->assertSessionHas('toast_link', ['label' => 'View bills', 'url' => route('bills.index')]);
+    }
+
+    public function test_an_invoice_takes_no_more_than_the_file_limit_and_only_pictures_or_pdfs(): void
+    {
+        $billId = $this->billedTrip(1000);
+        DB::table('bills')->where('id', $billId)->update(['status' => 'awaiting_si']);
+        $this->actingAs($this->person('Trucker', $this->truckerId));
+
+        $many = array_map(fn ($i) => UploadedFile::fake()->image("si{$i}.jpg"), range(0, Bill::INVOICE_FILES_MAX));
+        $this->post(route('bills.invoice', $billId), ['si_number' => '1', 'invoice' => $many])->assertSessionHasErrors('invoice');
+        $this->post(route('bills.invoice', $billId), ['si_number' => '1', 'invoice' => [
+            UploadedFile::fake()->image('si.jpg'), UploadedFile::fake()->create('notes.txt', 1, 'text/plain'),
+        ]])->assertSessionHasErrors('invoice.1');
+
+        $this->assertSame('awaiting_si', DB::table('bills')->value('status'));
+        $this->assertSame([], Storage::disk('local')->allFiles('invoices'));
     }
 
     public function test_monday_to_wednesday_deliveries_are_billed_the_following_wednesday(): void

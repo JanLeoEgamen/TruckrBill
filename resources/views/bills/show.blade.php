@@ -52,13 +52,13 @@
                                     <x-work.dialog name="step-invoice" variant="primary" upload :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
                                         <x-work.steps :items="[
                                             __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
-                                            __('Take a photo of it, or save it as a PDF.'),
-                                            __('Type its number below and add the file.'),
+                                            __('Take a photo of every page, or save it as a PDF.'),
+                                            __('Type its number below and add the photos or files.'),
                                         ]" />
                                         <x-work.field :label="__('Sales invoice number')">
                                             <input type="text" name="si_number" required maxlength="60" value="{{ old('si_number') }}" class="work-input">
                                         </x-work.field>
-                                        <x-work.dropzone name="invoice" accept="image/*,application/pdf" :label="__('Photo of the invoice')" :hint="__('Press, or drop a picture or PDF here.')" />
+                                        <x-work.dropzone name="invoice" multiple :max="\App\Models\Bill::INVOICE_FILES_MAX" accept="image/jpeg,image/png,image/webp,application/pdf" :label="__('Photos of the invoice')" :hint="__('Press, or drop pictures or PDFs here. Up to :max files.', ['max' => \App\Models\Bill::INVOICE_FILES_MAX])" />
                                     </x-work.dialog>
                                 @elseif ($step === 'process')
                                     <x-work.dialog name="step-process" variant="primary" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.process', $bill->id)">
@@ -163,9 +163,21 @@
                                     <p>{{ __('RFP') }} {{ $bill->rfp_number }}</p>
                                 @endif
                             </div>
-                            @if ($bill->si_path)
-                                <x-work.file-preview name="invoice-file" :url="route('bills.invoice-file', $bill->id)"
-                                    :pdf="str_ends_with(strtolower($bill->si_path), '.pdf')" :title="__('Sales invoice') . ' ' . $bill->si_number" />
+                            @if ($files = \App\Models\Bill::invoiceFiles($bill))
+                                @php $many = count($files) > 1; @endphp
+                                @if ($many)
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ __(':count files. Press one to see it large.', ['count' => count($files)]) }}</p>
+                                @endif
+                                <div class="{{ $many ? 'grid grid-cols-2 gap-2' : '' }}">
+                                    @foreach ($files as $i => $path)
+                                        {{-- An odd one out takes the whole first row, so the grid has no hole. --}}
+                                        @php $wide = $many && $i === 0 && count($files) % 2 === 1; @endphp
+                                        <x-work.file-preview :name="'invoice-file-' . $i" :url="route('bills.invoice-file', [$bill->id, $i])"
+                                            :pdf="str_ends_with(strtolower($path), '.pdf')" :class="$wide ? 'col-span-2' : ''"
+                                            :height="$many ? ($wide ? 'h-48' : 'h-36') : 'h-72'" :fit="$many ? 'object-cover object-top' : 'object-contain'"
+                                            :title="__('Sales invoice') . ' ' . $bill->si_number . ($many ? ' (' . ($i + 1) . '/' . count($files) . ')' : '')" />
+                                    @endforeach
+                                </div>
                             @endif
                         </div>
                     @endif

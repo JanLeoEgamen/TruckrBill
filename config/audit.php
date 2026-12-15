@@ -58,7 +58,7 @@ return [
         'roles' => ['table' => 'roles', 'key' => 'id', 'label' => ['name'], 'hide' => []],
         'invitations' => ['table' => 'invitations', 'key' => 'invitation_id', 'label' => ['email'], 'hide' => ['token_hash']],
         'trips' => ['table' => 'trips', 'key' => 'id', 'label' => ['delivery_date'], 'hide' => ['signature_path']],
-        'bills' => ['table' => 'bills', 'key' => 'id', 'label' => ['number'], 'hide' => ['si_path']],
+        'bills' => ['table' => 'bills', 'key' => 'id', 'label' => ['number'], 'hide' => ['si_files']],
         'truckers' => ['table' => 'truckers', 'key' => 'id', 'label' => ['company_name'], 'hide' => []],
         'truck-types' => ['table' => 'truck_types', 'key' => 'id', 'label' => ['name'], 'hide' => []],
         'trucks' => ['table' => 'trucks', 'key' => 'id', 'label' => ['plate_number'], 'hide' => []],

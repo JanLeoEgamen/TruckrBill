@@ -3,6 +3,8 @@
     'url',           // where the file is served from (a route that checks who is asking)
     'pdf' => false,  // else a picture
     'title',
+    'height' => 'h-72',  // of the thumbnail
+    'fit' => 'object-contain', // of a picture in it
 ])
 
 {{-- A preview of an uploaded file, as wide as its place; pressing it shows the file large, in a modal.
@@ -10,7 +12,7 @@
      just for the thumbnail), so there it stays a "PDF" tile and is opened in a new tab. --}}
 <button type="button" aria-haspopup="dialog" aria-label="{{ __('View :title', ['title' => $title]) }}"
         x-data x-on:click="$dispatch('open-modal', '{{ $name }}')"
-        {{ $attributes->class(['group relative block h-72 w-full cursor-zoom-in overflow-hidden rounded-xl border border-gray-200 bg-gray-50 transition hover:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:border-gray-600 dark:bg-gray-700']) }}>
+        {{ $attributes->class([$height . ' group relative block w-full cursor-zoom-in overflow-hidden rounded-xl border border-gray-200 bg-gray-50 transition hover:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:border-gray-600 dark:bg-gray-700']) }}>
     @if ($pdf)
         <span class="flex h-full w-full items-center justify-center text-sm font-bold text-gray-500 dark:text-gray-300">PDF</span>
         <template x-if="navigator.pdfViewerEnabled">
@@ -19,7 +21,7 @@
                     class="pointer-events-none absolute -left-3 -top-1 h-[calc(100%+3rem)] w-[calc(100%+2rem)] max-w-none border-0 bg-white"></iframe>
         </template>
     @else
-        <img src="{{ $url }}" alt="" loading="lazy" decoding="async" class="h-full w-full object-contain transition group-hover:scale-105">
+        <img src="{{ $url }}" alt="" loading="lazy" decoding="async" class="h-full w-full {{ $fit }} transition group-hover:scale-105">
     @endif
 </button>
 

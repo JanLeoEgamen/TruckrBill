@@ -16,11 +16,19 @@ use Illuminate\Support\Facades\DB;
 // bill_id points at it; every change of a bill locks its row and re-checks the status.
 class Bill
 {
+    public const INVOICE_FILES_MAX = 10;
+
     protected static function query(): Builder
     {
         return DB::table('bills')
             ->join('truckers', 'truckers.id', '=', 'bills.trucker_id')
             ->select(['bills.*', 'truckers.company_name', 'truckers.contact_name']);
+    }
+
+    // The paths of the sales invoice's pictures / PDFs, in the order they were added.
+    public static function invoiceFiles(object $bill): array
+    {
+        return json_decode($bill->si_files ?? '[]', true) ?: [];
     }
 
     public static function find(int $id): ?object
