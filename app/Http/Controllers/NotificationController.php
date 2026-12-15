@@ -40,6 +40,10 @@ class NotificationController extends Controller
     {
         $userId = (int) auth()->id();
 
+        // The poll can land between a form's redirect and the page it leads to: without this it uses up
+        // the flashed message, and the person never sees "Saved".
+        $request->session()->reflash();
+
         // Both numbers come from the cache (see UserNotification::state()): no query while nothing changed.
         $payload = ['status' => 'success', ...UserNotification::state($userId), 'items' => []];
 
