@@ -2,12 +2,12 @@
  * The menu (layouts/navigation).
  *
  * On a computer: the round handle collapses the sidebar to icons and expands it again, and a group's
- * title folds that group. The browser remembers both; they are read back before the first paint
+ * chevron folds that group (its name leads to the group's overview page). The browser remembers both; they are read back before the first paint
  * (layouts/app.blade.php and layouts/navigation). Collapsed, the groups keep their state: an open one
  * shows its icons, a folded one is a single icon whose pages pop out on hover or keyboard focus (all
  * of that is CSS, in app.css).
  *
- * On a phone: "More" opens a sheet with the pages that do not fit in the bottom bar.
+ * On a phone or a tablet: "More" opens a sheet with the pages that do not fit in the bottom bar.
  */
 const COLLAPSED = 'truckrbill-sidebar-collapsed';
 const STORED = 'truckrbill.sidebar.collapsed';
@@ -25,7 +25,7 @@ const remember = (key, value) => {
 
 const openGroup = (group, open) => {
     group.toggleAttribute('data-closed', !open);
-    group.querySelector('.nav-group-title').setAttribute('aria-expanded', String(open));
+    group.querySelector('.nav-group-fold').setAttribute('aria-expanded', String(open));
 };
 
 /**
@@ -103,9 +103,10 @@ if (aside) {
     });
 
     aside.addEventListener('click', (event) => {
-        const title = event.target.closest('.nav-group-title');
+        const title = event.target.closest('.nav-group-fold');
 
-        // Collapsed, a group's icon only shows its pages: it must not change what the open sidebar remembers.
+        // The name of a group is a link to its overview page; only the chevron folds. Collapsed, the chevron
+        // is hidden: a group's icon leads to its overview and pops its pages out.
         if (!title || isRail()) {
             return;
         }
@@ -144,7 +145,10 @@ if (aside) {
         const show = (open) => {
             // Copied from the bar each time, so the highlight is on the page you are on now.
             if (open) {
-                sheet.replaceChildren(...[...aside.querySelectorAll('nav a.nav-extra')].map((link) => {
+                // A tablet keeps more pages in the bar than a phone, so its sheet holds fewer.
+                const extra = window.matchMedia('(min-width: 640px)').matches ? 'nav a.nav-extra-md' : 'nav a.nav-extra';
+
+                sheet.replaceChildren(...[...aside.querySelectorAll(extra)].map((link) => {
                     const copy = link.cloneNode(true);
 
                     copy.className = 'nav-sheet-link';

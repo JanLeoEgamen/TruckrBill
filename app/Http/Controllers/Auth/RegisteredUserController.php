@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Invitation;
 use App\Models\User;
-use App\Support\AccessGuard;
 use App\Support\Notifier;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -35,16 +34,9 @@ class RegisteredUserController extends Controller
         ]);
     }
 
-    // The invitation behind a token, or null: unknown, used, expired, or its sender may no
-    // longer give that role (asked again now, not only when it was sent).
     private function invitation(mixed $token): ?object
     {
-        $invite = is_string($token) ? Invitation::findByToken($token) : null;
-        $inviter = $invite ? User::find($invite->invited_by) : null;
-
-        return $inviter && $inviter->can('create users') && AccessGuard::for($inviter)->coversRole((int) $invite->role_id)
-            ? $invite
-            : null;
+        return Invitation::usable($token);
     }
 
     /**

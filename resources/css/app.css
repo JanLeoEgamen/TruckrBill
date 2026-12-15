@@ -667,7 +667,8 @@ html.dark .nav-shape path {
         transition: color 0.2s ease 0.1s;
     }
 
-    /* A group: its title is a button that folds it; the pages hang on a thin line under the title's icon. */
+    /* A group: its title is a link to the group's overview page with a chevron that folds it; the pages
+       hang on a thin line under the title's icon. */
     .nav-group {
         margin-top: 0.75rem;
     }
@@ -676,10 +677,8 @@ html.dark .nav-shape path {
         display: flex;
         width: 100%;
         min-height: 2.75rem;
-        align-items: center;
-        gap: 0.75rem;
+        align-items: stretch;
         border-radius: 0.75rem;
-        padding: 0.5rem 0.75rem;
         color: theme('colors.gray.800');
         font-size: 0.875rem;
         font-weight: 500;
@@ -691,9 +690,41 @@ html.dark .nav-shape path {
         background-color: theme('colors.gray.100');
     }
 
-    .nav-group-title:focus-visible {
+    .nav-group-link,
+    .nav-group-fold {
+        display: flex;
+        align-items: center;
+        border-radius: 0.75rem;
+    }
+
+    .nav-group-link {
+        min-width: 0;
+        flex: 1;
+        gap: 0.75rem;
+        padding: 0.5rem 0 0.5rem 0.75rem;
+    }
+
+    .nav-group-fold {
+        padding: 0 0.75rem;
+    }
+
+    .nav-group-link:focus-visible,
+    .nav-group-fold:focus-visible {
         outline: 2px solid rgb(var(--brand-500));
         outline-offset: -2px;
+    }
+
+    /* On the group's overview page the whole title is the current page, filled in like a page link
+       (the chevron is inside it, so it is the title that is filled, not the link). */
+    #app-sidebar .nav-group-title:has(.nav-group-link[aria-current]) {
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        color: rgb(var(--accent-on));
+        box-shadow: theme('boxShadow.sm');
+    }
+
+    #app-sidebar .nav-group-title:has(.nav-group-link[aria-current]) .nav-chevron {
+        color: inherit;
     }
 
     .nav-group-name {
@@ -821,10 +852,14 @@ html.dark .nav-shape path {
     }
 
     html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-link,
-    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-title {
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-link {
         justify-content: center;
         gap: 0;
         padding: 0.5rem 0;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-fold {
+        display: none;
     }
 
     html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-link svg {
@@ -842,9 +877,6 @@ html.dark .nav-shape path {
         padding: 0.25rem;
     }
 
-    html.truckrbill-sidebar-collapsed .nav-group:not([data-closed]) .nav-group-title {
-        cursor: default;
-    }
 
     html.truckrbill-sidebar-collapsed #app-sidebar .nav-group:not([data-closed]) .nav-group-inner {
         margin-left: 0;
@@ -1872,7 +1904,7 @@ html.dark .shell-bar {
     transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1), font-size 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell], [aria-controls$='-account'], [aria-controls$='-account'] > span) {
+html .shell-bar :is([data-guide-open], [data-theme-toggle], [data-quick-links-open], [data-notif-bell], [aria-controls$='-account'], [aria-controls$='-account'] > span) {
     transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1), height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
         background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -1889,7 +1921,7 @@ html.page-scrolled .shell-bar > a > span {
     font-size: 0.875rem;
 }
 
-html.page-scrolled .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell]) {
+html.page-scrolled .shell-bar :is([data-guide-open], [data-theme-toggle], [data-quick-links-open], [data-notif-bell]) {
     width: 2.125rem;
     height: 2.125rem;
 }
@@ -1924,37 +1956,6 @@ html input[type='file'].file\:bg-accent::file-selector-button:hover {
     background-image: var(--accent-image);
     color: rgb(var(--accent-on));
     filter: brightness(1.12);
-}
-
-/* The sidebar's slide in a page's own panel of tabs (`data-tabs`: Master Data), at every width: a row of
-   pills, or a panel from xl. `!important`: the link it is heading for stays bare until the pill lands, and
-   the rules above (hover too) would fill it. */
-[data-tabs] .nav-slide {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
-    background-color: rgb(var(--accent));
-    background-image: var(--accent-image);
-    box-shadow: theme('boxShadow.sm');
-    pointer-events: none;
-}
-
-[data-tabs] a {
-    position: relative;
-    z-index: 1;
-}
-
-[data-tabs] a[data-arriving] {
-    border-color: transparent !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    filter: none !important;
-}
-
-/* The row of pills is opaque: see-through while the highlight travels, or it passes out of sight. */
-[data-tabs]:has(> .nav-slide) a:not([aria-current]) {
-    background-color: transparent;
 }
 
 /* The same between the status tabs of a list: the pill takes the chosen chip's own colours
@@ -2170,8 +2171,8 @@ html.dark .shadow-card-lift {
     }
 }
 
-/* A phone has no room for every page: four of them with a short name under the icon, and "More" for the
-   rest in a sheet above the bar (ui/sidebar.js). */
+/* Neither a phone nor a tablet has room for every page: some of them with a short name under the icon, and
+   "More" for the rest in a sheet above the bar (ui/sidebar.js). A phone keeps four, a tablet eight. */
 .nav-more,
 .nav-short {
     display: none;
@@ -2181,7 +2182,9 @@ html.dark .shadow-card-lift {
     #app-sidebar nav .sidebar-link.nav-extra {
         display: none;
     }
+}
 
+@media (max-width: 1023.98px) {
     #app-sidebar nav .sidebar-link,
     #app-sidebar nav .nav-more {
         position: relative;
@@ -2309,6 +2312,23 @@ html.dark .shadow-card-lift {
 
     #app-sidebar .nav-sheet .nav-short {
         display: none;
+    }
+}
+
+/* A tablet: a wider bar (nine slots of about 4.5rem), eight pages and "More" for the rest. With nine pages or
+   fewer there is no "More". Placed after the sheet rules above so the four columns win over their three. */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+    #app-sidebar {
+        width: min(100% - 1.5rem, 40rem);
+    }
+
+    #app-sidebar nav .sidebar-link.nav-extra-md,
+    #app-sidebar nav .nav-more:not([data-tablet-more]) {
+        display: none;
+    }
+
+    #app-sidebar .nav-sheet:not([hidden]) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

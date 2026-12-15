@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 560 tests)
+php artisan test                      # all (baseline 2026-12-15: 575 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -34,12 +34,12 @@ npm run test:browser                  # builds the assets, then the browser test
 | `unsaved-changes.spec.js` | the "Discard changes?" prompt on drawers, modals, forms and Settings: closing, leaving by link and Back, saved changes are not asked again |
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
-| `quick-links.spec.js` | the page search: typing a name and Enter opens the page; the list holds only the pages the person may open |
+| `quick-links.spec.js` | the page search: typing a name and Enter opens the page; on a phone the top bar's icon opens it over the bar and Escape closes it; the list holds only the pages the person may open |
 | `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
 | `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
-| `master-data-panel.spec.js` | opening a list from the Master Data panel keeps the document and fades only the list; leaving Master Data fades the page |
+| `master-data-panel.spec.js` | the lists are links of the sidebar's Master Data group: opening one keeps the document (no reload), the menu highlights it |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
@@ -79,7 +79,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Privilege rules: giving roles, stronger accounts and roles, your own roles, the locked Customer role, the buttons / pickers, and no secrets in the user edit JSON | `PrivilegeRulesTest` |
 | Super Admin cannot be deleted (users page 422, profile self-delete refused, button hidden, model refuses) | `SuperAdminProtectionTest` |
 | Roles permission picker (every permission sits in exactly one resource row; the Roles page draws one `permissions[]` checkbox per permission) | `RolePermissionPickerTest` |
-| Email invites: sending (role judged by `AccessGuard`), one-time token, expiry, the register page, a bad token never falls back to Customer, pending list, resend, cancel, throttle | `UserInvitationTest` |
+| Email invites: sending (role judged by `AccessGuard`), one-time token, expiry, the register page, a bad token never falls back to Customer, Google sign-up with an invite (role, other address refused, dead or revoked invite), pending list, resend, cancel, throttle | `UserInvitationTest` |
 | Deleting your own account (the warnings, roles dropped, Super Admin refused) | `AccountDeletionTest` |
 | Notifications (`Notifier` events: a sign-up tells the watchers, a role change and a staff password reset tell the person; own-action exclusion; the bell feed, the page, mark read, open redirects only to local paths, pruning) | `NotificationTest` |
 | Notification queue (ONE job on the `notifications` queue, nothing written by the request, queue name from config, 3 tries + backoff + the `failed()` log) | `NotificationQueueTest` |
@@ -87,6 +87,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Google Chat copy (off by default, a DM with the bell's words, token request is an RS256 JWT for `chat.bot`, skips people without a Google id / key / app, a failure never reaches the request) and the Profile card / sign-in prompt / Welcome | `GoogleChatNotificationTest`, `ProfileGoogleChatTest` |
 | System configuration (defaults, permissions, validation, three tabs, a missing field changes nothing, watchers, switches) | `SettingTest` |
 | App name and logo (defaults, trimmed, escaped, empty / blank / 61-char refused, only `edit settings`, raster-only logo, old file deleted after the new one is saved) | `BrandingTest` |
+| Group overview pages (a card per page the person may open, 404 for a group with nothing for them or an unknown one, the group title is the current page, the stat cards and charts: counts, a trucker's own company only, empty charts left out, one query per table) | `OverviewTest`, browser: `group-overview.spec.js` |
 | Colour theme (every theme complete and 4.5:1 for button text light and dark, gradient themes, hero shade, saved theme printed in every `<head>`, an unknown value reads as the default) and the theme shell (switch, before-paint script, account menu) | `ThemeTest`, `ThemeShellTest` |
 | Legal pages and Support page (public, built-in text, saved Markdown rendered with raw HTML escaped and unsafe links dropped, contact block only when set, `tel:` digits only, "Last updated" moves only on a real edit) | `LegalPagesTest`, `SupportPageTest` |
 | Landing page and its links; error pages (each listed status shows its own title and the theme, 418 / 507 fall back, no stack trace) | `WelcomeTest`, `ErrorPagesTest` |

@@ -33,7 +33,7 @@
  */
 
 import { moveNavIndicator } from './nav-indicator';
-import { slideChips, slideHighlight, slideTabs } from './nav-slide';
+import { slideChips, slideHighlight } from './nav-slide';
 import { showToast } from './toast';
 import { confirmDiscard, forgetChanges, hasUnsavedChanges } from './unsaved-guard';
 
@@ -229,23 +229,13 @@ const depth = (path) => new URL(path, location.origin).pathname.split('/').filte
 
 /**
  * Which way the content travels, so that it follows the highlight: up and down with the desktop sidebar,
- * sideways with the phone's bottom bar and a row of tabs. Within one menu entry, a deeper address (a
+ * sideways with the phone's bottom bar. Within one menu entry, a deeper address (a
  * record opened from its list) goes forward and the way back goes back.
  */
-const direction = (outgoing, incoming, tabbed, destination) => {
-    if (tabbed) {
-        const links = (root) => [...root.querySelectorAll('[data-tabs] a[href]')];
-        const old = links(outgoing);
-        const stacked = old.length > 1 && old[0].offsetTop !== old[1].offsetTop;
-
-        return { axis: stacked ? 'Y' : 'X', step: stepBetween(currentIn(old), currentIn(links(incoming))) || 1 };
-    }
-
-    return {
-        axis: window.matchMedia('(min-width: 1024px)').matches ? 'Y' : 'X',
-        step: menuStep || (depth(destination) < depth(currentPath) ? -1 : 1),
-    };
-};
+const direction = (destination) => ({
+    axis: window.matchMedia('(min-width: 1024px)').matches ? 'Y' : 'X',
+    step: menuStep || (depth(destination) < depth(currentPath) ? -1 : 1),
+});
 
 // What travels. Never the whole page area or its header: a transform there would drag the floating
 // "Add" button along for as long as it runs.
@@ -382,10 +372,6 @@ const swappable = (response, doc) => {
 // The search box of a filter bar (`data-in-place`, see ui/work.js).
 const SEARCH_BOX = '[data-in-place] input[type="search"]';
 
-// Pages that share a panel of tabs name it (`data-tabs`): between them the title and the panel stay as they
-// are, and only the tab's own part (`data-tab-body`) fades.
-const tabsOf = (root) => root.querySelector('[data-tabs]')?.getAttribute('data-tabs') ?? null;
-
 /**
  * Put the page the server sent on screen, as `destination`. `quiet` = the same page again (after a
  * button, a filter chip or a search): no fade, no entrance animations, and the scroll stays where it is.
@@ -397,13 +383,10 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, 
 
     await preload(names);
 
-    const tabbed = !quiet && tabsOf(outgoing) !== null && tabsOf(outgoing) === tabsOf(incoming);
-    const changing = () => (tabbed ? outgoing.querySelector('[data-tab-body]') : outgoing);
+    // Worked out now: the old page's address is gone after the swap.
+    const way = quiet ? null : direction(destination);
 
-    // Worked out now: the old page's tabs and address are gone after the swap.
-    const way = quiet ? null : direction(outgoing, incoming, tabbed, destination);
-
-    const appear = quiet ? () => {} : await leave(changing(), way);
+    const appear = quiet ? () => {} : await leave(outgoing, way);
 
     // A newer click came in during the fade: it takes over.
     if (mine.signal.aborted) {
@@ -437,12 +420,11 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, 
 
     // `data-swapped` switches off the CSS entrance of a full page load, which would otherwise run unseen.
     outgoing.dataset.swapped = '';
-    outgoing.toggleAttribute('data-quiet', quiet || tabbed);
+    outgoing.toggleAttribute('data-quiet', quiet);
 
     // Someone may still be typing in the search box: its text and cursor go to the new one (below).
     const typing = quiet && document.activeElement?.matches(SEARCH_BOX) ? document.activeElement : null;
 
-    const slideTab = tabbed ? slideTabs(outgoing) : null;
     const slideChip = quiet && filtered ? slideChips(outgoing) : null;
 
     outgoing.replaceChildren(...document.adoptNode(incoming).childNodes);
@@ -452,11 +434,10 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, 
 
     // Hidden while its script builds it (below).
     if (!quiet) {
-        changing().style.opacity = '0';
+        outgoing.style.opacity = '0';
     }
 
     appear();
-    slideTab?.();
     slideChip?.();
 
     if (quiet) {
@@ -508,7 +489,7 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, 
     }
 
     if (!quiet) {
-        reveal(changing(), way);
+        reveal(outgoing, way);
     }
 
     progress.done();

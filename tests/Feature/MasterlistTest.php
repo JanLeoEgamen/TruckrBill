@@ -32,6 +32,19 @@ class MasterlistTest extends TestCase
         }
     }
 
+    // The lists are links of the sidebar's Master Data group, only for someone who may view them.
+    public function test_the_sidebar_has_a_master_data_group_with_every_list(): void
+    {
+        $page = $this->actingAs($this->userWith('view masterlists'))->get(route('truckers.index'));
+
+        foreach (config('masterlists.types') as $type => $definition) {
+            $page->assertSee('href="' . route($type . '.index') . '"', false);
+        }
+
+        $this->actingAs($this->userWith('view users'))->get(route('users.index'))
+            ->assertDontSee('data-nav-group="master-data"', false);
+    }
+
     // The page script escapes what it draws, so the feed must not escape a second time.
     public function test_the_feed_sends_text_as_it_is_saved(): void
     {

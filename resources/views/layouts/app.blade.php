@@ -69,10 +69,6 @@
                     </div>
                 </div>
 
-                @can('view quick-links')
-                    <x-ui.quick-links id="phone" class="px-4 pb-1 pt-3 sm:px-6 lg:hidden" />
-                @endcan
-
                 {{--
                     The part a soft navigation swaps (resources/js/ui/soft-nav.js): everything that
                     belongs to the page, nothing of the shell. Keep it free of <script> tags.
