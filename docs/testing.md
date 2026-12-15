@@ -39,6 +39,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
 | `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
+| `master-data-panel.spec.js` | opening a list from the Master Data panel keeps the document and fades only the list; leaving Master Data fades the page |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |

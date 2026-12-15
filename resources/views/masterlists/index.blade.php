@@ -31,16 +31,26 @@
         </x-page-header>
     </x-slot>
 
-    <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+    {{-- The panel of the lists, and at its right the list itself. --}}
+    <div class="shell-width mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div class="grid items-start gap-5 {{ $tabs ? 'xl:grid-cols-[12rem_minmax(0,1fr)]' : '' }}">
+        {{-- One set of links: a row of pills above the list, and from xl a panel beside it that stays in
+             sight while a long list scrolls. --}}
         @if ($tabs)
-            <nav data-soft-nav aria-label="{{ __('Master data') }}" class="flex flex-wrap gap-2">
+            <nav data-soft-nav data-tabs="master-data" aria-label="{{ __('Master data') }}"
+                 class="flex flex-wrap gap-2 xl:sticky xl:top-24 xl:block xl:space-y-0.5 xl:rounded-2xl xl:bg-white xl:p-2 xl:shadow-card xl:dark:bg-gray-800">
+                <h3 class="hidden px-2.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500 xl:block dark:text-gray-400">{{ __('Master Data') }}</h3>
                 @foreach ($tabs as $slug => $other)
                     <a href="{{ route($slug . '.index') }}" @if ($slug === $type) aria-current="page" @endif
-                       class="rounded-full border px-4 py-2 text-sm font-medium transition {{ $slug === $type ? 'border-accent bg-accent text-accent-on' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300' }}">{{ __($other['title']) }}</a>
+                       class="flex items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-medium transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 xl:min-h-9 xl:gap-2.5 xl:rounded-lg xl:px-2.5 {{ $slug === $type ? 'border-accent bg-accent text-accent-on' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 xl:border-transparent xl:bg-transparent xl:text-gray-700 xl:hover:bg-gray-100 xl:hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 xl:dark:border-transparent xl:dark:bg-transparent xl:dark:text-gray-200 xl:dark:hover:bg-gray-700' }}">
+                        <x-ui.nav-icon :name="$slug" class="h-4 w-4" />
+                        <span class="min-w-0 truncate">{{ __($other['title']) }}</span>
+                    </a>
                 @endforeach
             </nav>
         @endif
 
+        <div class="min-w-0 space-y-4" @if ($tabs) data-tab-body @endif>
         @isset($definition['hint'])
             <p class="text-sm text-gray-500 dark:text-gray-400">{{ __($definition['hint']) }}</p>
         @endisset
@@ -74,6 +84,8 @@
                 <tbody class="divide-y divide-gray-100 bg-white dark:divide-gray-700 dark:bg-gray-800"></tbody>
             </table>
             </div>
+        </div>
+        </div>
         </div>
     </div>
 

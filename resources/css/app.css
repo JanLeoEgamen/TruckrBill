@@ -1883,6 +1883,37 @@ html input[type='file'].file\:bg-accent::file-selector-button:hover {
     filter: brightness(1.12);
 }
 
+/* The sidebar's slide in a page's own panel of tabs (`data-tabs`: Master Data), at every width: a row of
+   pills, or a panel from xl. `!important`: the link it is heading for stays bare until the pill lands, and
+   the rules above (hover too) would fill it. */
+[data-tabs] .nav-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    box-shadow: theme('boxShadow.sm');
+    pointer-events: none;
+}
+
+[data-tabs] a {
+    position: relative;
+    z-index: 1;
+}
+
+[data-tabs] a[data-arriving] {
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+}
+
+/* The row of pills is opaque: see-through while the highlight travels, or it passes out of sight. */
+[data-tabs]:has(> .nav-slide) a:not([aria-current]) {
+    background-color: transparent;
+}
+
 /* The same between the status tabs of a list: the pill takes the chosen chip's own colours
    (ui/nav-slide.js), under the words, while the chip it is heading for stays bare. */
 [data-chip-row] {
