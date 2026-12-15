@@ -25,11 +25,14 @@
  *                              which sits at the bottom of the card; it is chosen
  *                              automatically for a select inside .dt-length)
  */
+
+import { popAway } from './panel';
 const CHEVRON = '<svg class="h-4 w-4 shrink-0 text-gray-500 transition-transform duration-200 dark:text-gray-400" data-chevron viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>';
 const CHECK = '<svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>';
 
 export function enhanceSelect(select) {
-    if (!select || select.dataset.menuReady) {
+    // data-select-menu="off": a select that only carries a value for another picker and stays hidden.
+    if (!select || select.dataset.menuReady || select.dataset.selectMenu === 'off') {
         return;
     }
 
@@ -65,7 +68,7 @@ export function enhanceSelect(select) {
     // The open list is drawn on <body> with fixed coordinates (see place()), never inside
     // the card: a card, drawer or table wrapper with overflow hidden / auto would clip it,
     // and a sticky bar below (the settings Save bar) would be painted over it.
-    list.className = 'fixed z-[95] overflow-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-card-lift dark:border-gray-700 dark:bg-gray-800';
+    list.className = 'animate-pop fixed z-[95] overflow-auto rounded-2xl border border-gray-200 bg-white p-2 shadow-card-lift dark:border-gray-700 dark:bg-gray-800';
 
     wrap.append(button, list);
 
@@ -194,6 +197,7 @@ export function enhanceSelect(select) {
     };
 
     function close() {
+        popAway(list);
         list.hidden = true;
         button.setAttribute('aria-expanded', 'false');
         button.querySelector('[data-chevron]')?.classList.remove('rotate-180');

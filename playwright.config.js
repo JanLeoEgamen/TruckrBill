@@ -17,7 +17,7 @@ export default defineConfig({
     expect: { timeout: 10_000 },
     reporter: [['list']],
     // Beside the run's folder, not in it: serve.mjs empties that one.
-    outputDir: path.join(path.dirname(directory), 'truckerbill-browser-results'),
+    outputDir: path.join(path.dirname(directory), 'truckrbill-browser-results'),
     use: {
         baseURL,
         channel: process.env.BROWSER_CHANNEL ?? 'chrome',

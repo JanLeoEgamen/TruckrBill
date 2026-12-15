@@ -1,22 +1,121 @@
 import { enhanceSelects } from './select-menu.js';
 import { panelIsOpen, setPanel } from './panel.js';
 
+// The width under which every row is a card, whichever view was picked.
+const onPhone = () => window.matchMedia('(max-width: 639px)').matches;
+
+// Table or Card, remembered per list. Storage can be blocked or full: the view then lasts the visit.
+const viewKey = (table) => 'truckrbill-view:' + (table.table().node().dataset.endpoint || window.location.pathname);
+
+const readView = (key) => {
+    try {
+        return window.localStorage.getItem(key) === 'card' ? 'card' : 'table';
+    } catch (error) {
+        return 'table';
+    }
+};
+
+const saveView = (key, view) => {
+    try {
+        window.localStorage.setItem(key, view);
+    } catch (error) {
+        // Nothing to do: the choice still applies to this visit.
+    }
+};
+
 /**
- * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see below), so the footer
+ * A card (app.css, `.dt-cards`) has no header row, so every cell carries its column's name. A
+ * `<th data-no-export>` is not data: "#" is left out of the card and the buttons get its foot.
+ * The cells are labelled in both views, so switching needs no redraw.
+ */
+function labelCells(table) {
+    const node = table.table().node();
+
+    const label = () => {
+        const heads = [...(node.tHead?.rows[0]?.cells ?? [])];
+
+        for (const row of node.tBodies[0].rows) {
+            [...row.cells].forEach((cell, index) => {
+                const head = heads[index];
+
+                if (!head || cell.classList.contains('dt-empty')) {
+                    return;
+                }
+
+                const name = head.textContent.trim();
+
+                if (head.hasAttribute('data-no-export')) {
+                    cell.dataset.cell = name === '#' ? 'index' : 'actions';
+                } else {
+                    cell.dataset.label = name;
+                }
+            });
+        }
+    };
+
+    table.on('draw', label);
+    label();
+}
+
+/**
+ * The Table / Card tabs of the toolbar. A phone always shows cards (the tabs are hidden there), so the
+ * picked view comes back when the window is widened.
+ */
+function viewModes(table, root) {
+    const node = table.table().node();
+    const tabs = [...root.querySelectorAll('[data-view-mode]')];
+    const key = viewKey(table);
+    let chosen = tabs.length ? readView(key) : 'table';
+
+    const apply = () => {
+        node.classList.toggle('dt-cards', chosen === 'card' || onPhone());
+
+        for (const tab of tabs) {
+            tab.setAttribute('aria-pressed', tab.dataset.viewMode === chosen ? 'true' : 'false');
+        }
+    };
+
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => {
+            chosen = tab.dataset.viewMode;
+            saveView(key, chosen);
+            apply();
+        });
+    }
+
+    // On `window`, so soft-nav.js removes it when the page is left.
+    window.addEventListener('resize', apply);
+    apply();
+}
+
+/**
+ * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see `full` below), so the footer
  * jumps less when a page, a search or a filter shows few rows. The missing rows become space under it.
+ * Not in the card view (or on a phone), where the space would be a screen of nothing.
  */
 function keepPageHeight(table) {
     const node = table.table().node();
     let rowHeight = 57; // used until a real row has been measured
 
     const fit = () => {
-        // Hidden (the card view): nothing to measure, the observer calls again when it shows.
+        // Hidden: nothing to measure, the observer calls again when it shows.
         if (!node.offsetHeight) {
             return;
         }
 
         const rows = [...node.tBodies[0].rows];
         const empty = node.querySelector('td.dt-empty');
+
+        if (node.classList.contains('dt-cards')) {
+            node.style.marginBottom = '0px';
+
+            if (empty) {
+                empty.style.height = '';
+            }
+
+            return;
+        }
+
         const gap = parseFloat(getComputedStyle(node).borderSpacing.split(' ').pop()) || 0;
 
         if (!empty && rows.length) {
@@ -24,8 +123,8 @@ function keepPageHeight(table) {
         }
 
         const used = rows.reduce((sum, row) => sum + row.offsetHeight + gap, 0);
-        // Room for 5 rows when 3 or fewer show, else for 10, whatever "per page" says.
-        const full = (empty || rows.length <= 3 ? 5 : 10) * (rowHeight + gap);
+        // Room for 5 rows when 5 or fewer show, else for 10, whatever "per page" says.
+        const full = (empty || rows.length <= 5 ? 5 : 10) * (rowHeight + gap);
 
         // The "nothing here" cell takes the space itself, so its message sits in the middle.
         if (empty) {
@@ -40,7 +139,7 @@ function keepPageHeight(table) {
 }
 
 /**
- * The toolbar above a table: search, Sort and Filter.
+ * The toolbar above a table: the Table / Card view, search, Sort and Filter.
  *
  * The markup is <x-ui.table-toolbar> (resources/views/components/ui/table-toolbar.blade.php).
  * A page script creates its DataTable with the table's own search box switched off
@@ -63,6 +162,8 @@ export function initTableToolbar(table, root = document.querySelector('[data-tab
         return null;
     }
 
+    labelCells(table);
+    viewModes(table, root);
     keepPageHeight(table);
 
     const search = root.querySelector('[data-table-search]');

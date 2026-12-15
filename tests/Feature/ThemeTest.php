@@ -18,17 +18,16 @@ class ThemeTest extends TestCase
         return $overrides + ['session_start_time' => '08:30', 'session_end_time' => '13:00'];
     }
 
-    public function test_the_original_ink_look_is_the_default(): void
+    public function test_emerald_is_the_default(): void
     {
-        $this->assertSame('ink', Theme::default());
-        $this->assertSame('ink', Theme::current());
+        $this->assertSame('emerald', Theme::default());
+        $this->assertSame('emerald', Theme::current());
 
-        // Ink in the light page, mist in the dark one: what the app always looked like.
+        // A deep green on the light page, a lighter one on the dark page.
         $css = Theme::css();
 
-        $this->assertStringContainsString('--brand-600:23 23 15;', $css);
-        $this->assertStringContainsString('--accent:23 23 15;', $css);
-        $this->assertStringContainsString('html.dark{--accent:232 230 225;', $css);
+        $this->assertStringContainsString('--accent:4 120 87;', $css);
+        $this->assertStringContainsString('html.dark{--accent:52 211 153;', $css);
     }
 
     public function test_every_theme_in_the_config_is_complete_and_readable(): void
@@ -80,9 +79,9 @@ class ThemeTest extends TestCase
         }
 
         // Previewing a plain theme over a gradient one must switch the image off again.
-        $this->assertStringContainsString('--accent-image:none;', Theme::css('ink'));
-        $this->assertFalse(Theme::swatches()['ink']['gradient']);
-        $this->assertSame('#17170f', Theme::swatches()['ink']['paint']);
+        $this->assertStringContainsString('--accent-image:none;', Theme::css('emerald'));
+        $this->assertFalse(Theme::swatches()['emerald']['gradient']);
+        $this->assertSame('#047857', Theme::swatches()['emerald']['paint']);
     }
 
     // The big dark panels (sign in panel, welcome hero, dashboard card) are the theme's colour DEEPENED, not the nearly black
@@ -93,19 +92,12 @@ class ThemeTest extends TestCase
         $this->assertSame('#000000', Theme::deepen('not a colour'));
 
         foreach (Theme::all() as $slug => $theme) {
-            if ($slug === 'ink') {
-                continue;
-            }
-
             preg_match('/--hero:(\d+) (\d+) (\d+);/', Theme::css($slug), $hero);
 
             $this->assertGreaterThan(30, max((int) $hero[1], (int) $hero[2], (int) $hero[3]), $slug . ' panel is almost black');
             // ... and white text on it stays easy to read.
             $this->assertGreaterThanOrEqual(7, $this->contrast(sprintf('#%02x%02x%02x', $hero[1], $hero[2], $hero[3]), '#ffffff'), $slug . ' panel text');
         }
-
-        // The default look keeps its ink.
-        $this->assertStringContainsString('--hero:23 23 15;', Theme::css('ink'));
     }
 
     public function test_a_saved_theme_reaches_every_page_head_even_the_public_ones(): void
@@ -125,9 +117,9 @@ class ThemeTest extends TestCase
     {
         Setting::set(Setting::THEME_ACCENT, 'does-not-exist');
 
-        $this->assertSame('ink', Theme::current());
-        $this->assertStringContainsString('--accent:23 23 15;', Theme::css());
-        $this->get(route('login'))->assertOk()->assertSee('--accent:23 23 15;', false);
+        $this->assertSame('emerald', Theme::current());
+        $this->assertStringContainsString('--accent:4 120 87;', Theme::css());
+        $this->get(route('login'))->assertOk()->assertSee('--accent:4 120 87;', false);
     }
 
     public function test_the_colour_function_never_breaks_on_a_bad_value(): void
@@ -139,7 +131,7 @@ class ThemeTest extends TestCase
 
     public function test_the_settings_page_offers_every_theme_with_the_saved_one_picked(): void
     {
-        Setting::setThemeAccent('rose');
+        Setting::setThemeAccent('olive');
 
         $html = $this->actingAs($this->userWith('view settings', 'edit settings'))->get(route('settings.index'))
             ->assertOk()->assertSee('id="theme-accent"', false)->getContent();
@@ -149,23 +141,23 @@ class ThemeTest extends TestCase
             $this->assertStringContainsString('data-theme-swatch="' . $slug . '"', $html);
         }
 
-        $this->assertMatchesRegularExpression('/<option value="rose"\s+selected/', $html);
+        $this->assertMatchesRegularExpression('/<option value="olive"\s+selected/', $html);
     }
 
     public function test_saving_stores_the_theme_and_the_next_page_uses_it(): void
     {
         $this->actingAs($this->userWith('view settings', 'edit settings'))
-            ->putJson(route('settings.update'), $this->payload(['theme_accent' => 'violet']))
+            ->putJson(route('settings.update'), $this->payload(['theme_accent' => 'sage']))
             ->assertOk();
 
-        $this->assertSame('violet', Setting::get(Setting::THEME_ACCENT));
+        $this->assertSame('sage', Setting::get(Setting::THEME_ACCENT));
         // The signed-in user sees it on the next page too (the sign in page would redirect them away).
-        $this->get(route('dashboard'))->assertSee('--brand-600:' . Theme::channels(config('themes.themes.violet.scale.600')) . ';', false);
+        $this->get(route('dashboard'))->assertSee('--brand-600:' . Theme::channels(config('themes.themes.sage.scale.600')) . ';', false);
     }
 
     public function test_an_unknown_theme_is_refused_and_nothing_changes(): void
     {
-        Setting::setThemeAccent('blue');
+        Setting::setThemeAccent('pine');
 
         $this->actingAs($this->userWith('view settings', 'edit settings'))
             ->putJson(route('settings.update'), $this->payload(['theme_accent' => 'hotpink']))
@@ -174,27 +166,27 @@ class ThemeTest extends TestCase
         // An empty value is refused too (the form always sends one).
         $this->putJson(route('settings.update'), $this->payload(['theme_accent' => '']))->assertStatus(422);
 
-        $this->assertSame('blue', Setting::get(Setting::THEME_ACCENT));
+        $this->assertSame('pine', Setting::get(Setting::THEME_ACCENT));
     }
 
     public function test_a_caller_that_leaves_the_theme_out_changes_nothing(): void
     {
-        Setting::setThemeAccent('teal');
+        Setting::setThemeAccent('lime');
 
         $this->actingAs($this->userWith('view settings', 'edit settings'))
             ->putJson(route('settings.update'), $this->payload())->assertOk();
 
-        $this->assertSame('teal', Setting::get(Setting::THEME_ACCENT));
+        $this->assertSame('lime', Setting::get(Setting::THEME_ACCENT));
     }
 
     public function test_only_people_who_may_edit_settings_change_the_theme(): void
     {
-        Setting::setThemeAccent('amber');
+        Setting::setThemeAccent('meadow');
 
         $this->actingAs($this->userWith('view settings'))
-            ->putJson(route('settings.update'), $this->payload(['theme_accent' => 'blue']))->assertForbidden();
+            ->putJson(route('settings.update'), $this->payload(['theme_accent' => 'green']))->assertForbidden();
 
-        $this->assertSame('amber', Setting::get(Setting::THEME_ACCENT));
+        $this->assertSame('meadow', Setting::get(Setting::THEME_ACCENT));
     }
 
     // WCAG contrast ratio of two #rrggbb colours.

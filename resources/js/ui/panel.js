@@ -8,6 +8,46 @@
  */
 const OUT = 'animate-pop-out';
 
+/**
+ * The way out for a popup that closes by being removed or hidden (calendar, time list, dropdown, row
+ * menu): call this just BEFORE closing it. A copy pops out in its place, so the popup itself still closes
+ * at once and none of its state has to wait for an animation.
+ */
+export function popAway(panel) {
+    if (!panel.offsetWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+    }
+
+    const ghost = panel.cloneNode(true);
+    const originals = [panel, ...panel.querySelectorAll('*')];
+    const copies = [ghost, ...ghost.querySelectorAll('*')];
+
+    // Nothing may take the copy for the real thing: no id, no role, none of the panel's own marks.
+    for (const copy of copies) {
+        copy.removeAttribute('id');
+        copy.removeAttribute('role');
+    }
+
+    for (const name of ghost.getAttributeNames().filter((attribute) => attribute.startsWith('data-'))) {
+        ghost.removeAttribute(name);
+    }
+
+    ghost.classList.remove('animate-pop');
+    ghost.classList.add(OUT, 'pointer-events-none');
+    ghost.inert = true;
+    ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(ghost);
+
+    // A copy starts at the top of anything that was scrolled.
+    originals.forEach((original, index) => {
+        if (original.scrollTop) {
+            copies[index].scrollTop = original.scrollTop;
+        }
+    });
+
+    setTimeout(() => ghost.remove(), 160);
+}
+
 export const panelIsOpen = (panel) => !panel.classList.contains('hidden') && !panel.classList.contains(OUT);
 
 export function setPanel(panel, open) {

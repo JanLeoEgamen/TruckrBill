@@ -36,7 +36,7 @@ class Setting
 
     // What the name is until an admin changes it: the name of the product, not .env's APP_NAME
     // (which is Laravel's "Laravel" on a fresh install).
-    public const DEFAULT_APP_NAME = 'Truckerbill';
+    public const DEFAULT_APP_NAME = 'TruckrBill';
 
     // The colour theme (a key of config/themes.php), read through the Theme class in App\Support.
     public const THEME_ACCENT = 'theme.accent';
@@ -72,7 +72,64 @@ class Setting
     // four, so 15,000 characters always fit.
     public const LEGAL_MAX_LENGTH = 15000;
 
+    // The weekly run: the day it happens and the delivery days it bills, as ISO weekdays (1 = Monday).
+    public const BILLING_RUN_DAY = 'billing.run_day';
+
+    public const BILLING_FROM_DAY = 'billing.from_day';
+
+    public const BILLING_TO_DAY = 'billing.to_day';
+
+    // '1' = the run also takes older trips that were never billed. On by default: that is how Monday to
+    // Wednesday deliveries, which are outside the default days, are billed the following Wednesday.
+    public const BILLING_INCLUDE_OLDER = 'billing.include_older';
+
+    // What happens to the driver and crew pay of our own trucks once a trip is closed.
+    public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
+
+    public const INTERNAL_DRIVER_ALLOWANCE = 'internal.driver_allowance';
+
+    public const INTERNAL_CREW_ALLOWANCE = 'internal.crew_allowance';
+
+    // Percent taken off when the driver or crew refused to take backloads.
+    public const INTERNAL_BACKLOAD_DEDUCTION = 'internal.backload_deduction';
+
+    // How long a pay period of the pay summary is, and where one starts: the weekday (weekly), a date
+    // a period starts on (biweekly) or the day of the month (monthly). See App\Support\PayPeriod.
+    public const INTERNAL_PAY_PERIOD = 'internal.pay_period';
+
+    public const INTERNAL_PAY_WEEKDAY = 'internal.pay_weekday';
+
+    public const INTERNAL_PAY_ANCHOR = 'internal.pay_anchor';
+
+    public const INTERNAL_PAY_MONTH_DAY = 'internal.pay_month_day';
+
+    public const PAY_PERIODS = [
+        'weekly' => 'Weekly',
+        'biweekly' => 'Biweekly (every two weeks)',
+        'monthly' => 'Monthly',
+    ];
+
+    public const AFTER_CLOSE_CHOICES = [
+        'summary' => 'Pay summary (Crew Pay page)',
+        'bill' => 'Same bill flow as other truckers',
+        'show' => 'Only show it on the trip',
+    ];
+
+    public const WEEKDAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
+
     public const DEFAULTS = [
+        self::BILLING_RUN_DAY => '3',
+        self::BILLING_FROM_DAY => '4',
+        self::BILLING_TO_DAY => '7',
+        self::BILLING_INCLUDE_OLDER => '1',
+        self::INTERNAL_AFTER_CLOSE => 'summary',
+        self::INTERNAL_PAY_PERIOD => 'weekly',
+        self::INTERNAL_PAY_WEEKDAY => '1',
+        self::INTERNAL_PAY_ANCHOR => '2026-01-05',
+        self::INTERNAL_PAY_MONTH_DAY => '1',
+        self::INTERNAL_DRIVER_ALLOWANCE => '150',
+        self::INTERNAL_CREW_ALLOWANCE => '100',
+        self::INTERNAL_BACKLOAD_DEDUCTION => '10',
         self::SUPPORT_CONTENT => '',
         self::SUPPORT_EMAIL => '',
         self::SUPPORT_PHONE => '',
@@ -84,7 +141,7 @@ class Setting
         self::APP_NAME => self::DEFAULT_APP_NAME,
         self::APP_LOGO => '',
         // The original ink look until an admin picks a colour (an unknown value also reads as this).
-        self::THEME_ACCENT => 'ink',
+        self::THEME_ACCENT => 'emerald',
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',
@@ -260,6 +317,87 @@ class Setting
     public static function setAppLogo(?string $path): void
     {
         self::set(self::APP_LOGO, $path ?? '');
+    }
+
+    public static function billingRunDay(): int
+    {
+        return self::weekday(self::BILLING_RUN_DAY);
+    }
+
+    public static function billingFromDay(): int
+    {
+        return self::weekday(self::BILLING_FROM_DAY);
+    }
+
+    public static function billingToDay(): int
+    {
+        return self::weekday(self::BILLING_TO_DAY);
+    }
+
+    public static function billingIncludesOlder(): bool
+    {
+        return self::get(self::BILLING_INCLUDE_OLDER) === '1';
+    }
+
+    public static function internalAfterClose(): string
+    {
+        $mode = (string) self::get(self::INTERNAL_AFTER_CLOSE);
+
+        return isset(self::AFTER_CLOSE_CHOICES[$mode]) ? $mode : 'summary';
+    }
+
+    public static function payPeriod(): string
+    {
+        $period = (string) self::get(self::INTERNAL_PAY_PERIOD);
+
+        return isset(self::PAY_PERIODS[$period]) ? $period : 'weekly';
+    }
+
+    public static function payWeekday(): int
+    {
+        return self::weekday(self::INTERNAL_PAY_WEEKDAY);
+    }
+
+    // A date (Y-m-d) on which a two-week period starts.
+    public static function payAnchor(): string
+    {
+        $date = (string) self::get(self::INTERNAL_PAY_ANCHOR);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : self::DEFAULTS[self::INTERNAL_PAY_ANCHOR];
+    }
+
+    // 1 to 28, so that every month has it.
+    public static function payMonthDay(): int
+    {
+        return max(1, min(28, (int) self::get(self::INTERNAL_PAY_MONTH_DAY)));
+    }
+
+    public static function driverAllowance(): float
+    {
+        return (float) self::get(self::INTERNAL_DRIVER_ALLOWANCE);
+    }
+
+    public static function crewAllowance(): float
+    {
+        return (float) self::get(self::INTERNAL_CREW_ALLOWANCE);
+    }
+
+    public static function backloadDeduction(): float
+    {
+        return (float) self::get(self::INTERNAL_BACKLOAD_DEDUCTION);
+    }
+
+    // A stored value that is not a weekday reads as the default: Bill::period() counts days until it finds it.
+    private static function weekday(string $key): int
+    {
+        $day = (int) self::get($key);
+
+        return isset(self::WEEKDAYS[$day]) ? $day : (int) self::DEFAULTS[$key];
+    }
+
+    public static function setBilling(string $key, string $value): void
+    {
+        self::set($key, $value);
     }
 
     // Switch the email copy of notifications on or off.

@@ -1,16 +1,16 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="mx-auto flex max-w-[52rem] flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-                <div class="flex items-center gap-2">
+                <div class="flex min-h-11 items-center gap-2">
                     <h2 class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">{{ __('Audit entry') }} #{{ $entry->id }}</h2>
                     <x-module-guide />
                 </div>
-                <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{{ $entry->description }}@if ($entry->subject_label) · {{ $entry->subject_label }}@endif</p>
+                <p class="-mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $entry->description }}@if ($entry->subject_label) · {{ $entry->subject_label }}@endif</p>
             </div>
 
             <a href="{{ route('audit-logs.index') }}"
-               class="header-pill header-pill-quiet">
+               class="header-pill border-transparent bg-indigo-600 text-white">
                 {{ __('Back to the list') }}
             </a>
         </div>

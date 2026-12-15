@@ -68,7 +68,7 @@ class ProfileGoogleChatTest extends TestCase
     {
         $this->configureKey();
         Setting::setGoogleChatNotifications(true);
-        config(['services.google_chat.app_name' => 'Truckerbill-Chat', 'services.google_chat.app_url' => null]);
+        config(['services.google_chat.app_name' => 'TruckrBill-Chat', 'services.google_chat.app_url' => null]);
     }
 
     private function fakeGoogle(int $findStatus = 200, int $tokenStatus = 200): void
@@ -94,11 +94,11 @@ class ProfileGoogleChatTest extends TestCase
         $this->switchOn();
         $this->actingAs($user)->get(route('profile.edit'))->assertOk()
             ->assertDontSee('Send me a test message')
-            ->assertSee('Search for Truckerbill-Chat')
+            ->assertSee('Search for TruckrBill-Chat')
             ->assertSee('https://chat.google.com', false)
             // No listing address: the button just opens Google Chat.
             ->assertSee('Open Google Chat')
-            ->assertDontSee('Install Truckerbill-Chat')
+            ->assertDontSee('Install TruckrBill-Chat')
             // No listing, no guide.
             ->assertDontSee('google-chat-guide', false)
             ->assertDontSee('Skip tutorial');
@@ -107,19 +107,19 @@ class ProfileGoogleChatTest extends TestCase
     public function test_the_link_can_point_at_the_app_listing(): void
     {
         $this->switchOn();
-        config(['services.google_chat.app_url' => 'https://workspace.google.com/marketplace/app/truckerbill/1']);
+        config(['services.google_chat.app_url' => 'https://workspace.google.com/marketplace/app/truckrbill/1']);
 
         $this->actingAs($this->person())->get(route('profile.edit'))->assertOk()
-            ->assertSee('https://workspace.google.com/marketplace/app/truckerbill/1', false)
+            ->assertSee('https://workspace.google.com/marketplace/app/truckrbill/1', false)
             // The link is the app's own page: the button and the first step say Install.
-            ->assertSee('Install Truckerbill-Chat')
-            ->assertSee('Click Install Truckerbill-Chat')
+            ->assertSee('Install TruckrBill-Chat')
+            ->assertSee('Click Install TruckrBill-Chat')
             ->assertDontSee('say hi')
             // No plain link to Google Chat any more (the guide's own step is titled "Open Google Chat and say hi").
             ->assertDontSee('target="_blank" rel="noopener noreferrer"', false)
             // ...and clicking it opens the how-to guide first; the guide's last step carries the address.
             ->assertSee('google-chat-guide', false)
-            ->assertSee('data-url="https://workspace.google.com/marketplace/app/truckerbill/1"', false)
+            ->assertSee('data-url="https://workspace.google.com/marketplace/app/truckrbill/1"', false)
             ->assertSee('Skip tutorial')
             ->assertSee('Go to the installation page');
     }
@@ -145,7 +145,7 @@ class ProfileGoogleChatTest extends TestCase
             ->assertSee(route('profile.google-chat.status'), false)
             ->assertSee('Synced with Google Chat')
             ->assertSee('Not synced yet')
-            ->assertSee('Your notifications are sent to your chat with Truckerbill-Chat.');
+            ->assertSee('Your notifications are sent to your chat with TruckrBill-Chat.');
         Http::assertNothingSent();
 
         // Never signed in with Google: "not synced" straight away, no script, no status call.
@@ -244,7 +244,7 @@ class ProfileGoogleChatTest extends TestCase
         $everything = $messages[0]['text'];
 
         // A welcome, not a notification: nothing made up.
-        $this->assertSame('👋 **Welcome to Truckerbill-Chat**', strtok($everything, "\n"));
+        $this->assertSame('👋 **Welcome to TruckrBill-Chat**', strtok($everything, "\n"));
         $this->assertStringContainsString('When your access or account changes', $everything);
         $this->assertNotNull($this->welcomedAt($user));
 
@@ -336,10 +336,10 @@ class ProfileGoogleChatTest extends TestCase
             // guide's "proceeded" event is not the guide.)
             ->assertDontSee("=== 'google-chat-guide'", false);
 
-        config(['services.google_chat.app_url' => 'https://workspace.google.com/marketplace/app/truckerbill/1']);
+        config(['services.google_chat.app_url' => 'https://workspace.google.com/marketplace/app/truckrbill/1']);
 
         $this->actingAs($this->person())->get(route('dashboard'))->assertOk()
-            ->assertSee('Install Truckerbill-Chat')
+            ->assertSee('Install TruckrBill-Chat')
             ->assertSee("=== 'google-chat-guide'", false);
     }
 

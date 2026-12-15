@@ -28,8 +28,15 @@
         <env name="CACHE_STORE" value="array"/>
         <!-- Keep the test suite off the development database: without these the
              RefreshDatabase tests run against DB_DATABASE and wipe real data. -->
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <!-- No test may reach the real customer database; the sync tests make their own. -->
+        <env name="ITEMS_DB_DATABASE" value="" force="true"/>
+        <!-- A path that never exists: a cached config (`php artisan optimize`) would ignore every
+             value here and send the tests to the real database. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/tests-never-cached.php" force="true"/>
+        <env name="APP_ROUTES_CACHE" value="bootstrap/cache/tests-never-cached-routes.php" force="true"/>
         <!-- Tests must not depend on the developer's own Google keys in .env: "Continue with
              Google" is off, and no Chat key file is configured unless a test sets one. -->
         <env name="GOOGLE_CLIENT_ID" value=""/>
@@ -40,6 +47,8 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- A developer's own spreadsheets must not be imported by a test that seeds. -->
+        <env name="SEED_MASTERLIST_FOLDER" value=""/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
     </php>

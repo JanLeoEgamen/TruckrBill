@@ -26,7 +26,7 @@ is not listed below.
 - `Role::SUPER_ADMIN` ("Super Admin") holds every permission. `Role::PROTECTED` roles cannot be edited/deleted from the UI. `Role::NAME_LOCKED` (*Customer*) can be edited but never renamed or deleted, because sign-ups look the role up by name. **"Customer" and its empty permission set are placeholders** until the product names its end users.
 - Users cannot delete their own account via `/users/{id}`. On the Profile page (`DELETE /profile`, current password) closing the account is a **soft delete** that drops its roles, as the Users page does: the row (name, email, `google_id`) stays, and the email cannot register again. There is **no erasure** of personal data yet (known-issues). Refused for a Super Admin.
 - Table-cell action buttons are rendered server-side only if the user holds the permission (UI hint only — the route middleware is the real gate).
-- **Dashboard widgets** (`config/dashboard.php`, none yet): when the first one is added, each has its own permission, checked **twice**: `@can` in the view decides what is drawn, and `App\Support\Dashboard::widgetsFor()` is the gate that decides whether the data is even read. Read a widget's data only through it.
+- **Dashboard widgets** (`config/dashboard.php`: *Deliveries today* `view dashboard-today`, *Waiting for you* `view work-queue`, *Worth a look* `view dashboard-reminders`, *Delivery calendar* `view dashboard-calendar`) each have their own permission, and all but the work queue also `requires` a trips permission. `App\Support\Dashboard::widgetsFor()` is the gate that decides whether the data is even read: read a widget's data only through it. Without `view trips` a person only ever counts their own company's trips; *Worth a look* needs `view trips`, and each of its lines the permission to act on it.
 
 ### Privilege rules (`App\Support\AccessGuard`)
 
@@ -57,6 +57,7 @@ is not listed below.
 
 ### Seeded accounts
 
+- The master data spreadsheets that `db:seed` reads hold real company data: they live in `storage/app/private/masterlist/` (not served, ignored by git; `SEED_MASTERLIST_FOLDER` points elsewhere). Never commit them.
 - The owner comes from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` (`config/seed.php`). No email = no owner; no password = a random one printed once. **No real address or password is in the code.** The seeder reads `config()`, not `env()`, so cached config cannot silently drop them (run `config:cache` again after changing `.env`).
 - `test@example.com` / `password` (Super Admin) is created **only** when `APP_ENV` is `local` or `testing`. A server must run with `APP_ENV=production`.
 - Super Admin is given only to an account `UserSeeder` has just created. An address that already has an account is left untouched: registration does not prove who owns an email. `PermissionSeeder` gives no account any role.
@@ -67,9 +68,31 @@ is not listed below.
 |---|---|
 | Roles | `view roles`, `create roles`, `edit roles`, `delete roles` |
 | Users | `view users`, `create users` (also invites, the pending list, resend and cancel), `edit users`, `delete users` |
-| System configuration | `view settings`, `edit settings` (branding, colour theme, notifications and their watchers, support page, legal pages) |
+| System configuration | `view settings`, `edit settings` (branding, colour theme, billing days, notifications and their watchers, support page, legal pages, and the **Tax Codes** page: deliberately not the master data permissions, so whoever keeps the master lists cannot change a tax rate) |
 | Audit trail | `view audit-logs` (the list, one entry and the CSV export; read only, there is no permission to change or delete an entry because no route does). Re-run `php artisan db:seed --class=PermissionSeeder` after pulling: Super Admin gets it, nobody else until a role is given it. |
 | Quick links | `view quick-links` (the page search in the top bar and the phone drawer; it only draws links, each page still checks its own permission). |
+| Master data | `view masterlists`, `edit masterlists` |
+| Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
+| Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
+| Crew pay | `view crew-pay` (every driver's and helper's pay on the Crew Pay page and its Excel file; seeded to *Logistics*, *Manager*, *Finance*). Setting a trip's driver and helpers needs `manage trips` or `dispatch trips`; typing the amounts needs `manage trips`. |
+| Incidents | `view incidents` (**every** company; without it: own company only), `report incidents`, `resolve incidents` (resolve and reopen; give it together with `view incidents`, or the holder only reaches their own company's) |
+| Dashboard | `view work-queue`, `view dashboard-today`, `view dashboard-reminders`, `view dashboard-calendar`, `view dashboard-money`, `view dashboard-pipeline`, `view dashboard-trend`, `view dashboard-delivery`, `view dashboard-truckers` (the last five cover **every** company: money, pipeline, trend and the trucker comparison also need `view bills`, delivery needs `view trips`; seeded to *Manager* and *Super Admin* only) |
+
+`BusinessRoleSeeder` creates the job roles of `Role::BUSINESS_ROLES` (*Trucker*, *Logistics*, *Depot*, *Manager*, *Finance*) only when they do not exist, so changes made on the Roles page survive a re-run. The one exception: it removes `Role::NOT_FOR_TRUCKERS` (`view trips`, `view bills`, `view incidents`) from the *Trucker* role, and `RoleController` refuses to give them to it (422), because they show every company.
+
+### Trucking records
+
+- **A trucker sees only their company.** Without `view trips` / `view bills`, every list is filtered by `users.trucker_id` and another company's trip, bill, signature or invoice answers **404** (`Concerns\ScopesToTrucker`). An account with no company sees nothing.
+- **Linking an account to a company** is what grants that access, so it needs `edit users`, `AccessGuard` must cover the account, and only an account with the *Trucker* role and no company can be linked.
+- **A bill button is checked twice:** the route needs any bill-step permission, then the controller requires the one for this step in the bill's current status, and the change is made under a row lock that re-checks the status.
+- **Files** (driver signature, sales invoice) are stored on the private `local` disk with generated names and served only through the trip / bill routes. A signature must be a real PNG (magic bytes, ≤ 300,000 characters); an invoice is 1 to 10 files (`Bill::INVOICE_FILES_MAX`), each `jpg,png,webp,pdf` ≤ 8 MB (PHP's own `upload_max_filesize` / `post_max_size` also apply).
+- **Stop files** (delivery receipts, photos) follow the same rules: private disk, generated name, `jpg,png,webp,pdf` ≤ 8 MB, up to 10 per stop (`StopDocument::MAX`, counted under the trip's lock). Added and removed only on a *Confirmed*, *Dispatched* or *Closed* trip (`StopDocument::TRIP_STATUSES`); on any other the files can only be read. Served through the trip route and, for the bill's readers (`view bills` / `confirm bills`, no trip permission), through `/bills/{id}/documents/{document}`, limited to the trips on that bill. The trip route answers **404** for another company's trip or a stop that is not on that trip. A trucker can see them but not add or remove them; a deleted file is gone for good (the audit trail records that it happened).
+- **Schedule upload:** CSV only, ≤ 2 MB, ≤ 2000 rows; the preview is cached per user under a random token.
+- **Incident charges** are bill charges (`adjust bills`). The incident page shows them only to `adjust bills`, `view bills` or `confirm bills` (a trucker reaches only their own company's reports), never to the depot. The report's GL account follows the same rule on the incident page, and only `adjust bills` can set it (the field is ignored from anyone else).
+- **Incident reports** copy the trip's truck and company as they were, so a trip given to another company later does not show them the old report. Photos are on the private `local` disk under generated names, pictures only (`jpg,png,webp`, ≤ 8 MB, 5 at most; no SVG or PDF), served only through `/incidents/{id}/photos/{file}` after the company check. The trip is locked and the company re-checked while the report is written.
+- **BOS export** writes cells as text or numbers, never formulas.
+- **Store sync** needs `edit masterlists` and is throttled. It reads another system's database on the `items` connection, which every session opens `READ ONLY`; use a database user that can only read (`ITEMS_DB_*` in `.env`, never committed). A connection error goes to the log, not the screen (it holds the host and the SQL).
+- **Import from Excel** (rates, salary matrix, truckers, internal truckers, trucks, drivers and crew) needs `edit masterlists` and is throttled. `.xlsx` only, ≤ 2 MB, ≤ 5,000 rows, read with data only (no formula is calculated, a cell starting with `=` is refused) and never stored. A downloaded file writes every text cell as text, so a value cannot run as a formula. A record import checks changed cells with the form's own rules, never deletes, never moves a company between *Truckers* and *Internal truckers*, and never writes users or roles. Every row is validated before anything is saved, in one transaction.
 
 A module adds its permissions here as a new row (area → names) in the same change as `Role::PERMISSIONS`. A permission with no page or widget that uses it is a dead checkbox on the Roles page: add one only together with what it guards.
 

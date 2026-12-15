@@ -1,0 +1,310 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\CrewPay;
+use App\Support\RateFinder;
+use App\Support\RuleViolation;
+use App\Support\SalaryFinder;
+use Closure;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+// Trips and their stops. Static query builder methods. Every change of state goes through change(),
+// which locks the trip and re-checks its status inside the transaction.
+class Trip
+{
+    public const STATUSES = [
+        'pending' => 'Pending',
+        'rate_requested' => 'Rate request',
+        'confirmed' => 'Confirmed',
+        'declined' => 'Declined',
+        'dispatched' => 'Dispatched',
+        'closed' => 'Closed',
+        'cancelled' => 'Cancelled',
+    ];
+
+    // What happens next, in plain words, for the trip's page.
+    public const HINTS = [
+        'pending' => 'Waiting for the trucker to confirm the trip.',
+        'rate_requested' => 'Waiting for Logistics to answer the rate request.',
+        'confirmed' => 'Waiting for the depot to dispatch the truck.',
+        'declined' => 'Waiting for Logistics to give it to another truck, or cancel it.',
+        'dispatched' => 'The truck is out. The depot marks each store, then closes the trip.',
+        'closed' => 'Delivered. It goes on the next weekly bill.',
+        'cancelled' => 'This trip will not happen. Its stores are waiting for another truck.',
+    ];
+
+    // Before the truck leaves: the stops and the truck can still change.
+    public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
+
+    // Why a stop waits for a truck: it came back from a trip, or it was taken off one (or its trip
+    // was cancelled).
+    public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
+
+    // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what
+    // tells the two kinds apart.
+    public const BACKLOAD_NOTE = 'Backload: ';
+
+    // The most trips one bulk confirm takes.
+    public const CONFIRM_MAX = 500;
+
+    // The most waiting stops shown, and so the most one bulk assign takes.
+    public const WAITING_MAX = 300;
+
+    protected static function query(): Builder
+    {
+        return DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id')
+            ->join('depots', 'depots.id', '=', 'trips.depot_id')
+            // The trip's own type, not the truck's: what it was made and priced as.
+            ->join('truck_types', 'truck_types.id', '=', 'trips.truck_type_id')
+            ->leftJoin('drivers', 'drivers.id', '=', 'trips.driver_id')
+            ->select([
+                'trips.*', 'trucks.plate_number', 'truck_types.name as truck_type', 'truckers.company_name',
+                'depots.name as depot_name', 'drivers.name as driver_name',
+            ]);
+    }
+
+    public static function find(int $id): ?object
+    {
+        return self::query()->where('trips.id', $id)->first();
+    }
+
+    // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
+    public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
+    {
+        return self::filtered(self::query(), $truckerId, $filters)
+            ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
+            ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('trips.status', $status))
+            ->orderByDesc('trips.delivery_date')
+            ->orderBy('trucks.plate_number')
+            ->paginate(20)
+            ->withQueryString();
+    }
+
+    // status => how many trips match the other filters, for the numbers on the status chips.
+    public static function countsByStatus(?int $truckerId, array $filters): array
+    {
+        $query = DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
+
+        return self::filtered($query, $truckerId, $filters)
+            ->groupBy('trips.status')
+            ->selectRaw('trips.status, count(*) as total')
+            ->pluck('total', 'status')
+            ->all();
+    }
+
+    // Every filter but the status: search, delivery dates, depot, trucker, "no rate".
+    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    {
+        return $query
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('trips.trucker_id', $truckerId))
+            ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('trips.trucker_id', $id))
+            ->when($filters['depot'] ?? null, fn (Builder $q, $id) => $q->where('trips.depot_id', $id))
+            ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '>=', $date))
+            ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '<=', $date))
+            ->when($filters['rate'] ?? null, fn (Builder $q) => $q->whereNull('trips.rate'))
+            ->when($filters['search'] ?? null, function (Builder $q, $search) {
+                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+                $q->where(fn (Builder $any) => $any
+                    ->whereRaw("LOWER(trucks.plate_number) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
+            });
+    }
+
+    public static function stops(int $tripId): Collection
+    {
+        return self::stopQuery()->where('trip_stops.trip_id', $tripId)->orderBy('trip_stops.id')->get();
+    }
+
+    // Stops waiting to be put on a truck, of one depot, one kind (WAITING) and / or matching a store.
+    public static function unassignedStops(?int $depotId = null, ?string $search = null, ?string $kind = null): Collection
+    {
+        return self::stopQuery()
+            ->whereNull('trip_stops.trip_id')
+            ->when($depotId, fn (Builder $q) => $q->where('trip_stops.depot_id', $depotId))
+            ->when($kind === 'backload', fn (Builder $q) => $q->where('trip_stops.remarks', 'like', self::BACKLOAD_NOTE . '%'))
+            ->when($kind === 'unassigned', fn (Builder $q) => $q->where(fn (Builder $any) => $any
+                ->whereNull('trip_stops.remarks')
+                ->orWhere('trip_stops.remarks', 'not like', self::BACKLOAD_NOTE . '%')))
+            ->when($search, function (Builder $q) use ($search) {
+                $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
+                $q->where(fn (Builder $any) => $any
+                    ->whereRaw("LOWER(stores.name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(stores.code) LIKE ? ESCAPE '!'", [$like]));
+            })
+            ->orderBy('trip_stops.delivery_date')
+            ->orderBy('trip_stops.id')
+            ->limit(self::WAITING_MAX)
+            ->get();
+    }
+
+    // The depots that have stops waiting: id, name, how many, and how many of those are backloads.
+    public static function unassignedByDepot(): Collection
+    {
+        return DB::table('trip_stops')
+            ->join('depots', 'depots.id', '=', 'trip_stops.depot_id')
+            ->whereNull('trip_stops.trip_id')
+            ->groupBy('depots.id', 'depots.name')
+            ->orderBy('depots.name')
+            ->selectRaw('depots.id, depots.name, count(*) as total, sum(case when trip_stops.remarks like ? then 1 else 0 end) as backload', [self::BACKLOAD_NOTE . '%'])
+            ->get();
+    }
+
+    protected static function stopQuery(): Builder
+    {
+        return DB::table('trip_stops')
+            ->join('stores', 'stores.id', '=', 'trip_stops.store_id')
+            ->join('depots', 'depots.id', '=', 'trip_stops.depot_id')
+            ->select([
+                'trip_stops.*', 'stores.code as store_code', 'stores.name as store_name', 'stores.address',
+                'stores.city', 'stores.province', 'stores.location', 'stores.sale_type', 'depots.name as depot_name',
+            ]);
+    }
+
+    // Trips a stop can be moved to: same depot, not yet dispatched, today or later.
+    public static function openForDepot(int $depotId): Collection
+    {
+        return self::query()
+            ->where('trips.depot_id', $depotId)
+            ->whereIn('trips.status', ['pending', 'confirmed'])
+            ->orderBy('trips.delivery_date')
+            ->orderBy('trucks.plate_number')
+            ->limit(100)
+            ->get();
+    }
+
+    // Lock the trip, check it is still in one of $statuses, run $change(trip). Throws RuleViolation.
+    public static function change(int $id, array $statuses, Closure $change): void
+    {
+        DB::transaction(function () use ($id, $statuses, $change) {
+            $trip = DB::table('trips')->where('id', $id)->lockForUpdate()->first();
+
+            if (! $trip || ! in_array($trip->status, $statuses, true)) {
+                throw new RuleViolation('This trip has moved on. Reload the page to see where it is now.');
+            }
+
+            $change($trip);
+        });
+    }
+
+    // The Pending trips that match the list's filters but are not on the page: their ids (and rates,
+    // for the total in the question), so what is confirmed is exactly what was counted.
+    public static function otherPending(?int $truckerId, array $filters, array $shown): Collection
+    {
+        $query = DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
+
+        return self::filtered($query, $truckerId, $filters)
+            ->where('trips.status', 'pending')
+            ->whereNotIn('trips.id', $shown)
+            ->orderByDesc('trips.delivery_date')
+            ->limit(self::CONFIRM_MAX - count($shown))
+            ->get(['trips.id', 'trips.rate']);
+    }
+
+    // Confirm many at once; returns how many were. ONE update that re-checks the status itself, so it
+    // is safe against a second click without locking first. $truckerId narrows as in paginate().
+    public static function confirmMany(array $ids, ?int $truckerId, int $userId): int
+    {
+        return DB::table('trips')
+            ->whereIn('id', $ids)
+            ->where('status', 'pending')
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
+            ->update(['status' => 'confirmed', 'confirmed_by' => $userId, 'confirmed_at' => now(), 'reason' => null, 'updated_at' => now()]);
+    }
+
+    public static function update(int $id, array $attributes): void
+    {
+        DB::table('trips')->where('id', $id)->update($attributes + ['updated_at' => now()]);
+    }
+
+    // Put waiting stops on a trip; returns how many went. Call inside change(): a stop taken by
+    // someone else meanwhile, or of another depot, is left where it is.
+    public static function assignStops(object $trip, array $stopIds): int
+    {
+        $moved = DB::table('trip_stops')
+            ->whereIn('id', $stopIds)
+            ->whereNull('trip_id')
+            ->where('depot_id', $trip->depot_id)
+            ->update(['trip_id' => $trip->id, 'delivery_date' => $trip->delivery_date, 'result' => null, 'remarks' => null, 'updated_at' => now()]);
+
+        if ($moved) {
+            self::reprice((int) $trip->id);
+        }
+
+        return $moved;
+    }
+
+    // Price every stop again and give the trip the highest one. A rate a person set stays.
+    public static function reprice(int $tripId): void
+    {
+        $trip = self::find($tripId);
+
+        if (! $trip || $trip->bill_id) {
+            return;
+        }
+
+        if ($trip->is_internal) {
+            self::repriceCrew($trip);
+
+            return;
+        }
+
+        $finder = new RateFinder();
+        $highest = null;
+
+        foreach (self::stops($tripId) as $stop) {
+            $rate = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, $stop, $trip->delivery_date);
+            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $rate]);
+            $highest = $rate === null ? $highest : max($rate, $highest ?? 0);
+        }
+
+        if (! $trip->rate_locked) {
+            self::update($tripId, ['rate' => $highest]);
+        }
+    }
+
+    // An internal trip is paid from the salary matrix: the highest driver and crew amounts of its
+    // stops, unless a person typed them.
+    private static function repriceCrew(object $trip): void
+    {
+        $finder = new SalaryFinder();
+        $driver = null;
+        $crew = null;
+
+        foreach (self::stops((int) $trip->id) as $stop) {
+            $pay = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, (object) [
+                'name' => $stop->store_name, 'city' => $stop->city, 'province' => $stop->province, 'location' => $stop->location,
+            ], $trip->delivery_date);
+
+            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $pay === null ? null : $pay['driver'] + $pay['crew']]);
+
+            if ($pay !== null) {
+                $driver = max($pay['driver'], $driver ?? 0);
+                $crew = max($pay['crew'], $crew ?? 0);
+            }
+        }
+
+        if (! $trip->rate_locked) {
+            self::update((int) $trip->id, ['driver_pay' => $driver, 'crew_pay' => $crew]);
+        }
+
+        self::recost((int) $trip->id);
+    }
+
+    // The rate of an internal trip is what its driver and helpers are paid.
+    public static function recost(int $tripId): void
+    {
+        $trip = DB::table('trips')->where('id', $tripId)->first();
+
+        self::update($tripId, ['rate' => CrewPay::amounts($trip)['total'] ?? null]);
+    }
+}

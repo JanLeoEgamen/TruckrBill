@@ -1,0 +1,86 @@
+# TruckrBill — build plan
+
+A new web app that does what the TruckrBill AppSheet app does, with fixes. The AppSheet app stays; the two do not sync.
+AppSheet's files are only the source of starting data and of the business rules.
+
+Sources: `TruckrBill_WebApp.pptx` (modules, mockups), `TruckrBill_Current_Process_v4.pptx` (the 12-step flow),
+the AppSheet *Application Documentation* PDF (formulas and buttons), and the master data spreadsheets.
+
+## 1. Look and feel
+
+Cucina's UI and UX (this app already runs on its shell): sidebar, top bar, bell, tables with search and export, slide-in
+drawers, confirm dialogs, page guides, dark mode. **Theme: Emerald** (green, as in the mockups). Cucina's default is Ink.
+An admin can change it in System Configuration → Branding.
+
+Truckers and depot staff use the same pages on a phone: lists are cards with large buttons, not wide tables.
+
+## 2. The process
+
+| # | Who | Step | Trip / bill status afterwards |
+|---|---|---|---|
+| 1 | Logistics | Upload the schedule (CSV) | trip *Pending* |
+| 2 | App | Email the trucker | |
+| 3 | Trucker | Confirm, decline, or ask for a new rate | *Confirmed* / *Declined* |
+| 4 | Depot | Dispatch, mark each stop Served or Backload, close | *Dispatched* → *Closed* |
+| 5 | App | Every Wednesday, one bill per trucker for the Thursday to Sunday before | bill *Waiting for trucker* |
+| 6 | Trucker | Confirm the bill | *For 1st approval* |
+| 7 | Logistics | 1st approval | *For 2nd approval* |
+| 8 | Manager | 2nd approval | *For check* |
+| 9 | Finance | Check the bill | *Awaiting SI* |
+| 10 | Trucker | Upload the sales invoice | *For process* |
+| 11 | Finance | Export to BOS, type the RFP number (one bill or many at once), release the check | *For release* → *For closing* |
+| 12 | Trucker | Confirm the payment | *Closed* |
+
+When someone says no:
+
+- **Request adjustment** (the trucker only, when confirming the bill; decided 2026-12-14): the bill is *Returned*; Logistics fixes it and resubmits it under the same number; all approvals start again.
+- **Disapprove** (staff): the bill is *Archived* and its trips are released, so they can be billed again.
+- Wrong invoice: back to *Awaiting SI*. Payment not received: back to *For release*.
+
+## 3. Roles
+
+| Role | Does |
+|---|---|
+| Trucker | Own company only: confirm trips, confirm bills, upload invoices, confirm payment |
+| Logistics | Upload schedules, reassign trips, fix bills, 1st approval, master data |
+| Depot | Dispatch, delivery results, close trips |
+| Manager | 2nd approval |
+| Finance | Check, BOS export, RFP number, release |
+| Super Admin | Everything (the BIU team) |
+
+## 4. Business rules
+
+- **Rate of a stop:** depot + truck type, using the price in effect on the delivery date: city price, else province-wide price, else the area's lowest price. No match shows **No rate** (never ₱0).
+- **Rate of a trip:** the highest of its stop rates.
+- **Truck type** (2026-12-14): a list under Master Data. A trip keeps the type its truck had when it was uploaded or reassigned; changing the truck afterwards does not reprice it.
+- **Tax** (changed 2026-12-14): each trucker has a VAT code and a withholding code from the **Tax Codes** list, and a bill takes their rates. VAT is added on top of the trip rates; withholding is a share of the amount before VAT, shown on the bill and not subtracted from the total. A trucker missing either code is not billed until it is set (exempt is `VATIX` / `IC150`, not blank).
+- **Bill number:** trucker code + running number (`ADRT000003`).
+- **Weekly run** (confirmed 2026-12-11): every Wednesday, the closed trips delivered **Thursday to Sunday** of the week before. The run day and both delivery days can be changed in System Configuration → Billing. **Monday to Wednesday deliveries are billed the following Wednesday** (confirmed 2026-12-11), as is any older trip that was closed late: the switch *Also bill older trips* is on by default. With it off, only the delivery days are billed and the Bills page warns about older trips.
+- A bill's adjustment (amount and remarks) is recorded beside the total, as AppSheet does; it does not change the total, VAT or withholding.
+- **Charges** (2026-12-14; not in the AppSheet app): Logistics adds or deducts named amounts on a bill, **in any status**. They change the total but not VAT or withholding tax, and nobody is asked to confirm or approve again. In the BOS file **each charge is its own line** (confirmed 2026-12-14) with the exempt codes (`VATIX` / `IC150`). *What is it for?* is picked from **Master Data → GL accounts** (each a number and a name; 2026-12-15): the number goes in **GL Account** and the name in *Item Remarks*. Truckers and tax codes pick their GL account from the same list; a trip line carries the trucker's. A charge can carry optional **remarks**, added to *Remarks* of its BOS line. *Remarks* of every line carries the billing period (first to last delivery day) after the bill number.
+- **Our own trucks** (2026-12-14; not in the AppSheet app): a trucker marked *Internal* bills nothing. Its trips need no confirmation, and the driver and crew are paid per trip from the **Salary matrix** (depot, truck type, destination; highest of the stores). Two helpers share the crew amount; no helper, no crew pay. Ticks on the trip add an allowance (₱150 driver, ₱100 crew) or take off 10% for refusing backloads. The table amount is the whole pay (the sheet's basic rates are payroll's). System Configuration decides what happens after closing: a pay summary, weekly (default), biweekly or monthly (2026-12-15), the normal bill flow, or only shown on the trip.
+- A trip keeps the rate it was given; later price changes do not alter it.
+- **RFP number** (2026-12-14): required to move a bill from *For process* to *For release*, typed on the bill or for many bills at once.
+- **Incidents** (added 2026-12-14; not in the AppSheet app): the trucker (own company), the depot or Logistics reports a problem on a confirmed, dispatched or closed trip, with photos. Logistics resolves it with a note. It does not change the trip or the rate. **Charges** can be added or deducted on the report (2026-12-14): they go on the bill of the trip, or wait until it is billed, and follow the trip if it is taken off a bill or the bill is disapproved.
+
+## 5. Phases
+
+| Phase | Delivers | Screens |
+|---|---|---|
+| 1. Master data | Depots, truckers, trucks, drivers, stores, rates, truck types; import from the Excel files; roles; theme | Master data pages |
+| 2. Scheduling | CSV upload with row checks, trucker emails, confirm / decline / new rate | Upload schedule, Trips, Trip |
+| 3. Delivery | Dispatch with driver signature, served / backload, unassigned stops, close | Trip |
+| 4. Billing | Wednesday run, trucker confirmation, two approvals, adjustment, disapprove | Bills, Bill |
+| 5. Finance | Check, invoice upload, BOS file, RFP number, release, payment confirmation | Bill, Bills queues |
+| 6. Dashboard | What is waiting for you | Dashboard |
+
+Later: second trip uploader as its own screen, bill PDF, reports, reminder emails, import of past trips.
+
+## 6. To confirm with the team
+
+1. Are "Request adjustment" and "Disapprove" meant as in §2?
+2. The BOS template puts the VAT code under "Vat Code Name" and the name under "Vat Code". The app copies that. Is it intended?
+3. Is a signature on screen enough at dispatch?
+4. How is a second trip priced?
+5. What changes between Consignment and Outright stores?
+6. Which trips get the *plus 150 / plus 100* allowance of the salary matrix? Until answered it is ticked by hand.

@@ -19,8 +19,8 @@ class TableToolbarTest extends TestCase
     public static function modules(): array
     {
         return [
-            'roles' => ['roles.index', 3, false, []],
-            'users' => ['users.index', 3, true, []],
+            'roles' => ['roles.index', 3, false, ['table', 'card']],
+            'users' => ['users.index', 3, true, ['table', 'card']],
         ];
     }
 

@@ -50,7 +50,7 @@
     </div>
 
     <nav id="welcome-menu" x-show="open" x-cloak @click="open = false" @click.outside="open = false" aria-label="{{ __('Page sections') }}"
-         class="absolute inset-x-0 top-full border-b border-gray-200 bg-white px-4 py-2 shadow-card lg:hidden dark:border-gray-800 dark:bg-gray-900">
+         class="animate-fade-in absolute inset-x-0 top-full border-b border-gray-200 bg-white px-4 py-2 shadow-card lg:hidden dark:border-gray-800 dark:bg-gray-900">
         @foreach ($links as [$href, $label])
             <a href="{{ $href }}" @if ($href === url()->current()) aria-current="page" @endif class="block aria-[current=page]:font-bold rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800">{{ $label }}</a>
         @endforeach

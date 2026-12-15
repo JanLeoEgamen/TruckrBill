@@ -45,6 +45,15 @@ class NotificationTest extends TestCase
 
     /* ---- the events ---------------------------------------------------- */
 
+    public function test_the_bell_poll_leaves_the_flash_message_for_the_next_page(): void
+    {
+        $this->actingAs($this->customer())
+            ->withSession(['success' => 'Saved.', '_flash' => ['old' => ['success'], 'new' => []]])
+            ->getJson(route('notifications.feed'))
+            ->assertOk()
+            ->assertSessionHas('success', 'Saved.');
+    }
+
     public function test_a_role_change_tells_the_person_in_their_own_words(): void
     {
         $this->seedPermissions();

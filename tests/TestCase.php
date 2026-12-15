@@ -12,6 +12,23 @@ abstract class TestCase extends BaseTestCase
     // The permission list is seeded once per test, not once per call.
     private bool $permissionsSeeded = false;
 
+    // The tests WIPE the database they run on, so they refuse anything but the in-memory one. This
+    // runs before RefreshDatabase. A cached config (`php artisan optimize`, run while the tests were
+    // going) once pointed them at the developer's own database, and it was emptied.
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+
+        $connection = $app['config']->get('database.default');
+        $database = $app['config']->get("database.connections.{$connection}.database");
+
+        if ($connection !== 'sqlite' || $database !== ':memory:') {
+            throw new \RuntimeException("Tests stopped: they would wipe the {$connection} database \"{$database}\". They only run on SQLite in memory (phpunit.xml).");
+        }
+
+        return $app;
+    }
+
     // Create the permissions the app checks, count(Role::PERMISSIONS), and the Super Admin and Customer roles.
     protected function seedPermissions(): void
     {

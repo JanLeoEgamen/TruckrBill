@@ -30,6 +30,7 @@ $environment = [
     'DB_CONNECTION' => 'sqlite',
     'DB_DATABASE' => $database,
     'DB_URL' => '',
+    'ITEMS_DB_DATABASE' => '',
     'DB_PERSISTENT' => 'false',
     // In the temporary database, so nothing is shared with the developer's file cache.
     'CACHE_STORE' => 'database',
@@ -48,6 +49,7 @@ $environment = [
     'GOOGLE_CHAT_CREDENTIALS' => '',
     'SEED_OWNER_EMAIL' => '',
     'SEED_OWNER_PASSWORD' => '',
+    'SEED_MASTERLIST_FOLDER' => '',
 ];
 
 foreach ($environment as $name => $value) {

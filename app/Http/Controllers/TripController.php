@@ -1,0 +1,571 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\ReadsCharge;
+use App\Http\Controllers\Concerns\ScopesToTrucker;
+use App\Models\Incident;
+use App\Models\Masterlist;
+use App\Models\Setting;
+use App\Models\StopDocument;
+use App\Models\Trip;
+use App\Support\CrewPay;
+use App\Support\Notifier;
+use App\Support\RuleViolation;
+use App\Support\TableCache;
+use Closure;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+// Steps 3 and 4: the trucker confirms a trip, the depot sends the truck out, marks each store and
+// closes the trip. Every action posts a normal form and comes back to the page.
+class TripController extends Controller implements HasMiddleware
+{
+    use ReadsCharge;
+    use ScopesToTrucker;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature']),
+            new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
+            new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany']),
+            new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
+            new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
+        ];
+    }
+
+    public function index(Request $request)
+    {
+        $scope = $this->truckerScope($request->user(), 'view trips');
+        $status = $this->queryText($request, 'status');
+        $filters = [
+            'status' => array_key_exists((string) $status, Trip::STATUSES) ? $status : null,
+            'search' => $this->queryText($request, 'search'),
+            'from' => $this->queryDate($request, 'from'),
+            'to' => $this->queryDate($request, 'to'),
+            'depot' => $this->queryId($request, 'depot'),
+            // A trucker account has one company: there is nothing to choose.
+            'trucker' => $scope === null ? $this->queryId($request, 'trucker') : null,
+            'rate' => $this->queryText($request, 'rate') === 'none' ? 'none' : null,
+        ];
+
+        $trips = Trip::paginate($scope, $filters);
+        $counts = Trip::countsByStatus($scope, $filters);
+        $canPick = $request->user()->can('confirm trips') && in_array($filters['status'], [null, 'pending'], true);
+        $shown = $canPick ? $trips->getCollection()->where('status', 'pending')->pluck('id')->all() : [];
+
+        return view('trips.index', [
+            'trips' => $trips,
+            'counts' => $counts,
+            'canPick' => $canPick,
+            // Pending trips "Select all" ticks beyond this page. Asked only when there are some.
+            'elsewhere' => $canPick && ($counts['pending'] ?? 0) > count($shown) ? Trip::otherPending($scope, $filters, $shown) : collect(),
+            'filters' => $filters,
+            'depots' => TableCache::remember(['depots'], 'options.depots', fn () => Masterlist::options('depots', 'name')),
+            'truckers' => $scope === null
+                ? TableCache::remember(['truckers'], 'options.truckers', fn () => Masterlist::options('truckers', 'company_name'))
+                : [],
+        ]);
+    }
+
+    public function show(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $user = $request->user();
+        $canManage = $user->can('manage trips');
+
+        $stops = Trip::stops((int) $trip->id);
+
+        return view('trips.show', [
+            'trip' => $trip,
+            // Internal trips: the pay, who can be the driver, and what happens to the pay after closing.
+            'pay' => $trip->is_internal ? CrewPay::amounts($trip) : null,
+            'drivers' => $trip->is_internal && $user->canAny(['manage trips', 'dispatch trips'])
+                ? DB::table('drivers')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)->where('role', 'Driver')->orderBy('name')->pluck('name', 'id')
+                : collect(),
+            'afterClose' => $trip->is_internal ? ($trip->pay_mode ?? Setting::internalAfterClose()) : 'bill',
+            'stops' => $stops,
+            'documents' => StopDocument::forStops($stops->pluck('id')->all()),
+            // For the "Report an incident" window.
+            'glAccounts' => $this->glAccountOptions($user),
+            'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
+                ? Incident::forTrip((int) $trip->id, $this->truckerScope($user, 'view incidents'))
+                : collect(),
+            'trucks' => $canManage && in_array($trip->status, Trip::OPEN, true)
+                ? DB::table('trucks')->whereNull('deleted_at')->orderBy('plate_number')->pluck('plate_number', 'id')
+                : collect(),
+        ]);
+    }
+
+    /* -------- The trucker's answer -------- */
+
+    public function confirm(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+
+        return $this->attempt((int) $id, ['pending'], function () use ($request, $id) {
+            Trip::update((int) $id, ['status' => 'confirmed', 'confirmed_by' => $request->user()->id, 'confirmed_at' => now(), 'reason' => null]);
+        }, 'Trip confirmed.', link: fn () => $this->toTrips($request));
+    }
+
+    // The trips ticked on the list, in one press. One that is not Pending any more (or belongs to
+    // another company) is left as it is, and the rest still go through.
+    public function confirmMany(Request $request)
+    {
+        $ids = array_unique(array_map('intval', $request->validate(
+            ['trips' => ['required', 'array', 'max:' . Trip::CONFIRM_MAX], 'trips.*' => ['integer']],
+            ['trips.required' => 'Tick at least one trip first.'],
+        )['trips']));
+
+        $done = Trip::confirmMany($ids, $this->truckerScope($request->user(), 'view trips'), (int) $request->user()->id);
+
+        if ($done === 0) {
+            return back()->withErrors(['trip' => 'Nothing was confirmed: those trips have moved on. Reload the page to see where they are now.']);
+        }
+
+        $left = count($ids) - $done;
+
+        return back()->with('success', $done . ($done === 1 ? ' trip confirmed.' : ' trips confirmed.')
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''));
+    }
+
+    public function decline(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
+
+        return $this->attempt((int) $id, ['pending', 'rate_requested'], function (object $locked) use ($id, $reason) {
+            Trip::update((int) $id, ['status' => 'declined', 'reason' => $reason, 'requested_rate' => null]);
+            // Kept apart: reassigning the trip wipes who declined it.
+            DB::table('trip_declines')->insert(['trip_id' => $locked->id, 'trucker_id' => $locked->trucker_id, 'reason' => $reason, 'created_at' => now()]);
+        }, 'Trip declined.', fn () => $this->tellStaff($trip, 'trip_declined', 'declined a trip', $reason), fn () => $this->toTrips($request));
+    }
+
+    public function askRate(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $validated = $request->validate([
+            'requested_rate' => ['required', 'numeric', 'min:1', 'max:99999999'],
+            'reason' => ['required', 'string', 'max:500'],
+        ], [], ['requested_rate' => 'new rate']);
+
+        return $this->attempt((int) $id, ['pending'], function () use ($id, $validated) {
+            Trip::update((int) $id, ['status' => 'rate_requested'] + $validated);
+        }, 'Your rate request was sent.', fn () => $this->tellStaff($trip, 'trip_rate_requested', 'asked for another rate', $validated['reason']), fn () => $this->toTrips($request));
+    }
+
+    /* -------- Logistics -------- */
+
+    public function answerRate(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $accept = $request->validate(['answer' => ['required', 'in:accept,keep']])['answer'] === 'accept';
+
+        return $this->attempt((int) $id, ['rate_requested'], function (object $locked) use ($id, $accept) {
+            $changes = ['status' => 'pending', 'requested_rate' => null, 'reason' => null];
+
+            if ($accept) {
+                $changes += ['rate' => $locked->requested_rate, 'rate_locked' => true];
+            }
+
+            Trip::update((int) $id, $changes);
+        }, $accept ? 'New rate accepted.' : 'The rate stays as it was.', fn () => $this->tellTrucker(
+            $trip, 'trip_rate_answered', $accept ? 'Your new rate was accepted' : 'The trip rate was not changed',
+        ));
+    }
+
+    public function rate(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+        $rate = $request->validate(['rate' => ['required', 'numeric', 'min:1', 'max:99999999']])['rate'];
+
+        return $this->attempt((int) $id, [...Trip::OPEN, 'dispatched', 'closed'], function (object $locked) use ($id, $rate) {
+            if ($locked->bill_id) {
+                throw new RuleViolation('This trip is on a bill. Change the rate on the bill.');
+            }
+
+            if ($locked->is_internal) {
+                throw new RuleViolation('This is our own truck. Change the driver and crew pay instead.');
+            }
+
+            Trip::update((int) $id, ['rate' => $rate, 'rate_locked' => true]);
+        }, 'Rate saved.');
+    }
+
+    // Give the trip to another truck (after a decline, or a breakdown). The new trucker must confirm.
+    public function reassign(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+        $truckId = (int) $request->validate(['truck_id' => ['required', 'integer']], [], ['truck_id' => 'truck'])['truck_id'];
+        $truck = DB::table('trucks')->join('truckers', 'truckers.id', '=', 'trucks.trucker_id')
+            ->whereNull('trucks.deleted_at')->where('trucks.id', $truckId)->first(['trucks.*', 'truckers.fleet']);
+
+        if (! $truck) {
+            return back()->withErrors(['truck_id' => 'That truck does not exist any more.']);
+        }
+
+        $internal = $truck->fleet === 'Internal';
+
+        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $truck, $internal) {
+            Trip::update((int) $id, [
+                'truck_id' => $truck->id, 'truck_type_id' => $truck->truck_type_id, 'trucker_id' => $truck->trucker_id, 'driver_id' => $truck->driver_id,
+                'status' => $internal ? 'confirmed' : 'pending', 'reason' => null, 'requested_rate' => null, 'rate_locked' => false,
+                'confirmed_by' => null, 'confirmed_at' => $internal ? now() : null,
+                'is_internal' => $internal, 'driver_pay' => null, 'crew_pay' => null,
+                'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
+            ]);
+            Trip::reprice((int) $id);
+        }, $internal ? 'Truck changed.' : 'Truck changed. The trucker has to confirm.',
+            $internal ? null : fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
+    }
+
+    // The trip will not happen: its stores go back to the waiting list.
+    public function cancel(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
+
+        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $reason) {
+            Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
+            DB::table('trip_stops')->where('trip_id', (int) $id)->update(['trip_id' => null, 'updated_at' => now()]);
+        }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toWaitingStops($request));
+    }
+
+    // Internal trips: who drove and helped, the allowance, the backload deduction, and (Logistics)
+    // the amounts themselves when the salary matrix has none or a person knows better.
+    public function pay(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $canPrice = $request->user()->can('manage trips');
+
+        $data = $request->validate([
+            'driver_id' => ['nullable', 'integer', Rule::exists('drivers', 'id')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)],
+            'helper' => ['nullable', 'string', 'max:150'],
+            'allowance' => ['nullable', 'boolean'],
+            'backload_refused' => ['nullable', 'boolean'],
+            'driver_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:crew_pay'],
+            'crew_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:driver_pay'],
+        ], [], ['driver_id' => 'driver', 'driver_pay' => 'driver amount', 'crew_pay' => 'crew amount']);
+
+        return $this->attempt((int) $id, ['pending', 'confirmed', 'dispatched', 'closed'], function (object $locked) use ($request, $data, $canPrice) {
+            if (! $locked->is_internal) {
+                throw new RuleViolation('This trip is not on our own truck.');
+            }
+
+            if ($locked->bill_id) {
+                throw new RuleViolation('This trip is on a bill. Change the amount on the bill.');
+            }
+
+            $allowance = $request->boolean('allowance');
+            $refused = $request->boolean('backload_refused');
+            $has = (float) $locked->driver_allowance > 0 || (float) $locked->crew_allowance > 0;
+
+            // An amount already on the trip stays: a new setting does not reach it.
+            $changes = [
+                'driver_id' => $data['driver_id'] ?? null,
+                'helper' => trim((string) ($data['helper'] ?? '')) ?: null,
+                'driver_allowance' => $allowance ? ($has ? $locked->driver_allowance : Setting::driverAllowance()) : 0,
+                'crew_allowance' => $allowance ? ($has ? $locked->crew_allowance : Setting::crewAllowance()) : 0,
+                'deduction_rate' => $refused ? ((float) $locked->deduction_rate > 0 ? $locked->deduction_rate : Setting::backloadDeduction()) : 0,
+            ];
+
+            // The form comes filled in: only a changed amount counts as typed.
+            $typed = $canPrice && isset($data['driver_pay'], $data['crew_pay'])
+                && ($locked->driver_pay === null || (float) $data['driver_pay'] !== (float) $locked->driver_pay || (float) $data['crew_pay'] !== (float) $locked->crew_pay);
+
+            if ($typed) {
+                $changes += ['driver_pay' => $data['driver_pay'], 'crew_pay' => $data['crew_pay'], 'rate_locked' => true];
+            }
+
+            Trip::update((int) $locked->id, $changes);
+            Trip::recost((int) $locked->id);
+        }, 'Pay saved.');
+    }
+
+    /* -------- Stops -------- */
+
+    public function addStop(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $code = trim($request->validate(['store_code' => ['required', 'string', 'max:30']])['store_code']);
+        $store = DB::table('stores')->whereNull('deleted_at')->where('code', $code)->first();
+
+        if (! $store) {
+            return back()->withErrors(['store_code' => 'There is no store with the code ' . $code . '.']);
+        }
+
+        return $this->attempt((int) $id, ['pending', 'confirmed'], function () use ($trip, $store) {
+            if (DB::table('trip_stops')->where('trip_id', $trip->id)->where('store_id', $store->id)->exists()) {
+                throw new RuleViolation('That store is already on this trip.');
+            }
+
+            DB::table('trip_stops')->insert([
+                'trip_id' => $trip->id, 'store_id' => $store->id, 'depot_id' => $trip->depot_id,
+                'delivery_date' => $trip->delivery_date, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            Trip::reprice((int) $trip->id);
+        }, 'Stop added.');
+    }
+
+    public function removeStop(Request $request, $id, $stop)
+    {
+        $this->trip($request, (int) $id);
+
+        return $this->attempt((int) $id, ['pending', 'confirmed'], function () use ($id, $stop) {
+            $moved = DB::table('trip_stops')->where('id', (int) $stop)->where('trip_id', (int) $id)
+                ->update(['trip_id' => null, 'updated_at' => now()]);
+
+            if (! $moved) {
+                throw new RuleViolation('That stop is not on this trip.');
+            }
+
+            Trip::reprice((int) $id);
+        }, 'Stop removed. It is waiting for a truck.', link: fn () => $this->toWaitingStops($request));
+    }
+
+    public function unassigned(Request $request)
+    {
+        $depot = $this->queryId($request, 'depot');
+        $search = $this->queryText($request, 'search');
+        $kind = $this->queryText($request, 'kind');
+        $kind = isset(Trip::WAITING[$kind]) ? $kind : null;
+        $stops = Trip::unassignedStops($depot, $search, $kind);
+
+        return view('trips.unassigned', [
+            'stops' => $stops,
+            'depot' => $depot,
+            'search' => $search,
+            'kind' => $kind,
+            'depots' => Trip::unassignedByDepot(),
+            // The trips each depot can take them: one query per depot that has waiting stops.
+            'tripsByDepot' => $stops->pluck('depot_id')->unique()
+                ->mapWithKeys(fn ($depotId) => [$depotId => Trip::openForDepot((int) $depotId)]),
+        ]);
+    }
+
+    public function assign(Request $request, $id)
+    {
+        $tripId = (int) $request->validate(['trip_id' => ['required', 'integer']], [], ['trip_id' => 'trip'])['trip_id'];
+
+        return $this->attempt($tripId, ['pending', 'confirmed'], function (object $trip) use ($id) {
+            if (! Trip::assignStops($trip, [(int) $id])) {
+                throw new RuleViolation('That stop is no longer waiting, or belongs to another depot.');
+            }
+        }, 'Stop put on the trip.', link: fn () => $this->toTrip($request, $tripId));
+    }
+
+    // The stops ticked on the waiting list, onto one trip in one press. One that is not waiting any
+    // more (or belongs to another depot) is left where it is, and the rest still go.
+    public function assignMany(Request $request)
+    {
+        $data = $request->validate(
+            ['trip_id' => ['required', 'integer'], 'stops' => ['required', 'array', 'max:' . Trip::WAITING_MAX], 'stops.*' => ['integer']],
+            ['stops.required' => 'Tick at least one stop first.'],
+            ['trip_id' => 'trip'],
+        );
+        $tripId = (int) $data['trip_id'];
+        $ids = array_unique(array_map('intval', $data['stops']));
+        $done = 0;
+
+        try {
+            Trip::change($tripId, ['pending', 'confirmed'], function (object $trip) use ($ids, &$done) {
+                $done = Trip::assignStops($trip, $ids);
+
+                if (! $done) {
+                    throw new RuleViolation('Those stops are no longer waiting, or belong to another depot.');
+                }
+            });
+        } catch (RuleViolation $violation) {
+            return back()->withErrors(['trip' => $violation->getMessage()]);
+        }
+
+        $left = count($ids) - $done;
+
+        return back()->with('success', $done . ($done === 1 ? ' stop' : ' stops') . ' put on the trip.'
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''))
+            ->with('toast_link', $this->toTrip($request, $tripId));
+    }
+
+    /* -------- The depot -------- */
+
+    // The driver signs on screen, then the truck leaves. (`dispatch` is taken by Laravel.)
+    public function dispatchTrip(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+        $data = $request->validate(['signature' => ['required', 'string', 'max:300000']], ['signature.required' => 'The driver has to sign first.'])['signature'];
+
+        // Only a PNG drawn by the signature pad: the bytes are checked, not the label on them.
+        $png = Str::startsWith($data, 'data:image/png;base64,') ? base64_decode(substr($data, 22), true) : false;
+
+        if ($png === false || ! Str::startsWith($png, "\x89PNG\r\n\x1a\n")) {
+            return back()->withErrors(['signature' => 'The signature could not be read. Sign again.']);
+        }
+
+        $path = 'signatures/' . Str::uuid() . '.png';
+        Storage::disk('local')->put($path, $png);
+
+        $response = $this->attempt((int) $id, ['confirmed'], function () use ($request, $id, $path) {
+            if (! DB::table('trip_stops')->where('trip_id', (int) $id)->exists()) {
+                throw new RuleViolation('Add a stop before dispatching.');
+            }
+
+            Trip::update((int) $id, ['status' => 'dispatched', 'signature_path' => $path, 'dispatched_by' => $request->user()->id, 'dispatched_at' => now()]);
+        }, 'Truck dispatched.', link: fn () => $this->toTrips($request));
+
+        if (DB::table('trips')->where('id', (int) $id)->value('signature_path') !== $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        return $response;
+    }
+
+    public function signature(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        abort_unless($trip->signature_path && Storage::disk('local')->exists($trip->signature_path), 404);
+
+        return Storage::disk('local')->response($trip->signature_path);
+    }
+
+    // Served or Backload, one answer per store. Saving only some is fine: closing asks for all.
+    public function results(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+        $answers = $this->deliveryAnswers($request);
+
+        return $this->attempt((int) $id, ['dispatched'], fn () => $this->saveAnswers((int) $id, $answers), 'Delivery results saved.');
+    }
+
+    // Every store has a result: the trip is done and waits for the weekly billing. A backload
+    // goes back to the waiting list as a new stop; the trip keeps its own record of it.
+    // The page sends the answers along, so one press saves them and closes.
+    public function close(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+        $answers = $this->deliveryAnswers($request);
+
+        return $this->attempt((int) $id, ['dispatched'], function () use ($request, $id, $answers) {
+            $this->saveAnswers((int) $id, $answers);
+            $stops = DB::table('trip_stops')->where('trip_id', (int) $id)->get();
+
+            if ($stops->contains(fn ($stop) => $stop->result === null)) {
+                throw new RuleViolation('Mark every store Served or Backload first.');
+            }
+
+            $again = $stops->where('result', 'backload')->map(fn ($stop) => [
+                'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
+                'delivery_date' => $stop->delivery_date, 'remarks' => Trip::BACKLOAD_NOTE . ($stop->remarks ?: 'to be delivered again'),
+                'created_at' => now(), 'updated_at' => now(),
+            ])->values()->all();
+
+            if ($again) {
+                DB::table('trip_stops')->insert($again);
+            }
+
+            // Fixed now: a later change of the setting never bills a trip that was already paid.
+            $mode = DB::table('trips')->where('id', (int) $id)->value('is_internal') ? Setting::internalAfterClose() : null;
+
+            Trip::update((int) $id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now(), 'pay_mode' => $mode]);
+        }, 'Trip closed.', link: fn () => $this->afterClosing($request, (int) $id));
+    }
+
+    /* -------- Helpers -------- */
+
+    private function deliveryAnswers(Request $request): array
+    {
+        return $request->validate([
+            'results' => ['nullable', 'array'],
+            'results.*' => ['required', 'in:served,backload'],
+            'remarks' => ['nullable', 'array'],
+            'remarks.*' => ['nullable', 'string', 'max:500'],
+        ]);
+    }
+
+    // Call inside the trip's lock. A stop of another trip is never touched.
+    private function saveAnswers(int $tripId, array $answers): void
+    {
+        $results = $answers['results'] ?? [];
+        $remarks = $answers['remarks'] ?? [];
+
+        foreach (array_keys($results + $remarks) as $stopId) {
+            $changes = ['updated_at' => now()];
+
+            if (isset($results[$stopId])) {
+                $changes['result'] = $results[$stopId];
+            }
+
+            if (array_key_exists($stopId, $remarks)) {
+                $changes['remarks'] = $remarks[$stopId];
+            }
+
+            DB::table('trip_stops')->where('id', (int) $stopId)->where('trip_id', $tripId)->update($changes);
+        }
+    }
+
+    private function trip(Request $request, int $id): object
+    {
+        $trip = Trip::find($id) ?? abort(404);
+        $this->ensureOwn($request->user(), 'view trips', $trip);
+
+        return $trip;
+    }
+
+    private function toTrips(Request $request): ?array
+    {
+        return $this->toastLink($request, ['view trips', 'confirm trips'], 'View trips', route('trips.index'));
+    }
+
+    private function toTrip(Request $request, int $id): ?array
+    {
+        return $this->toastLink($request, ['view trips', 'confirm trips'], 'View trip', route('trips.show', $id));
+    }
+
+    private function toWaitingStops(Request $request): ?array
+    {
+        return $this->toastLink($request, ['manage trips'], 'View waiting stops', route('trips.unassigned'));
+    }
+
+    // A backload waits for a new truck: whoever can give it one is taken there.
+    private function afterClosing(Request $request, int $id): ?array
+    {
+        $backload = DB::table('trip_stops')->where('trip_id', $id)->where('result', 'backload')->exists();
+
+        return ($backload ? $this->toWaitingStops($request) : null) ?? $this->toTrips($request);
+    }
+
+    // Run a state change under a lock, tell people after it is saved, and go back to the page.
+    // `$link` gives the toast's button (Controller::toastLink), asked only when the change was saved.
+    private function attempt(int $id, array $statuses, Closure $change, string $done, ?Closure $after = null, ?Closure $link = null): RedirectResponse
+    {
+        try {
+            Trip::change($id, $statuses, $change);
+        } catch (RuleViolation $violation) {
+            return back()->withErrors(['trip' => $violation->getMessage()]);
+        }
+
+        if ($after) {
+            $after();
+        }
+
+        return back()->with('success', $done)->with('toast_link', $link ? $link() : null);
+    }
+
+    private function tellStaff(object $trip, string $type, string $what, string $reason): void
+    {
+        Notifier::work($type, ['permission' => 'manage trips'], $trip->company_name . ' ' . $what,
+            $trip->plate_number . ', ' . substr($trip->delivery_date, 0, 10) . ': ' . $reason, route('trips.show', $trip->id, false), (int) $trip->id);
+    }
+
+    private function tellTrucker(object $trip, string $type, string $title): void
+    {
+        Notifier::work($type, ['trucker_id' => (int) $trip->trucker_id], $title,
+            $trip->plate_number . ', ' . substr($trip->delivery_date, 0, 10), route('trips.show', $trip->id, false), (int) $trip->id);
+    }
+}

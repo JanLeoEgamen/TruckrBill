@@ -110,7 +110,7 @@
                                     </div>
                                 @endif
 
-                                @if ($type === 'form')                                @elseif ($type === 'form')
+                                @if ($type === 'form')
                                     <div class="space-y-1.5 px-3 py-2">
                                         @foreach ($rows as $number => $row)
                                             @php([$label, $value] = explode('|', $row))

@@ -5,10 +5,14 @@
  * shared #save-modal), then sends the WHOLE form (hidden tabs included) and reports with a
  * toast. A validation error stays on the page, with the values the user typed.
  */
-import { showToast } from '../ui/toast';
+import { clearFields, flagFields } from '../ui/field-errors';
+import { reloadWithToast, showReloadToast, showToast } from '../ui/toast';
 import { forgetChanges } from '../ui/unsaved-guard';
 
 const start = ({ signal } = {}) => {
+    // "Saved" from before the reload a brand change causes (see the save below).
+    showReloadToast();
+
     const form = document.querySelector('#settings-form');
 
     /* ---- tabs ----------------------------------------------------------------
@@ -412,6 +416,19 @@ const start = ({ signal } = {}) => {
         signal?.addEventListener('abort', () => previewStyle?.remove());
     }
 
+    // Only the start field of the picked pay period is shown.
+    const payPeriod = form.querySelector('#internal-pay-period');
+
+    const showPayFields = () => form.querySelectorAll('[data-pay-field]').forEach((field) => {
+        field.classList.toggle('hidden', field.dataset.payField !== payPeriod.value);
+    });
+
+    if (payPeriod) {
+        payPeriod.addEventListener('change', showPayFields);
+        // A reload can bring a typed choice back.
+        showPayFields();
+    }
+
     form.addEventListener('input', refreshChanges);
     form.addEventListener('change', refreshChanges);
     // A reload can bring typed values back: show them as edits straight away.
@@ -422,6 +439,7 @@ const start = ({ signal } = {}) => {
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         showErrors([]);
+        clearFields(form);
 
         // The browser's own message for an empty time, before asking anything. It cannot point at a
         // field inside a hidden tab or a folded block, so open the first wrong one first.
@@ -471,6 +489,14 @@ const start = ({ signal } = {}) => {
             if (!response.ok) {
                 showErrors(messages(payload));
 
+                const [first] = flagFields(form, payload.errors);
+
+                // It may be on another tab or in a folded block.
+                if (first) {
+                    reveal(first);
+                    first.closest('[data-field]')?.scrollIntoView({ block: 'center' });
+                }
+
                 return;
             }
 
@@ -487,10 +513,10 @@ const start = ({ signal } = {}) => {
             refreshChanges();
             forgetChanges(form);
 
-            showToast(payload.message);
-
             if (brandChanged) {
-                window.setTimeout(() => window.location.reload(), 900);
+                reloadWithToast(payload.message);
+            } else {
+                showToast(payload.message);
             }
         } catch (error) {
             emit('close-modal', 'edit-confirmation-modal');

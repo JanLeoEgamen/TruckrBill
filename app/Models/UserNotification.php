@@ -80,12 +80,14 @@ class UserNotification
     // One page of a person's notifications, newest first, with the total for the page
     // numbers. The COUNT(*) is one person's rows, an index range on (user_id, id), and a
     // person's rows stay few because notifications:prune keeps the table short.
-    public static function page(int $userId, int $perPage = 20): LengthAwarePaginator
+    public static function page(int $userId, bool $unreadOnly = false, int $perPage = 20): LengthAwarePaginator
     {
         return DB::table(self::TABLE)
             ->where('user_id', $userId)
+            ->when($unreadOnly, fn ($query) => $query->whereNull('read_at'))
             ->orderByDesc('id')
-            ->paginate($perPage, ['id', 'type', 'title', 'body', 'url', 'read_at', 'created_at']);
+            ->paginate($perPage, ['id', 'type', 'title', 'body', 'url', 'read_at', 'created_at'])
+            ->withQueryString();
     }
 
     // One notification of that person (never someone else's), or null.

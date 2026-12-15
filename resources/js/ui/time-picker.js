@@ -11,6 +11,8 @@
  * Every time input in the app gets it (autoEnhanceTimePickers, called once from app.js).
  * shortcut: `min` / `max` / `step` are ignored (no time field uses them); add them when one does.
  */
+
+import { popAway } from './panel';
 const CLOCK = '<svg class="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-10.5V10l2.5 1.5"/></svg>';
 
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 dark:focus-visible:ring-gray-500';
@@ -158,6 +160,7 @@ export function enhanceTimePicker(input) {
             return;
         }
 
+        popAway(panel);
         panel.remove();
         panel = null;
         button.setAttribute('aria-expanded', 'false');
@@ -270,7 +273,7 @@ export function enhanceTimePicker(input) {
         // Treated like a dropdown's list by the table toolbar (a click or focus in it is "inside").
         panel.dataset.selectList = '';
         panel.dataset.timePanel = '';
-        panel.className = 'fixed z-[95] w-56 overflow-auto rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-card-lift dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200';
+        panel.className = 'animate-pop fixed z-[95] w-56 overflow-auto rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-card-lift dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200';
         panel.innerHTML = '<div class="grid grid-cols-3 gap-2">'
             + COLUMNS.map(([label, options]) => '<div role="listbox" aria-label="' + label + '" class="relative flex max-h-56 flex-col gap-0.5 overflow-y-auto p-0.5">'
                 + options.map(([value, shown]) => '<button type="button" role="option" data-value="' + value + '">' + shown + '</button>').join('')

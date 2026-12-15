@@ -19,13 +19,171 @@
 //         control is: 'top' (beside the search) or 'row' (on the first row)
 //   tabs  heading = the other tabs "A|B", rows = what the chosen tab shows ("left|right")
 
+// The master data lists work the same way, so their guides are written once. $extra goes last.
+$masterlist = fn (string $title, string $add, string $example, string $detail, array ...$extra) => [
+    'title' => $title,
+    'steps' => [
+        ['Find a record', 'Type in the search box to narrow the list. The buttons beside it sort, filter and download it.', 'Edit', ['list', $example, 'row', [$example . '|' . $detail], null], 'edit masterlists'],
+        ['Add a new one', 'Press the add button, fill in the form and save. It can be used right away.', $add, ['form', $add, null, ['Name|' . $example], 'Saved'], 'edit masterlists'],
+        ['Look something up', 'Type a name or a code in the search box. The tabs above the list switch between the other lists. On a computer or tablet, Card shows them as cards instead of rows.', 'Search', ['list', $example, 'top', [$example . '|' . $detail], null]],
+        ...$extra,
+    ],
+];
+
 return [
 
     'dashboard' => [
         'title' => 'Dashboard',
         'steps' => [
-            ['Your day at a glance', 'This is the first page you see. It shows only the cards your account may follow, so what you see depends on your role.', 'Dashboard', ['card', 'Welcome', null, ['Pages you can open|4'], null]],
-            ['Jump to any page', 'The shortcuts list every page you can use. Press one to go there without opening the side menu.', 'Users', ['list', 'Jump to…', 'row', ['Users|', 'Roles|'], null]],
+            ['Today at a glance', 'The big card shows the deliveries of today, or of the next day that has some.', 'See that day', ['card', 'Next delivery', null, ['Trips|3', 'Confirmed|2'], null], 'view dashboard-today'],
+            ['What is waiting for you', 'Each line is something you can act on now. Press it to open that list.', 'Open', ['list', 'Waiting', 'row', ['Pending trips|2', 'Bills to approve|1'], null], 'view work-queue'],
+            ['The month in dots', 'A dot and a number mark every day with trips. Press a day to see them.', 'Open', ['list', 'This month', 'row', ['Monday|3 trips', 'Tuesday|1 trip'], null], 'view dashboard-calendar'],
+            ['The money this month', 'Three totals: what is still owed, what was paid and what the deliveries cost.', 'Open', ['card', 'Money', null, ['Owed|₱25,000.00', 'Paid|₱18,500.00'], null], 'view dashboard-money'],
+            ['Bills that are stuck', 'Each stage shows how much is in it and how long the oldest bill has waited. Press one to open it.', 'Open', ['list', 'Bills', 'row', ['For check|2 bills', 'Awaiting SI|1 bill'], null], 'view dashboard-pipeline'],
+            ['Eight weeks side by side', 'One bar per week for trips and one for cost. Point at a bar to read it.', 'Open', ['list', 'By week', 'row', ['Last week|12 trips', 'This week|5 trips'], null], 'view dashboard-trend'],
+            ['Did the stores get their delivery', 'The share of stops that were served. The rest came back as backloads.', 'Open', ['card', 'Stops', null, ['Served|46', 'Backload|4'], null], 'view dashboard-delivery'],
+            ['Who delivers and who says no', 'Each trucking company on one line: its trips, their cost, backloads and declines.', 'Open', ['list', 'By company', 'row', ['First company|24 trips', 'Second company|11 trips'], null], 'view dashboard-truckers'],
+            ['Go to any page', 'The menu has every page you can use. On a phone it is at the bottom, and More opens the rest.', 'More', ['card', 'Menu', null, ['Home|', 'Trips|', 'Bills|'], null]],
+        ],
+    ],
+
+    'trips.index' => [
+        'title' => 'Trips',
+        'steps' => [
+            ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
+            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it, decline it or ask for a new rate.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
+            ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
+        ],
+    ],
+
+    'trips.show' => [
+        'title' => 'Trip',
+        'steps' => [
+            ['See whose turn it is', 'The box at the top says what happens next, and who has to do it.', 'All trips', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why, or ask for a new rate.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
+            ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
+            ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
+        ],
+    ],
+
+    'trips.unassigned' => [
+        'title' => 'Waiting stops',
+        'steps' => [
+            ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload. Press Backload or Unassigned to see only those.', 'Backload', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Unassigned'], null]],
+            ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
+            ['Move several at once', 'Press Select and tick the stores of one depot (or Select all). Pick the trip in the bar at the bottom, then press Assign selected.', 'Select', ['card', 'Sta. Rosa', null, ['Taguig store|Ticked', 'Imus store|Ticked'], 'Stops assigned']],
+        ],
+    ],
+
+    'incidents.index' => [
+        'title' => 'Incidents',
+        'steps' => [
+            ['Find an incident', 'Press Open to see what still needs an answer. Search by plate or trucker, or press Filters to pick a type and dates.', 'Filters', ['list', 'Plate or trucker', 'top', ['Truck breakdown|Open', 'Delay|Resolved'], null]],
+            ['Report a new one', 'Open the trip it happened on and press Report an incident. Add photos if you have them.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
+        ],
+    ],
+
+    'incidents.show' => [
+        'title' => 'Incident',
+        'steps' => [
+            ['Read what happened', 'The top says which truck, when and where. Press a photo to see it large.', 'All incidents', ['card', 'Truck breakdown', 'Open', ['Reported by|Juan Cruz'], null]],
+            ['Charge or deduct', 'Under Bill charges, Add charge puts a cost or a deduction on the bill of this trip. If the trip is not billed yet, it waits and is added when the bill is made.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Towing', 'Amount|₱1,500.00'], 'Added'], 'adjust bills'],
+            ['Close it off', 'When it is dealt with, press Mark as resolved and write what was done. The trucker is told.', 'Mark as resolved', ['form', 'Mark as resolved', null, ['What was done?|Another truck was sent'], 'Resolved'], 'resolve incidents'],
+        ],
+    ],
+
+    'schedule.create' => [
+        'title' => 'Upload schedule',
+        'steps' => [
+            ['Prepare the file', 'Start from the CSV template. Each row is one store for one truck on one day.', 'CSV template', ['card', 'How to prepare the file', null, ['Columns|date, depot, plate, store'], null]],
+            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out in the file, then choose it again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
+            ['Submit', 'When nothing is left to fix, press Submit. The trips are made and the truckers are told.', 'Submit and tell truckers', ['card', 'Ready to send', null, ['Trips|4'], 'Schedule sent']],
+        ],
+    ],
+
+    'bills.index' => [
+        'title' => 'Bills',
+        'steps' => [
+            ['Find a bill', 'Press a status to see only those bills. Search by number or trucker, or press Filters to pick dates.', 'Filters', ['list', 'Bill number or trucker', 'top', ['Sample Trucking|For check', 'Blue Line|Closed'], null]],
+            ['Make bills without waiting', 'The app makes the bills by itself every week. Make bills now does it right away, for the dates you pick.', 'Make bills now', ['form', 'Make bills now', null, ['Trips delivered from|Thursday', 'Until|Sunday'], 'Bills made'], 'generate bills'],
+            ['Get the BOS file', 'BOS Excel file downloads the sheet to upload to BOS, with the bills waiting to be processed.', 'BOS Excel file', ['card', 'For process', null, ['Bills|3'], 'File saved'], 'process bills'],
+            ['Type the RFP numbers', 'RFP numbers lists every bill that has none yet. Type them, or copy a column in Excel and paste it into the first box, then save once.', 'RFP numbers', ['form', 'RFP numbers', null, ['SMPL000001|10023', 'SMPL000002|10024'], 'Saved'], 'process bills'],
+        ],
+    ],
+
+    'bills.rfp' => [
+        'title' => 'RFP numbers',
+        'steps' => [
+            ['Type the first number', 'Press Fill in sequence: the boxes below count up from it. You can also type them, or paste a column from Excel.', 'Fill in sequence', ['form', 'RFP numbers', null, ['First RFP number|RFP-001'], 'Filled']],
+            ['Check each bill', 'Make sure each number sits beside the right bill, and change any that is wrong. An empty box is skipped and stays on this page for later.', 'Fill in sequence', ['list', 'Bills', 'top', ['SMPL000001|RFP-001', 'SMPL000002|RFP-002'], null]],
+            ['Save', 'Nothing is kept until you press Save RFP numbers and say yes. A bill that is For process moves to For release.', 'Save RFP numbers', ['card', 'Ready to save', null, ['Bills|2'], 'Saved']],
+        ],
+    ],
+
+    'bills.show' => [
+        'title' => 'Bill',
+        'steps' => [
+            ['See where the bill is', 'The box at the top says whose turn it is. History lists everything done so far.', 'All bills', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['Confirm your bill', 'Check the trips and the total. If they are right, press Confirm billing.', 'Confirm billing', ['card', 'Amount', 'Waiting for trucker', ['Total|₱9,520.00'], 'Confirmed'], 'confirm bills'],
+            ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add its photos or PDF (you can add several).', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photos of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
+            ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
+            ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
+            ['Add or remove a charge', 'Under Amount, Add charge puts an extra such as toll on the bill, or deducts one. No tax is worked out on it. The x beside a charge removes it.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Toll fee', 'Amount|₱500.00'], 'Added'], 'adjust bills'],
+            ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check. RFP numbers on the Bills page takes many bills at once.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
+            ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
+        ],
+    ],
+
+    'truckers.index' => $masterlist('Truckers', 'Add trucker', 'Sample Trucking', 'TST',
+        ['Let them sign in', 'Accounts on a row says who signs in for that company. Those people only see their own trips and bills.', 'Accounts', ['list', 'Sample Trucking', 'row', ['Sample Trucking|TST'], null], 'edit users'],
+        ['Our own trucks', 'Your own company is not listed here: it is on the Internal truckers tab. To move a company there, press Edit and set Fleet to Internal.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import truckers', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
+
+    'internal-truckers.index' => $masterlist('Internal truckers', 'Add internal trucker', 'Own Fleet', 'OWN',
+        ['How their trips work', 'Trips of these companies need no confirmation, and the driver and helpers are paid from the Salary matrix. To move a company to Truckers, press Edit and set Fleet to Outside.', 'Edit', ['list', 'Own Fleet', 'row', ['Own Fleet|OWN'], null], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import internal truckers', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
+
+    'trucks.index' => $masterlist('Trucks', 'Add truck', 'NAB 5678', 'L300',
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import trucks', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
+
+    'drivers.index' => $masterlist('Drivers and crew', 'Add driver', 'Juan Cruz', 'Driver',
+        ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import drivers and crew', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
+
+    'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila',
+        ['Get them from the customer list', 'Sync adds new stores from the company customer list and updates yours. It says what will change before you confirm, and a blank there never erases anything here.', 'Sync', ['card', 'Sync stores', null, ['To add|12', 'To update|5'], null], 'edit masterlists']),
+
+    'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
+        ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists'],
+        ['Add many at once', 'Import takes an Excel file: download the current rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import rates', null, ['To add|12', 'Prices to change|5'], null], 'edit masterlists']),
+
+    'salary-rates.index' => $masterlist('Salary matrix', 'Add salary rate', 'Cavite, ELF', '₱750.00',
+        ['How a trip is matched', 'To can be a store name, city, province or area, tried in that order. A trip takes the highest amount of its stores.', 'Search', ['list', 'Cavite', 'top', ['Cavite|Driver ₱750.00'], null]],
+        ['Add many at once', 'Import takes an Excel file: download the current salary rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import salary rates', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
+
+    'crew-pay.index' => [
+        'title' => 'Crew Pay',
+        'steps' => [
+            ['Pick the days', 'It opens on the last pay period that is over. Switch between Weekly, Biweekly and Monthly, step with Previous and Next, or type the days and press Show.', 'Show', ['card', 'Days', null, ['From|Monday', 'To|Sunday'], null]],
+            ['Take it to payroll', 'Download Excel gives the total per person and every trip behind it.', 'Download Excel', ['card', 'Per person', null, ['Juan Cruz|₱3,600.00'], 'Downloaded']],
+        ],
+    ],
+
+    'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
+
+    'truck-types.index' => $masterlist('Truck types', 'Add truck type', 'CLOSE VAN', 'Truck type',
+        ['How they are used', 'Every truck and every rate has a truck type, and a trip is priced with the rates of its type. A type in use cannot be deleted.', 'Search', ['list', 'L300', 'top', ['L300|Truck type'], null]]),
+
+    'gl-accounts.index' => $masterlist('GL accounts', 'Add GL account', '56001010', 'GL account',
+        ['How they are used', 'A trucker, a tax code and a charge (What is it for?) pick from this list, and the number goes to GL Account in the BOS file.', 'Search', ['list', '56001010', 'top', ['56001010|Hauling fees'], null]]),
+
+    'tax-codes.index' => [
+        'title' => 'Tax Codes',
+        'steps' => [
+            ['What these are', 'Each trucker has a VAT code and a withholding tax code. Their bills take the rates of those codes. On a computer or tablet, Card shows them as cards instead of rows.', 'Search', ['list', 'VATINP', 'top', ['VATINP-S|12%', 'VATIX|0%'], null]],
+            ['Add a code', 'Press the add button, pick the type, type the code and its rate, and save.', 'Add tax code', ['form', 'Add tax code', null, ['Code|WI160', 'Rate (%)|2'], 'Saved'], 'edit settings'],
+            ['Change a rate', 'Press Edit and type the new rate. Bills made from then on use it. Bills that exist stay as they are.', 'Edit', ['list', 'WC160', 'row', ['WC160|2%'], null], 'edit settings'],
         ],
     ],
 
@@ -34,7 +192,7 @@ return [
         'steps' => [
             ['Create a role', 'Name it after the job, for example Support. A role is a bundle of permissions you can give to many people.', 'Add Role', ['form', 'Create Role', null, ['Role Name|Support'], null], 'create roles'],
             ['Tick its permissions', 'Choose exactly what its people may do, and nothing more. You can only give access that you have yourself.', 'Create Role', ['card', 'Permissions', null, ['view users|✓', 'edit users|✓', 'view audit-logs|✓'], 'Role created'], 'create roles'],
-            ['Review a role', 'See what a role allows and how many users hold it. Protected roles are locked and cannot be changed.', 'View', ['list', 'All roles', 'row', ['Support|2 users', 'Customer|140 users'], null]],
+            ['Review a role', 'See what a role allows and how many users hold it. Protected roles are locked and cannot be changed. On a computer or tablet, Card shows them as cards instead of rows.', 'View', ['list', 'All roles', 'row', ['Support|2 users', 'Customer|140 users'], null]],
         ],
     ],
 
@@ -44,7 +202,7 @@ return [
             ['Add a user', 'Enter their name, email and a password.', 'Add User', ['form', 'Create User', null, ['First Name|Maria', 'Email|maria@example.com', 'Password|••••••••••'], null], 'create users'],
             ['Give them a role', 'Pick at least one role. A user without a role cannot open any page that needs a permission.', 'Create User', ['card', 'Select roles', null, ['Customer|✓', 'Support|'], 'User created'], 'create users'],
             ['Invite by email', 'Enter an address and pick a role, add another row for each person, then send. Each gets a one-time link to sign up with that role. Unused invites are listed below, to resend or cancel.', 'Invite', ['form', 'Invite People', null, ['Email address|maria@example.com', 'Role|Customer'], 'Invite sent'], 'create users'],
-            ['Find someone', 'Search by name or email, or filter by role to see who holds it.','All roles', ['list', 'maria', 'top', ['Maria Santos|Customer', 'Mario Cruz|Support'], null]],
+            ['Find someone', 'Search by name or email, or filter by role to see who holds it. On a computer or tablet, Card shows them as cards instead of rows.','All roles', ['list', 'maria', 'top', ['Maria Santos|Customer', 'Mario Cruz|Support'], null]],
             ['Change an account', 'Edit details, reset a password or change roles. You cannot change your own roles, so nobody can promote themselves.', 'Edit', ['list', 'maria', 'row', ['Maria Santos|Customer'], null], 'edit users'],
         ],
     ],
@@ -52,7 +210,7 @@ return [
     'settings.index' => [
         'title' => 'System Configuration',
         'steps' => [
-            ['Make it yours', 'Branding sets the app name, the logo and the colour theme. The change shows on every page after you save.', 'Branding', ['tabs', 'Notifications|Public pages', null, ['App name|Acme', 'Theme|Ink'], null]],
+            ['Make it yours', 'Branding sets the app name, the logo and the colour theme. The change shows on every page after you save.', 'Branding', ['tabs', 'Notifications|Public pages', null, ['App name|Acme', 'Theme|Emerald'], null]],
             ['Set notices', 'Notifications says how updates are delivered and who else gets a copy. Public pages holds the help, privacy and terms texts.', 'Notifications', ['tabs', 'Branding|Public pages', null, ['Email|On', 'Google Chat|Off'], null]],
             ['Undo a mistake', 'A setting you changed is marked Edited and shows its old value. Press Undo to put just that one back before you save.', 'Undo', ['card', 'App name', 'Edited', ['Was|Acme', 'Now|Acme Freight'], 'Restored'], 'edit settings'],
             ['Save', 'One button saves the changes of every tab together. If something is wrong, the page opens the tab with the problem and tells you what to fix.', 'Save Configuration', ['card', 'Unsaved changes', '2', ['Theme|Edited', 'Email|Edited'], 'Saved'], 'edit settings'],

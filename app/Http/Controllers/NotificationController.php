@@ -13,9 +13,10 @@ use Illuminate\Support\Carbon;
 class NotificationController extends Controller
 {
     // The list, newest first, a page at a time.
-    public function index()
+    public function index(Request $request)
     {
-        $notifications = UserNotification::page((int) auth()->id());
+        $unreadOnly = $request->query('show') === 'unread';
+        $notifications = UserNotification::page((int) auth()->id(), $unreadOnly);
 
         // A page past the end (rows were pruned or read away, an old link): the last one.
         if ($notifications->currentPage() > $notifications->lastPage()) {
@@ -24,6 +25,7 @@ class NotificationController extends Controller
 
         return view('notifications.index', [
             'notifications' => $notifications,
+            'unreadOnly' => $unreadOnly,
             'unread' => UserNotification::unreadCount((int) auth()->id()),
         ]);
     }
@@ -37,6 +39,10 @@ class NotificationController extends Controller
     public function feed(Request $request)
     {
         $userId = (int) auth()->id();
+
+        // The poll can land between a form's redirect and the page it leads to: without this it uses up
+        // the flashed message, and the person never sees "Saved".
+        $request->session()->reflash();
 
         // Both numbers come from the cache (see UserNotification::state()): no query while nothing changed.
         $payload = ['status' => 'success', ...UserNotification::state($userId), 'items' => []];

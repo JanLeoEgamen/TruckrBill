@@ -7,6 +7,7 @@
  */
 import DataTable from 'datatables.net-dt';
 import { initTableToolbar } from '../ui/table-toolbar';
+import { clearFields, flagFields } from '../ui/field-errors';
 import { showToast } from '../ui/toast';
 
 const start = () => {
@@ -299,6 +300,7 @@ const start = () => {
         resetForm(createForm);
         clearPicker(createForm);
         showErrors(createErrors, []);
+        clearFields(createForm);
         emit('open-drawer', createForm.dataset.drawer);
     });
 
@@ -391,6 +393,7 @@ const start = () => {
                 editForm.elements.name.readOnly = Boolean(record.name_locked);
                 nameLockedHint?.classList.toggle('hidden', ! record.name_locked);
                 showErrors(editErrors, []);
+                clearFields(editForm);
                 emit('open-drawer', editForm.dataset.drawer);
             } finally {
                 done();
@@ -421,6 +424,7 @@ const start = () => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             showErrors(errors, []);
+            clearFields(form);
             pendingForm = { form, errors };
 
             const subject = form.dataset.subjectField
@@ -459,6 +463,7 @@ const start = () => {
             if (!ok) {
                 // The drawer stays open with the user's input and the errors.
                 showErrors(errors, messages(payload));
+                flagFields(form, payload.errors);
 
                 return;
             }

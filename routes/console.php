@@ -20,3 +20,9 @@ Schedule::command('audit:prune')->dailyAt('03:20')->onOneServer();
 // inspection (`php artisan queue:failed`), then dropped so the table does not grow.
 Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:10')->onOneServer();
 
+// Step 5 of the process: the weekly billing, one bill per trucker. The day (default Wednesday) and the
+// trips it takes (default Thursday to Sunday) are in System Configuration -> Billing; the day is read when
+// the task comes due, so changing it needs no deploy.
+Schedule::command('bills:generate')->dailyAt('06:00')
+    ->when(fn () => now()->dayOfWeekIso === \App\Models\Setting::billingRunDay())
+    ->onOneServer();

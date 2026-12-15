@@ -209,6 +209,13 @@ class Audit
 
         $values = (array) $row;
 
+        // An id the config can name ([table, column]) reads as the name, in the label and in the diff.
+        foreach ($config['lookup'] ?? [] as $column => [$table, $name]) {
+            if (isset($values[$column])) {
+                $values[$column] = DB::table($table)->where('id', $values[$column])->value($name);
+            }
+        }
+
         $label = trim(implode(' ', array_filter(array_map(fn (string $column) => (string) ($values[$column] ?? ''), $config['label']))));
 
         foreach (array_merge($config['hide'], self::NOISE) as $column) {
@@ -261,7 +268,7 @@ class Audit
     // The request's input with secrets hidden and uploads reduced to a name.
     protected static function input(Request $request): ?array
     {
-        $input = self::redact($request->except(['_token', '_method']));
+        $input = self::redact($request->except(['_token', '_method', '_dialog']));
 
         if ($input === []) {
             return null;

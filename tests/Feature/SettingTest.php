@@ -15,12 +15,12 @@ class SettingTest extends TestCase
 
     private function payload(array $overrides = []): array
     {
-        return $overrides + ['app_name' => 'Truckerbill'];
+        return $overrides + ['app_name' => 'TruckrBill'];
     }
 
     public function test_the_defaults_apply_until_something_is_saved(): void
     {
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
         $this->assertNull(Setting::get('no.such.key'));
     }
 
@@ -45,7 +45,7 @@ class SettingTest extends TestCase
     // and the form must not let the browser refuse a submit over a field in a hidden tab.
     public function test_the_page_is_tabs_in_one_form_and_every_panel_is_in_it(): void
     {
-        $tabs = ['branding', 'notifications', 'public-pages'];
+        $tabs = ['branding', 'billing', 'notifications', 'public-pages'];
 
         foreach ([$this->userWith('view settings'), $this->userWith('view settings', 'edit settings')] as $user) {
             $html = $this->actingAs($user)->get(route('settings.index'))->assertOk()->getContent();
@@ -66,9 +66,24 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
+    }
+
+    public function test_the_billing_days_default_to_a_wednesday_run_of_thursday_to_sunday_and_can_be_changed(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+        $days = fn () => [Setting::billingRunDay(), Setting::billingFromDay(), Setting::billingToDay(), Setting::billingIncludesOlder()];
+
+        $this->assertSame([3, 4, 7, true], $days());
+
+        $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '1', 'bill_from_day' => '1', 'bill_to_day' => '6', 'bill_include_older' => '0']))->assertOk();
+        $this->assertSame([1, 1, 6, false], $days());
+
+        $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '8', 'bill_from_day' => '0']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['bill_run_day', 'bill_from_day']);
+        $this->assertSame([1, 1, 6, false], $days());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void
@@ -76,7 +91,7 @@ class SettingTest extends TestCase
         $this->actingAs($this->userWith('view settings'))
             ->putJson(route('settings.update'), $this->payload(['app_name' => 'Nope']))->assertForbidden();
 
-        $this->assertSame('Truckerbill', Setting::appName());
+        $this->assertSame('TruckrBill', Setting::appName());
 
         $this->actingAs($this->userWith('edit settings'))
             ->putJson(route('settings.update'), $this->payload(['app_name' => 'Haul Desk']))

@@ -12,7 +12,7 @@
     // (under the words on a phone, or when `stacked`: a big textarea / list needs the width).
     $layout = $switch
         ? 'grid-cols-[minmax(0,1fr)_auto] items-center'
-        : ($stacked ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-center');
+        : ($stacked ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-[minmax(0,1fr)_22rem] sm:items-center');
 @endphp
 
 {{--

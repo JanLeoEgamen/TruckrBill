@@ -22,13 +22,43 @@ class Role extends SpatieRole
         'view audit-logs',
         // The search box that jumps to a page. Not for the Customer role.
         'view quick-links',
+        'view masterlists', 'edit masterlists',
+        // "view trips" / "view bills" see every company; "confirm …" is the trucker side (own company only).
+        // (No apostrophes in this list: scripts/harness.php reads every quoted string as a permission.)
+        'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips',
+        'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
+        // Problems on trips. "view incidents" sees every company.
+        'view incidents', 'report incidents', 'resolve incidents',
+        // Pay of the drivers and helpers of our own trucks.
+        'view crew-pay',
+        // The dashboard cards.
+        'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar',
+        'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery',
+        'view dashboard-truckers',
     ];
 
     // How the roles page groups the permissions: section => the resources in it
     // (the words after the action in a permission name). Only the picker's layout;
     // nothing is checked against it.
     public const PERMISSION_SECTIONS = [
+        'Operations' => ['trips', 'bills', 'incidents', 'crew-pay', 'masterlists', 'work-queue'],
         'Administration' => ['roles', 'users', 'settings', 'audit-logs', 'quick-links'],
+    ];
+
+    // The account of a trucking company (users.trucker_id says which).
+    public const TRUCKER = 'Trucker';
+
+    // Never on the Trucker role: any of them shows every company, and a trucker may only see their
+    // own (the account is linked to it under Master Data, Truckers, Accounts).
+    public const NOT_FOR_TRUCKERS = ['view trips', 'view bills', 'view incidents'];
+
+    // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
+    public const BUSINESS_ROLES = [
+        self::TRUCKER => ['confirm trips', 'confirm bills', 'report incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
+        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'report incidents', 'resolve incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'view incidents', 'report incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Manager' => ['view crew-pay', 'view trips', 'view bills', 'approve-final bills', 'view incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
+        'Finance' => ['view crew-pay', 'view bills', 'process bills', 'view masterlists', 'view work-queue'],
     ];
 
     // The seeded role that holds every permission.

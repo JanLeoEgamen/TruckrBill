@@ -67,10 +67,10 @@
     --chart-3: #1baf7a;
     --chart-4: #eda100;
     --chart-5: #e87ba4;
-    --chart-other: #9a9793;
+    --chart-other: #98a2b0;
     --chart-surface: #ffffff;
-    --chart-grid: #e4e1d8;
-    --chart-text: #6b6a64;
+    --chart-grid: #e0e5eb;
+    --chart-text: #677282;
 }
 
 html.dark {
@@ -79,10 +79,10 @@ html.dark {
     --chart-3: #199e70;
     --chart-4: #c98500;
     --chart-5: #d55181;
-    --chart-other: #6b6a64;
-    --chart-surface: #23221e;
-    --chart-grid: #3a3933;
-    --chart-text: #9a9793;
+    --chart-other: #677282;
+    --chart-surface: #1f252e;
+    --chart-grid: #353d49;
+    --chart-text: #98a2b0;
 }
 
 /* The plain data tables of the Analytics page: the first column reads left, the numbers right. */
@@ -469,50 +469,35 @@ body:has(#page-root [data-module-guide]) [data-guide-open] {
 --------------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------------
-   Collapsible sidebar.
+   The sidebar (layouts/navigation).
 
-   The collapsed state lives in a class on <html> (restored from localStorage by
-   the inline script in layouts/app.blade.php, before first paint) so a stored
-   collapsed state never flashes a wide sidebar on load.
+   From lg: the logo on the page itself, and under it a white panel with the pages, in groups that fold.
+   The page you are on is filled with the theme colour. The round handle beside the logo collapses it
+   to icons (`html.truckrbill-sidebar-collapsed`, ui/sidebar.js).
 
-   These rules are plain CSS for the same reason the DataTables rules above are:
-   these selectors only exist here, and Tailwind tree-shakes anything it cannot
+   Below lg the same element is a bar of icons at the bottom of the screen (further down), with a NOTCH
+   scooped out of it at the current page and its icon floating there in a circle (ui/nav-indicator.js).
+
+   Plain CSS because these selectors only exist here, and Tailwind tree-shakes anything it cannot
    find in the scanned templates.
-
-   Desktop only (lg+): below lg the sidebar is an off-canvas drawer and always
-   shows its labels.
 --------------------------------------------------------------------------- */
-/* Sidebar groups (Access, ...).
-
-   FOLDING: <html data-nav-closed="catalog access"> (set before paint from localStorage, and by
-   toggleGroup in layouts/app.blade.php) folds a group. The links slide shut instead of vanishing:
-   .nav-group-items is a one column grid whose row goes from 1fr to 0fr (the only way to animate
-   to and from "auto" height in plain CSS), and .nav-group-inner clips what is inside. A folded
-   group is also visibility:hidden (after the slide) so Tab cannot land on a link nobody can see.
-   Plain attribute selectors, one per group, because Tailwind cannot see a value that only exists
-   at run time. Nothing animates on page load: the folded state is already there at first paint.
-
-   ACTIVE GROUP: the group that holds the page you are on is always opened on arrival; the page itself
-   is the same accent pill as Dashboard, with an accent bar on the tree line (no panel behind the group: it was too heavy). */
-.nav-group-items {
-    display: grid;
-    grid-template-rows: 1fr;
-    opacity: 1;
-    transform: none;
-    transition: grid-template-rows 0.3s ease, opacity 0.3s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+#app-sidebar {
+    display: flex;
+    flex-direction: column;
 }
 
-/* The 2px of padding (cancelled by the negative margin) keeps the active pill's shadow and a
-   focus ring from being cut by the clipping. */
-.nav-group-inner {
-    min-height: 0;
-    margin: -2px;
-    overflow: hidden;
-    padding: 2px;
+/* The logo, the collapse handle: desktop only. */
+#app-sidebar .sidebar-brand,
+#app-sidebar .sidebar-handle {
+    display: none;
 }
 
-/* The sidebar list scrolls when it is taller than the window, but without a visible scrollbar (a thick
-   system bar with arrows next to the tree looked heavy). Wheel, touch and keyboard scrolling still work. */
+/* The built-in logo's dark green is too dim on a dark page. */
+html.dark .app-logo-default {
+    filter: brightness(1.45);
+}
+
+/* A list that scrolls without a visible scrollbar (the menu on a short window, the page search's results). */
 .sidebar-scroll {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -522,180 +507,400 @@ body:has(#page-root [data-module-guide]) [data-guide-open] {
     display: none;
 }
 
-/* TREE LOOK: a group header is an icon + a bold title + a chevron; its links hang under it, indented,
-   on a thin vertical line that starts under the header's icon (1.375rem = the 0.75rem padding + half of the
-   1.25rem icon). The page you are on also gets a short ink bar ON that line, so the eye finds it in the
-   tree. Plain CSS because these classes are only assigned here. The icon rail turns all of it off. */
-.nav-group-inner.nav-tree {
-    margin: 0 -2px -2px 1.375rem;
-    padding: 2px 2px 2px 0.5rem;
-    border-left: 1px solid theme('colors.gray.200');
-}
-
-html.dark .nav-group-inner.nav-tree {
-    border-left-color: theme('colors.gray.600');
-}
-
-.nav-tree .sidebar-link {
-    position: relative;
-    gap: 0.625rem;
-    padding: 0.5rem 0.5rem 0.5rem 0.625rem;
-    font-size: 0.8125rem;
-}
-
-.nav-tree .sidebar-link svg {
-    width: 1rem;
-    height: 1rem;
-}
-
-.nav-tree .sidebar-link[aria-current]::before {
-    content: '';
+/* The phone bar's shape and the circle in its notch. */
+.nav-shape {
     position: absolute;
-    left: calc(-0.5rem - 1px);
-    top: 20%;
-    bottom: 20%;
-    width: 2px;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    filter: drop-shadow(0 0.6rem 0.9rem rgb(23 23 15 / 0.14));
+}
+
+.nav-shape path {
+    fill: theme('colors.white');
+    stroke: theme('colors.gray.200');
+    stroke-width: 1;
+}
+
+html.dark .nav-shape {
+    filter: drop-shadow(0 0.6rem 0.9rem rgb(0 0 0 / 0.5));
+}
+
+html.dark .nav-shape path {
+    fill: theme('colors.gray.800');
+    stroke: theme('colors.gray.700');
+}
+
+.nav-orb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: none;
+    align-items: center;
+    justify-content: center;
     border-radius: 9999px;
-    background-color: theme('colors.accent.DEFAULT');
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    box-shadow: 0 0.5rem 0.9rem -0.35rem rgb(var(--brand-600) / 0.65);
+    color: rgb(var(--accent-on));
+    pointer-events: none;
 }
 
-html[data-nav-closed~='ordering'] [data-nav-group='ordering'] .nav-group-items,
-html[data-nav-closed~='service'] [data-nav-group='service'] .nav-group-items,
-html[data-nav-closed~='catalog'] [data-nav-group='catalog'] .nav-group-items,
-html[data-nav-closed~='access'] [data-nav-group='access'] .nav-group-items {
-    grid-template-rows: 0fr;
-    visibility: hidden;
-    /* The links leave towards the RIGHT (and come back from it): the height still eases shut so the
-       groups below glide up, but what you see move is sideways, not the bottom edge rising. */
-    opacity: 0;
-    transform: translateX(1.25rem);
-    transition: grid-template-rows 0.3s ease, opacity 0.2s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
+.nav-orb-icon {
+    display: flex;
 }
 
-/* Open = the chevron points up (like a tree you can fold), folded = it points down. */
-.nav-chevron {
-    transform: rotate(180deg);
-    transition: transform 0.25s ease;
+#app-sidebar.has-notch .nav-orb {
+    display: flex;
 }
 
-html[data-nav-closed~='ordering'] [data-nav-group='ordering'] .nav-chevron,
-html[data-nav-closed~='service'] [data-nav-group='service'] .nav-chevron,
-html[data-nav-closed~='catalog'] [data-nav-group='catalog'] .nav-chevron,
-html[data-nav-closed~='access'] [data-nav-group='access'] .nav-chevron {
-    transform: rotate(0deg);
+.nav-orb svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    animation: orb-icon 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
-.nav-group-panel {
-    border-radius: 0.875rem;
-    transition: background-color 0.2s ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .nav-group-items,
-    .nav-chevron,
-    .nav-group-panel {
-        transition: none !important;
-    }
-}
-
-/* Smoother collapse / expand. The labels never re-wrap while the width changes (a link that wrapped to two
-   lines for a few frames, then back, was the visible stutter): they stay on one line and the sidebar's
-   clipping wrapper simply reveals / hides them. The width and the page offset share one easing (set in the
-   two templates), and only while the switch runs are they promoted to their own layer. */
-#app-sidebar .sidebar-link,
-#app-sidebar .nav-group-title,
-#app-sidebar .sidebar-brand {
-    white-space: nowrap;
-}
-
-#app-sidebar .sidebar-link .sidebar-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* A name too long for one line takes two. The width is fixed, so the break does not move while the sidebar
-   animates (the stutter the nowrap above prevents). */
-#app-sidebar .sidebar-link .sidebar-label.sidebar-label-wrap {
-    flex-shrink: 0;
-    width: 8.25rem;
-    white-space: normal;
-}
-
-html.sidebar-switching #app-sidebar {
-    will-change: width;
-}
-
-html.sidebar-switching .app-content {
-    will-change: padding;
+@keyframes orb-icon {
+    from { opacity: 0; transform: scale(0.4); }
+    to { opacity: 1; transform: none; }
 }
 
 @media (min-width: 1024px) {
-    /* ICON RAIL, groups. The rail KEEPS THE SIDEBAR'S STATE (the header button's aria-expanded is the single
-       truth, set before paint and by toggleGroup):
-       - an OPEN group stays open: its icon and its links as a column of icons on a soft rounded plate (titles
-         come from each link's title attribute);
-       - a FOLDED group is ONE icon, and its links open as a small labelled panel to the right while the group is
-         hovered or has keyboard focus. The panel is position:absolute with no positioned ancestor before the (fixed)
-         sidebar, so the scrolling list and the clipping wrapper cannot cut it; its left padding is an invisible
-         bridge, so the pointer never loses the hover on its way from the icon to the panel. */
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-items {
+    html {
+        --sidebar-width: 16rem;
+    }
+
+    html.truckrbill-sidebar-collapsed {
+        --sidebar-width: 5.5rem;
+    }
+
+    .app-content {
+        padding-left: var(--sidebar-width);
+        transition: padding 0.28s ease;
+    }
+
+    #app-sidebar {
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: var(--sidebar-width);
+        padding: 0 0.75rem 0.75rem;
+        transition: width 0.28s ease;
+    }
+
+    .nav-shape {
+        display: none;
+    }
+
+    #app-sidebar .sidebar-brand {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 0.625rem;
+        height: 5rem;
+        overflow: hidden;
+        padding: 0 0.75rem;
+        white-space: nowrap;
+    }
+
+    #app-sidebar .sidebar-panel {
+        display: flex;
+        min-height: 0;
+        flex: 1;
+        flex-direction: column;
+        border-radius: 1.25rem;
+        background-color: theme('colors.white');
+        box-shadow: theme('boxShadow.card');
+    }
+
+    #app-sidebar nav {
+        min-height: 0;
+        flex: 1;
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: 0.75rem;
+    }
+
+    #app-sidebar .sidebar-link {
+        min-height: 2.75rem;
+        padding: 0.5rem 0.75rem;
+    }
+
+    #app-sidebar .sidebar-label {
+        min-width: 0;
+        line-height: 1.25;
+    }
+
+    #app-sidebar .sidebar-link[aria-current] {
+        border: 0;
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        color: rgb(var(--accent-on));
+    }
+
+    /* Changing page, the highlight slides to the new link (ui/nav-slide.js). The pill passes UNDER the
+       words, and the link it is heading for stays bare until it lands. */
+    .nav-slide {
         position: absolute;
-        left: 3.5rem;
-        top: auto;
+        top: 0;
+        left: 0;
+        border-radius: 0.75rem;
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        box-shadow: theme('boxShadow.sm');
+        pointer-events: none;
+    }
+
+    #app-sidebar nav .sidebar-link,
+    #app-sidebar nav .nav-group-title {
+        position: relative;
+        z-index: 1;
+    }
+
+    #app-sidebar nav .sidebar-link[data-arriving] {
+        background: transparent;
+        box-shadow: none;
+        transition: color 0.2s ease 0.1s;
+    }
+
+    /* A group: its title is a button that folds it; the pages hang on a thin line under the title's icon. */
+    .nav-group {
+        margin-top: 0.75rem;
+    }
+
+    .nav-group-title {
+        display: flex;
+        width: 100%;
+        min-height: 2.75rem;
+        align-items: center;
+        gap: 0.75rem;
+        border-radius: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        color: theme('colors.gray.800');
+        font-size: 0.875rem;
+        font-weight: 500;
+        text-align: left;
+        transition: background-color 0.2s ease;
+    }
+
+    .nav-group-title:hover {
+        background-color: theme('colors.gray.100');
+    }
+
+    .nav-group-title:focus-visible {
+        outline: 2px solid rgb(var(--brand-500));
+        outline-offset: -2px;
+    }
+
+    .nav-group-name {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* Open: the chevron points up. */
+    .nav-chevron {
+        transform: rotate(180deg);
+        transition: transform 0.25s ease;
+    }
+
+    .nav-group[data-closed] .nav-chevron {
+        transform: none;
+    }
+
+    /* One grid row going from 1fr to 0fr: the way to animate to and from an automatic height. A folded
+       group is also hidden, so Tab cannot land on a link nobody can see. */
+    .nav-group-items {
+        display: grid;
+        grid-template-rows: 1fr;
+        transition: grid-template-rows 0.3s ease, visibility 0s;
+    }
+
+    .nav-group[data-closed] .nav-group-items {
+        grid-template-rows: 0fr;
+        visibility: hidden;
+        transition: grid-template-rows 0.3s ease, visibility 0s linear 0.3s;
+    }
+
+    .nav-group-inner {
+        min-height: 0;
+        overflow: hidden;
+        margin-left: 1.375rem;
+        padding-left: 0.5rem;
+        border-left: 1px solid theme('colors.gray.200');
+    }
+
+    #app-sidebar .nav-group-inner .sidebar-link {
+        gap: 0.625rem;
+        min-height: 2.5rem;
+        margin-top: 2px;
+        padding: 0.375rem 0.625rem;
+        font-size: 0.8125rem;
+    }
+
+    #app-sidebar .nav-group-inner .sidebar-link svg {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    /* The round collapse handle, in the logo's row: anywhere on the panel it would sit on top of a menu
+       item. Collapsed, the logo fills that row, so the handle steps just past the rail's edge. */
+    #app-sidebar .sidebar-handle {
+        position: absolute;
+        top: 1.5rem;
+        right: 0.75rem;
+        z-index: 20;
+        display: flex;
+        width: 2rem;
+        height: 2rem;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid theme('colors.gray.200');
+        border-radius: 9999px;
+        background-color: theme('colors.white');
+        box-shadow: theme('boxShadow.card');
+        color: theme('colors.gray.600');
+        transition: right 0.28s ease;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-handle {
+        right: -0.75rem;
+    }
+
+    /* A long app name is cut off before it reaches the handle. */
+    #app-sidebar .sidebar-brand {
+        padding-right: 2.75rem;
+    }
+
+    /* Pointed at: a pale shape of the theme colour with a coloured border. */
+    #app-sidebar .sidebar-handle:hover {
+        border-color: rgb(var(--brand-500));
+        background-color: rgb(var(--brand-50));
+        color: rgb(var(--brand-700));
+    }
+
+    #app-sidebar .sidebar-handle:focus-visible {
+        outline: 3px solid rgb(var(--brand-300));
+        outline-offset: 2px;
+    }
+
+    .sidebar-handle svg {
+        transition: transform 0.3s ease;
+    }
+
+    /* Collapsed: a rail of icons that keeps the groups' state, as in Cucina.
+       - An OPEN group stays open: its icon and its pages' icons, together on a soft plate.
+       - A FOLDED group is ONE icon; its pages pop out in a small named panel to the right while it is
+         hovered or has keyboard focus. The panel is placed against the (fixed) sidebar, not the scrolling
+         list, so nothing cuts it off; its left padding is an invisible bridge the pointer can cross. */
+    html.truckrbill-sidebar-collapsed .sidebar-handle svg {
+        transform: rotate(180deg);
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-brand {
+        justify-content: center;
+        padding: 0;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-brand-name,
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-label,
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-name,
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-chevron {
+        display: none;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar nav {
+        position: static;
+        padding: 0.75rem 0.5rem;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-link,
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-title {
+        justify-content: center;
+        gap: 0;
+        padding: 0.5rem 0;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-link svg {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    html.truckrbill-sidebar-collapsed .nav-group {
+        margin-top: 0.5rem;
+    }
+
+    html.truckrbill-sidebar-collapsed .nav-group:not([data-closed]) {
+        border-radius: 0.875rem;
+        background-color: theme('colors.gray.100');
+        padding: 0.25rem;
+    }
+
+    html.truckrbill-sidebar-collapsed .nav-group:not([data-closed]) .nav-group-title {
+        cursor: default;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group:not([data-closed]) .nav-group-inner {
+        margin-left: 0;
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group:not([data-closed]) .sidebar-link svg {
+        width: 1.125rem;
+        height: 1.125rem;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group:not([data-closed]) .sidebar-link:not([aria-current]):hover {
+        background-color: theme('colors.gray.200');
+    }
+
+    /* A folded group that holds the page you are on is filled in. */
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed][data-has-active] .nav-group-title {
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        color: rgb(var(--accent-on));
+    }
+
+    html.truckrbill-sidebar-collapsed .nav-group[data-closed] .nav-group-items {
+        position: absolute;
+        left: 4rem;
         z-index: 60;
         display: block;
-        min-width: 14rem;
+        min-width: 15rem;
         margin-top: -2.75rem;
         padding-left: 1.25rem;
-        grid-template-rows: 1fr !important;
-        visibility: hidden !important;
+        visibility: hidden;
         opacity: 0;
         transform: translateX(14px);
         pointer-events: none;
         transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.2s;
     }
 
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']):hover .nav-group-items,
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']):focus-within .nav-group-items {
-        visibility: visible !important;
+    html.truckrbill-sidebar-collapsed .nav-group[data-closed]:hover .nav-group-items,
+    html.truckrbill-sidebar-collapsed .nav-group[data-closed]:focus-within .nav-group-items {
+        visibility: visible;
         opacity: 1;
         transform: none;
         pointer-events: auto;
         transition-delay: 0s;
     }
 
-    /* After a press on the collapse / expand handle no panel opens until the pointer moves again (see
-       toggleSidebar): the sidebar slides under a pointer that has not moved, and a group icon that lands
-       beneath it would flash its panel. Declared after the hover rules above, and more specific. */
-    html.truckerbill-sidebar-collapsed.sidebar-switching #app-sidebar [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-items {
-        visibility: hidden !important;
-        opacity: 0 !important;
-        pointer-events: none !important;
-        transition-duration: 0s !important;
-        transition-delay: 0s !important;
+    /* Right after the handle was pressed, until the pointer moves again (ui/sidebar.js). */
+    html.truckrbill-sidebar-collapsed.sidebar-switching #app-sidebar .nav-group[data-closed] .nav-group-items {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+        transition: none;
     }
 
-    html.truckerbill-sidebar-collapsed .nav-group-title {
-        justify-content: center;
-        padding-left: 0;
-        padding-right: 0;
-    }
-
-    html.truckerbill-sidebar-collapsed .nav-group-title .truncate,
-    html.truckerbill-sidebar-collapsed .nav-group-title .nav-chevron {
-        display: none;
-    }
-
-    /* A FOLDED group that holds the current page is the solid ink square (an open one shows the page itself). */
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false'])[data-has-active] .nav-group-title {
-        background-color: theme('colors.accent.DEFAULT');
-        background-image: var(--accent-image);
-        color: theme('colors.accent.on');
-    }
-
-    /* The flyout: the group's links as a small card, with the group's name on top. */
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree {
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .nav-group-inner {
         margin: 0;
         padding: 0.375rem;
         border: 1px solid theme('colors.gray.200');
@@ -704,126 +909,148 @@ html.sidebar-switching .app-content {
         box-shadow: theme('boxShadow.card-lift');
     }
 
-    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree {
-        border-color: theme('colors.gray.600');
-        background-color: theme('colors.gray.800');
-    }
-
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-group-inner.nav-tree::before {
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .nav-group-inner::before {
         content: attr(data-title);
         display: block;
         padding: 0.375rem 0.625rem 0.25rem;
+        color: theme('colors.gray.500');
         font-size: 0.6875rem;
         font-weight: 600;
         letter-spacing: 0.05em;
         text-transform: uppercase;
-        color: theme('colors.gray.400');
     }
 
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-tree .sidebar-link {
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .sidebar-link {
         justify-content: flex-start;
+        gap: 0.625rem;
         padding: 0.5rem 0.625rem;
-        font-size: 0.8125rem;
     }
 
-    html.truckerbill-sidebar-collapsed [data-nav-group]:has(.nav-group-title[aria-expanded='false']) .nav-tree .sidebar-link .sidebar-label {
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .sidebar-link svg {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .sidebar-label {
         display: inline;
     }
 
-    /* An OPEN group in the rail: a soft plate holding its icon and its links, icons only. */
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-panel {
-        padding: 0.25rem 0;
-        border-radius: 0.875rem;
-        background-color: theme('colors.gray.100');
-    }
-
-    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-panel {
+    html.dark.truckrbill-sidebar-collapsed .nav-group:not([data-closed]) {
         background-color: rgb(255 255 255 / 0.06);
     }
 
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-inner.nav-tree {
-        margin: 0;
-        padding: 2px;
-        border-left: 0;
-    }
-
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link {
-        justify-content: center;
-        padding: 0.5rem 0;
-    }
-
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link svg {
-        width: 1.125rem;
-        height: 1.125rem;
-    }
-
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-title:hover,
-    html.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link:not([aria-current]):hover {
-        background-color: theme('colors.gray.200');
-    }
-
-    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-group-title:hover,
-    html.dark.truckerbill-sidebar-collapsed [data-nav-group]:not(:has(.nav-group-title[aria-expanded='false'])) .nav-tree .sidebar-link:not([aria-current]):hover {
+    html.dark.truckrbill-sidebar-collapsed #app-sidebar .nav-group:not([data-closed]) .sidebar-link:not([aria-current]):hover {
         background-color: rgb(255 255 255 / 0.1);
     }
 
-    html.truckerbill-sidebar-collapsed .nav-tree .sidebar-link::before {
-        display: none;
+    html.dark.truckrbill-sidebar-collapsed #app-sidebar .nav-group[data-closed] .nav-group-inner {
+        border-color: theme('colors.gray.600');
+        background-color: theme('colors.gray.800');
     }
 
-    html.truckerbill-sidebar-collapsed #app-sidebar {
-        width: 5rem;
+    html.dark #app-sidebar .sidebar-panel,
+    html.dark #app-sidebar .sidebar-handle {
+        border-color: theme('colors.gray.700');
+        background-color: theme('colors.gray.800');
+        color: theme('colors.gray.100');
     }
 
-    html.truckerbill-sidebar-collapsed .app-content {
-        padding-left: 5rem;
+    html.dark #app-sidebar .sidebar-handle:hover {
+        border-color: rgb(var(--brand-400));
+        color: rgb(var(--brand-300));
     }
 
-    /* Icon rail: labels out, icons centred. Hover labels come from the `title`
-       attribute on each link. */
-    html.truckerbill-sidebar-collapsed .sidebar-label {
-        display: none;
+    html.dark .nav-group-title {
+        color: theme('colors.gray.100');
     }
 
-    html.truckerbill-sidebar-collapsed .sidebar-link {
-        justify-content: center;
-        padding-left: 0;
-        padding-right: 0;
+    html.dark .nav-group-title:hover {
+        background-color: theme('colors.gray.700');
     }
 
-    html.truckerbill-sidebar-collapsed .sidebar-brand {
-        justify-content: center;
+    html.dark .nav-group,
+    html.dark .nav-group-inner {
+        border-color: theme('colors.gray.700');
     }
-
-    html.truckerbill-sidebar-collapsed #sidebar-toggle .sidebar-toggle-icon {
-        transform: rotate(180deg);
-    }
-
 }
 
 /* ---------------------------------------------------------------------------
-   Theme (a warm gray palette from tokenharbor.ai - see tailwind.config.js and
-   docs/frontend.md).
+   Theme: a quiet off-white page with white cards; the theme colour on what matters.
 
-   Light: a warm paper page, white cards, near-black "ink" for primary actions.
-   Dark (the sidebar switch; until it is used, the OS setting): the dark page, with `mist` (#e8e6e1) as ink's counterpart.
-   The default theme has no colour accent (emphasis is the contrast between ink and paper); an admin can pick a
-   colour in System Configuration -> Branding and then the brand variables above carry it.
+   Text stays ink and nothing is filled solid with the theme colour: what used to be a solid fill is a
+   very pale shape of that colour (dark gray in dark mode) with a border in it. (Action buttons and the
+   current page in the menu are the exceptions: they are solid.) The templates keep their classes
+   (`bg-accent text-accent-on`, `bg-indigo-600 text-white`), which now draw that outline, and
+   `.accent-frame` is the same look for a big panel. A fill with no text on it (a dot, a progress bar,
+   a switch that is on) stays solid, or it would not be visible.
 
-   The brand scale is mapped onto Tailwind's `indigo` name, where 600 is INK. An
-   ink button on the dark page would be invisible, so in dark mode every solid
-   brand button turns mist with ink text. Plain CSS (not @layer) for the same
+   The border is painted as a background (the accent colour, or a gradient theme's image, under a
+   surface that stops at the padding box), because `border-image` ignores rounded corners. So never set
+   the `background:` shorthand on one of these.
+
+   Tailwind prints its variant classes (`aria-selected:`, `peer-checked:`, `dark:`) at the END of the
+   stylesheet, so a rule here that must beat one needs more specificity than it (the `html` below).
+
+   The brand scale is mapped onto Tailwind's `indigo` name. Plain CSS (not @layer) for the same
    tree-shaking reason as the rules above.
 --------------------------------------------------------------------------- */
+:root {
+    --outline-surface: var(--brand-50);
+    --outline-surface-hover: var(--brand-100);
+    --outline-text: theme('colors.gray.900');
+}
+
+html.dark {
+    --outline-surface: 35 34 30;
+    --outline-surface-hover: 58 57 51;
+    --outline-text: theme('colors.gray.100');
+}
+
+.bg-accent.text-accent-on,
+.bg-indigo-600.text-white,
+.accent-frame,
+.dt-container .dt-paging button.current,
+html [aria-selected='true'].aria-selected\:bg-accent,
+html .peer:checked ~ .peer-checked\:bg-accent {
+    border: 1.5px solid transparent;
+    background-color: rgb(var(--accent));
+    background-image: linear-gradient(rgb(var(--outline-surface)), rgb(var(--outline-surface))), var(--accent-image);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    color: var(--outline-text);
+}
+
+:is(a, button).bg-accent.text-accent-on:hover,
+:is(a, button).bg-indigo-600.text-white:hover,
+.dt-container .dt-paging button.current:hover {
+    background-color: rgb(var(--accent));
+    background-image: linear-gradient(rgb(var(--outline-surface-hover)), rgb(var(--outline-surface-hover))), var(--accent-image);
+}
+
+/* A big panel: the shade runs from one corner and fades to white. */
+.accent-frame {
+    background-color: rgb(var(--accent));
+    background-image: linear-gradient(135deg, rgb(var(--brand-200) / 0.65), transparent 70%), linear-gradient(white, white), var(--accent-image);
+    background-clip: padding-box, padding-box, border-box;
+}
+
+html.dark .accent-frame {
+    background-image: linear-gradient(135deg, rgb(var(--brand-700) / 0.35), transparent 70%), linear-gradient(rgb(var(--outline-surface)), rgb(var(--outline-surface))), var(--accent-image);
+}
 
 ::selection {
     background-color: theme('colors.indigo.200');
     color: theme('colors.indigo.900');
 }
 
-/* Native controls (scrollbars, date pickers, form fields) follow the theme too. */
+/* Native controls (scrollbars, date pickers, form fields) follow the theme too. The scrollbar's room
+   is always kept, so the page does not jump sideways between a short page and a long table. */
 html {
     color-scheme: light;
+    scrollbar-gutter: stable;
+    /* Easier to read: everything sized in rem is about 6% bigger (17px at the browser's default).
+       A percentage, so a larger font size set in the browser still applies. */
+    font-size: 106.25%;
 }
 
 html.dark {
@@ -834,26 +1061,6 @@ html.dark {
 html.dark ::selection {
     background-color: theme('colors.indigo.800');
     color: theme('colors.gray.50');
-}
-
-/* Solid brand buttons, badges and chips: the theme's dark accent (mist for ink) with its text colour. */
-html.dark .bg-indigo-600.text-white {
-    background-color: rgb(var(--accent));
-    color: rgb(var(--accent-on));
-}
-
-html.dark .bg-indigo-600.hover\:bg-indigo-700:hover {
-    background-color: rgb(var(--accent-hover));
-}
-
-/* The current page of the DataTables pager is styled through @apply above. */
-html.dark .dt-container .dt-paging button.current {
-    background-color: rgb(var(--accent));
-    color: rgb(var(--accent-on));
-}
-
-html.dark .dt-container .dt-paging button.current:hover {
-    background-color: rgb(var(--accent-hover));
 }
 
 /* Fills that have no text of their own. */
@@ -891,9 +1098,32 @@ html.theme-transition *::after {
    the "Mobile friendliness" section.
 --------------------------------------------------------------------------- */
 
-/* Every page's content slides up a little as it arrives. */
+/* A page arrives gently: the heading fades in and the content rises a few pixels. The page being left
+   fades out first (ui/soft-nav.js). The heading does not move: a transform there would drag the
+   floating "Add" button with it. */
 main {
-    @apply animate-fade-up;
+    animation: page-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+#page-root > header {
+    animation: page-fade 0.4s ease-out backwards;
+}
+
+/* After a soft visit ui/soft-nav.js brings the page in instead, once it is built: from the side the menu
+   highlight moved to. */
+#page-root[data-swapped] > header,
+#page-root[data-swapped] main {
+    animation: none;
+}
+
+@keyframes page-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes page-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 /* A press is felt: buttons and links that carry the `transition` utility sink
@@ -903,16 +1133,12 @@ a.transition:active {
     transform: scale(0.97);
 }
 
-/* Sidebar: the icon leans toward the label the pointer is on. */
+/* Sidebar: the icon the pointer is on grows a little. */
 .sidebar-link svg {
     transition: transform 0.2s ease;
 }
 
 .sidebar-link:hover svg {
-    transform: translateX(2px);
-}
-
-html.truckerbill-sidebar-collapsed .sidebar-link:hover svg {
     transform: scale(1.1);
 }
 
@@ -940,11 +1166,48 @@ span[data-status='live'],
 span[data-status='verified'],
 span[data-status='approved'],
 span[data-status='completed'],
-span[data-status='ready'] {
+span[data-status='ready'],
+span[data-status='confirmed'],
+span[data-status='served'],
+span[data-status='resolved'],
+span[data-status='closed'] {
     --status-dot: #3f9b6e;
 }
 
+/* Trips and bills: blue = on its way, amber = someone has to act, red = refused. */
+span[data-status='dispatched'],
+span[data-status='for_check'],
+span[data-status='for_process'],
+span[data-status='for_release'] {
+    --status-dot: #3b82f6;
+}
+
+span[data-status='rate_requested'],
+span[data-status='waiting_trucker'],
+span[data-status='for_logistics'],
+span[data-status='for_manager'],
+span[data-status='awaiting_si'],
+span[data-status='for_closing'],
+span[data-status='backload'] {
+    --status-dot: #c9962b;
+}
+
+span[data-status='declined'],
+span[data-status='returned'] {
+    --status-dot: #c0504d;
+}
+
+span[data-status='archived'] {
+    --status-dot: #9a9793;
+}
+
+/* The inputs of the work pages (trips, bills, master data). */
+.work-input {
+    @apply block w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm leading-5 text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-indigo-400/30;
+}
+
 span[data-status='pending'],
+span[data-status='open'],
 span[data-status='scheduled'] {
     --status-dot: #c9962b;
 }
@@ -1006,6 +1269,142 @@ html {
     }
 }
 
+/* A field that failed validation (resources/js/ui/field-errors.js): red until it is changed, and a
+   short shake. `translate`, not `transform`, so it adds to whatever the field already has. The delay
+   lets the confirmation modal get out of the way first. */
+html [data-invalid] {
+    border-color: rgb(220 38 38) !important;
+    box-shadow: 0 0 0 3px rgb(220 38 38 / 0.18) !important;
+}
+
+html .field-shake {
+    animation: field-shake 0.45s ease-in-out 0.15s;
+}
+
+@keyframes field-shake {
+    0%, 100% { translate: 0; }
+    20% { translate: -8px 0; }
+    40% { translate: 7px 0; }
+    60% { translate: -5px 0; }
+    80% { translate: 3px 0; }
+}
+
+/* ---------------------------------------------------------------------------
+   Motion of the work screens (dashboard, trips, bills).
+--------------------------------------------------------------------------- */
+
+@keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* The items of a list arrive one after another. Only the first few are delayed, so a long list is
+   never waited for. `backwards`: afterwards a hover transform works as usual. */
+[data-stagger] > * {
+    animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--stagger, 8) * 40ms);
+}
+
+[data-stagger] > :nth-child(1) { --stagger: 0; }
+[data-stagger] > :nth-child(2) { --stagger: 1; }
+[data-stagger] > :nth-child(3) { --stagger: 2; }
+[data-stagger] > :nth-child(4) { --stagger: 3; }
+[data-stagger] > :nth-child(5) { --stagger: 4; }
+[data-stagger] > :nth-child(6) { --stagger: 5; }
+[data-stagger] > :nth-child(7) { --stagger: 6; }
+[data-stagger] > :nth-child(8) { --stagger: 7; }
+
+/* A card that opens something: it rises under the pointer and sinks when pressed. */
+.lift {
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+@media (hover: hover) {
+    .lift:hover {
+        transform: translateY(-3px);
+    }
+}
+
+html .lift:active {
+    transform: scale(0.99);
+}
+
+/* The progress line of a trip or bill fills from the first step to the current one, which breathes. */
+.progress-fill {
+    transform-origin: left;
+    animation: progress-fill 0.3s ease-out backwards;
+    animation-delay: calc(var(--step, 0) * 90ms + 150ms);
+}
+
+@keyframes progress-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+.progress-now::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 9999px;
+    border: 2px solid rgb(var(--brand-500));
+    animation: progress-now 2s ease-out infinite;
+    opacity: 0;
+}
+
+@keyframes progress-now {
+    0% { opacity: 0.7; transform: scale(1); }
+    70%, 100% { opacity: 0; transform: scale(1.8); }
+}
+
+/* The same page swapped in again after a button (ui/soft-nav.js): nothing arrives a second time. */
+#page-root[data-quiet] :is(main, [data-stagger] > *, .progress-fill, .animate-fade-up) {
+    animation: none;
+}
+
+/* A form that is being sent (resources/js/ui/work.js): the button pressed shows a spinner. */
+button[aria-busy='true'] {
+    pointer-events: none;
+    opacity: 0.75;
+}
+
+button[aria-busy='true']::after {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 9999px;
+    animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* <x-work.dropzone>: while a file is dragged over it, and when it is invalid. */
+.dropzone[data-over] {
+    border-color: rgb(var(--brand-600));
+    background-color: rgb(var(--brand-100) / 0.7);
+}
+
+.dropzone:has([data-invalid]) {
+    border-color: rgb(220 38 38);
+}
+
+.dropzone:focus-within {
+    box-shadow: 0 0 0 4px rgb(var(--brand-200));
+}
+
+/* A row of filter chips: one line that scrolls sideways on a phone, wrapping from `lg`. */
+[data-chip-row] {
+    scrollbar-width: none;
+}
+
+[data-chip-row]::-webkit-scrollbar {
+    display: none;
+}
+
 /* Respect "reduce motion": the cards, drawers and toasts still work, they just
    stop sliding and scaling. */
 @media (prefers-reduced-motion: reduce) {
@@ -1013,9 +1412,16 @@ html {
     ::before,
     ::after {
         animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
         scroll-behavior: auto !important;
+    }
+
+    .lift:hover,
+    html .lift:active {
+        transform: none;
     }
 
     /* The sign-in collage is decoration: with reduced motion it stands still, instead of
@@ -1437,12 +1843,154 @@ html [data-card-actions] a[data-row-link] {
 /* A page header's button: a compact pill beside the title, never a full-width bar on a phone. */
 @layer components {
     .header-pill {
-        @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium shadow-card transition focus:outline-none focus:ring-4;
+        @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border px-5 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-4;
     }
+}
 
-    .header-pill-quiet {
-        @apply border-gray-200 bg-white text-gray-700 hover:bg-gray-100 focus:ring-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700;
-    }
+/* ---------------------------------------------------------------------------
+   The phone's top bar. Quiet controls (Cancel, close, the round icon buttons, the pagers) keep the
+   plain grays their templates give them, so the one solid button on a page stands out.
+--------------------------------------------------------------------------- */
+.shell-bar {
+    border-bottom: 1px solid theme('colors.gray.200');
+    background-color: rgb(247 246 242 / 0.85);
+    backdrop-filter: blur(16px);
+}
+
+html.dark .shell-bar {
+    border-bottom-color: theme('colors.gray.700');
+    background-color: rgb(20 20 19 / 0.85);
+}
+
+/* Away from the top of the page the bar is smaller, and its logo and round buttons with it (ui/sidebar.js).
+   Real sizes, not `scale` on the wrapper: the notification and account panels are anchored to the bar. */
+.shell-bar {
+    transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell-bar > a > * {
+    transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1), font-size 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell], [aria-controls$='-account'], [aria-controls$='-account'] > span) {
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1), height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.page-scrolled .shell-bar {
+    height: 3rem;
+}
+
+html.page-scrolled .shell-bar > a > :first-child {
+    height: 1.5rem;
+}
+
+html.page-scrolled .shell-bar > a > span {
+    font-size: 0.875rem;
+}
+
+html.page-scrolled .shell-bar :is([data-guide-open], [data-theme-toggle], [data-notif-bell]) {
+    width: 2.125rem;
+    height: 2.125rem;
+}
+
+html.page-scrolled .shell-bar [aria-controls$='-account'] {
+    height: 2.125rem;
+}
+
+html.page-scrolled .shell-bar [aria-controls$='-account'] > span:first-child {
+    width: 1.625rem;
+    height: 1.625rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Action buttons are SOLID, the same fill as the circle in the menu: Add, Save, Search, Invite and
+   the header buttons. A tab, a menu item, a highlight that is not a button and the actions on a
+   table row (View, Edit, Delete, Details) keep the pale outline, or every row would shout.
+--------------------------------------------------------------------------- */
+html :is(a, button):is(.bg-accent.text-accent-on, .bg-indigo-600.text-white):not(.sidebar-link, [role='tab'], [role='option']),
+html input[type='file'].file\:bg-accent::file-selector-button {
+    border: 1.5px solid transparent;
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    background-origin: border-box;
+    background-clip: border-box;
+    color: rgb(var(--accent-on));
+}
+
+html :is(a, button):is(.bg-accent.text-accent-on, .bg-indigo-600.text-white):not(.sidebar-link, [role='tab'], [role='option'], :disabled):hover,
+html input[type='file'].file\:bg-accent::file-selector-button:hover {
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    color: rgb(var(--accent-on));
+    filter: brightness(1.12);
+}
+
+/* The sidebar's slide in a page's own panel of tabs (`data-tabs`: Master Data), at every width: a row of
+   pills, or a panel from xl. `!important`: the link it is heading for stays bare until the pill lands, and
+   the rules above (hover too) would fill it. */
+[data-tabs] .nav-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    box-shadow: theme('boxShadow.sm');
+    pointer-events: none;
+}
+
+[data-tabs] a {
+    position: relative;
+    z-index: 1;
+}
+
+[data-tabs] a[data-arriving] {
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+}
+
+/* The row of pills is opaque: see-through while the highlight travels, or it passes out of sight. */
+[data-tabs]:has(> .nav-slide) a:not([aria-current]) {
+    background-color: transparent;
+}
+
+/* The same between the status tabs of a list: the pill takes the chosen chip's own colours
+   (ui/nav-slide.js), under the words, while the chip it is heading for stays bare. */
+[data-chip-row] {
+    position: relative;
+}
+
+[data-chip-row] a {
+    position: relative;
+    z-index: 1;
+}
+
+/* No fill image or shadow: the sidebar's `.nav-slide` carries the theme's gradient, which would lie over
+   the pale colour and leave the dark words on a dark pill. */
+[data-chip-row] .nav-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    background-image: none;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+[data-chip-row] a[data-arriving] {
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
+/* The signed-in person's initials, a solid circle like the current page in the menu. */
+html button[aria-controls$='-account'] > span.bg-accent {
+    border: 0;
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    color: rgb(var(--accent-on));
 }
 
 /* One width for every signed-in page and the bars above it, so their edges line up. */
@@ -1458,4 +2006,717 @@ html [data-card-actions] a[data-row-link] {
     height: 2.625rem;
     width: 100%;
     opacity: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Cards in dark mode: a soft drop would be invisible there, so a faint edge and a deep one.
+   (The light ones are `shadow-card` / `shadow-card-lift` in tailwind.config.js.)
+--------------------------------------------------------------------------- */
+html.dark .shadow-card,
+html.dark .shadow-card-lift {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 18px 40px -18px rgb(0 0 0 / 0.65);
+}
+
+/* ---------------------------------------------------------------------------
+   Phones: the sidebar is a floating bar at the bottom of the screen.
+
+   The same <aside> and the same links (so soft navigation and the quick links keep working with no second
+   copy). Icons only (each link is named by its aria-label); the notch and its circle are in the top edge.
+--------------------------------------------------------------------------- */
+@media (max-width: 1023.98px) {
+    /* No groups here: one row of every page. */
+    #app-sidebar .sidebar-panel,
+    #app-sidebar .nav-group,
+    #app-sidebar .nav-group-items,
+    #app-sidebar .nav-group-inner {
+        display: contents;
+    }
+
+    #app-sidebar .nav-group-title {
+        display: none;
+    }
+
+    #app-sidebar {
+        border-radius: 1.5rem;
+        background-color: theme('colors.white');
+        box-shadow: theme('boxShadow.card');
+    }
+
+    html.dark #app-sidebar {
+        background-color: theme('colors.gray.800');
+    }
+
+    #app-sidebar.has-notch,
+    html.dark #app-sidebar.has-notch {
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    #app-sidebar nav.has-indicator .sidebar-link[aria-current] {
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    /* The current page's icon is in the circle: its own steps aside, and a dot marks the place. */
+    #app-sidebar .sidebar-link svg {
+        transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+
+    #app-sidebar nav.has-indicator .sidebar-link[aria-current] svg {
+        opacity: 0;
+        transform: scale(0.4);
+    }
+
+    #app-sidebar .sidebar-link::after {
+        content: '';
+        position: absolute;
+        width: 0.375rem;
+        height: 0.375rem;
+        border-radius: 9999px;
+        background-color: rgb(var(--accent));
+        opacity: 0;
+        transform: scale(0);
+        transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s;
+    }
+
+    #app-sidebar nav.has-indicator .sidebar-link[aria-current]::after {
+        opacity: 1;
+        transform: none;
+    }
+
+    #app-sidebar {
+        bottom: calc(0.75rem + env(safe-area-inset-bottom));
+        left: 50%;
+        width: min(100% - 1.5rem, 30rem);
+        /* The wide sides keep the notch of the first and last page clear of the rounded corners. */
+        padding: 0.25rem 1.75rem;
+        transform: translateX(-50%);
+    }
+
+    .nav-orb {
+        width: 3.125rem;
+        height: 3.125rem;
+    }
+
+    #app-sidebar nav {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.125rem;
+    }
+
+    #app-sidebar .sidebar-link {
+        position: relative;
+        z-index: 1;
+        justify-content: center;
+        border-width: 1.5px;
+        border-color: transparent;
+        white-space: nowrap;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 3.5rem;
+    }
+
+    #app-sidebar .sidebar-link svg {
+        width: 1.375rem;
+        height: 1.375rem;
+    }
+
+    #app-sidebar .sidebar-label {
+        display: none;
+    }
+
+    #app-sidebar .sidebar-link::after {
+        bottom: 0.5rem;
+        left: calc(50% - 0.1875rem);
+    }
+
+    /* The bar floats over the page: leave its room (and the circle's) at the end of every page, and lift the
+       round "add" button above it. */
+    .app-content {
+        padding-bottom: calc(6.25rem + env(safe-area-inset-bottom));
+    }
+}
+
+@media (max-width: 639.98px) {
+    [data-fab] {
+        bottom: calc(7.5rem + env(safe-area-inset-bottom)) !important;
+        transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    /* The bar is out of sight: the "add" button comes down into its room. */
+    html.nav-away [data-fab] {
+        translate: 0 6.25rem;
+        transition-duration: 0.5s, 0.2s, 0.2s;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1), ease, ease;
+    }
+}
+
+/* Reading down the page puts the bar away (ui/sidebar.js). It stays while the keyboard is in it or "More"
+   is open. `translate`, so it adds to the transform that centres it. */
+@media (max-width: 1023.98px) {
+    /* Coming back it settles softly; leaving (below) it starts gently, speeds up and eases off, so it is seen
+       to go instead of snapping away. Its own layer: the shadow is not redrawn on every frame. */
+    #app-sidebar {
+        transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+        will-change: translate;
+    }
+
+    html.nav-away #app-sidebar:not(:has(:focus-visible), :has(.nav-sheet:not([hidden]))) {
+        translate: 0 calc(100% + 3rem + env(safe-area-inset-bottom));
+        opacity: 0;
+        transition: translate 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease-in;
+    }
+}
+
+/* A phone has no room for every page: four of them with a short name under the icon, and "More" for the
+   rest in a sheet above the bar (ui/sidebar.js). */
+.nav-more,
+.nav-short {
+    display: none;
+}
+
+@media (max-width: 639.98px) {
+    #app-sidebar nav .sidebar-link.nav-extra {
+        display: none;
+    }
+
+    #app-sidebar nav .sidebar-link,
+    #app-sidebar nav .nav-more {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.25rem;
+        min-width: 0;
+        height: 3.75rem;
+        padding: 0 0 0.5rem;
+        border-radius: 0.75rem;
+    }
+
+    #app-sidebar nav .nav-more {
+        color: theme('colors.gray.600');
+    }
+
+    html.dark #app-sidebar nav .nav-more {
+        color: theme('colors.gray.300');
+    }
+
+    #app-sidebar .nav-more:focus-visible {
+        outline: 2px solid rgb(var(--brand-500));
+        outline-offset: -2px;
+    }
+
+    #app-sidebar .nav-more svg {
+        width: 1.375rem;
+        height: 1.375rem;
+        transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+
+    #app-sidebar .nav-short {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 0.875rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* The page you are on: its icon is up in the circle, its name stays, in the theme's colour. */
+    #app-sidebar nav.has-indicator .sidebar-link[aria-current],
+    #app-sidebar nav .nav-more[data-has-page] {
+        color: rgb(var(--brand-700));
+    }
+
+    html.dark #app-sidebar nav.has-indicator .sidebar-link[aria-current],
+    html.dark #app-sidebar nav .nav-more[data-has-page] {
+        color: rgb(var(--brand-300));
+    }
+
+    #app-sidebar .nav-more[data-has-page] svg {
+        opacity: 0;
+        transform: scale(0.4);
+    }
+
+    #app-sidebar .sidebar-link::after {
+        display: none;
+    }
+
+    #app-sidebar .nav-sheet:not([hidden]) {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 2rem);
+        left: 0;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.25rem;
+        padding: 0.5rem;
+        border: 1px solid theme('colors.gray.200');
+        border-radius: 1.25rem;
+        background-color: theme('colors.white');
+        box-shadow: theme('boxShadow.card-lift');
+        animation: sheet-in 0.2s ease-out;
+    }
+
+    html.dark #app-sidebar .nav-sheet:not([hidden]) {
+        border-color: theme('colors.gray.700');
+        background-color: theme('colors.gray.800');
+    }
+
+    #app-sidebar .nav-sheet-link {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.75rem 0.25rem;
+        border-radius: 0.875rem;
+        color: theme('colors.gray.700');
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1rem;
+        text-align: center;
+    }
+
+    html.dark #app-sidebar .nav-sheet-link {
+        color: theme('colors.gray.200');
+    }
+
+    #app-sidebar .nav-sheet-link:active {
+        background-color: theme('colors.gray.100');
+    }
+
+    html #app-sidebar .nav-sheet-link[aria-current] {
+        background-color: rgb(var(--accent));
+        background-image: var(--accent-image);
+        color: rgb(var(--accent-on));
+    }
+
+    #app-sidebar .nav-sheet-link svg {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    #app-sidebar .nav-sheet .sidebar-label {
+        display: block;
+    }
+
+    #app-sidebar .nav-sheet .nav-short {
+        display: none;
+    }
+}
+
+@keyframes sheet-in {
+    from { opacity: 0; transform: translateY(0.75rem); }
+    to { opacity: 1; transform: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   The card view of a table: every row is a card, one line per column with the column's name beside
+   it. ui/table-toolbar.js marks the table `dt-cards` (when Card is picked, and always on a phone, so
+   nothing is off the side of the screen) and labels the cells. Cards sit side by side as far as they
+   fit: one column on a phone. Last in the file: it overrides the table rules above, and the
+   `hidden sm:table-cell` columns the page scripts leave out (a card has room for them).
+--------------------------------------------------------------------------- */
+.dt-container table.dataTable.dt-cards {
+    display: block;
+    width: 100% !important;
+}
+
+.dt-container table.dataTable.dt-cards > tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.5rem 0;
+    border: 0; /* the table's row divider would draw a line above the first card */
+}
+
+.dt-container table.dataTable.dt-cards > colgroup {
+    display: none;
+}
+
+/* Out of sight, still there for a screen reader. */
+.dt-container table.dataTable.dt-cards > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.dt-container table.dataTable.dt-cards > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.5rem 0;
+    border: 1px solid theme('colors.gray.200');
+    border-radius: 1rem;
+    background: white;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+html.dark .dt-container table.dataTable.dt-cards > tbody > tr {
+    border-color: theme('colors.gray.700');
+    background: theme('colors.gray.800');
+}
+
+.dt-container table.dataTable.dt-cards > tbody > tr:has([data-status='inactive']) {
+    background: theme('colors.gray.50');
+}
+
+html.dark .dt-container table.dataTable.dt-cards > tbody > tr:has([data-status='inactive']) {
+    background: theme('colors.gray.900');
+}
+
+@media (hover: hover) {
+    .dt-container table.dataTable.dt-cards > tbody > tr:hover {
+        border-color: theme('colors.gray.300');
+        box-shadow: theme('boxShadow.card');
+    }
+
+    html.dark .dt-container table.dataTable.dt-cards > tbody > tr:hover {
+        border-color: theme('colors.gray.500');
+    }
+}
+
+/* The class twice: the row view's cell rules (hover, inactive, dark) must all lose to this. */
+.dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    width: auto !important;
+    min-width: 0;
+    padding: 0.3rem 0.875rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.dt-container table.dataTable.dt-cards > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    margin-right: auto;
+    padding-right: 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-align: left;
+    color: theme('colors.gray.500');
+}
+
+.dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td[data-cell='index'] {
+    display: none !important;
+}
+
+/* `margin-top: auto`: cards in one line are equally tall, and their buttons line up at the foot. */
+.dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td[data-cell='actions'] {
+    margin-top: auto;
+    padding: 0.625rem 0.5rem 0.125rem;
+    border-top: 1px solid theme('colors.gray.100');
+}
+
+/* The gap spaces the buttons here; their own margins would push the last one to a second line. */
+.dt-container table.dataTable.dt-cards > tbody > tr > td[data-cell='actions'] > * {
+    margin: 0;
+}
+
+html.dark .dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td[data-cell='actions'] {
+    border-top-color: theme('colors.gray.700');
+}
+
+/* "Nothing here" takes the whole line, not one card's width. */
+.dt-container table.dataTable.dt-cards > tbody > tr:has(> td.dt-empty) {
+    grid-column: 1 / -1;
+}
+
+.dt-container table.dataTable.dt-cards.dt-cards > tbody > tr > td.dt-empty {
+    display: block !important;
+    padding-top: 2.5rem;
+    padding-bottom: 2.5rem;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Motion of the tables, the settings tabs and the signed-out pages.
+   (Reduced motion is switched off by the block higher up.)
+--------------------------------------------------------------------------- */
+
+/* Rows fade in on every draw (a page, a sort, a search): opacity only, a <tr> cannot be moved. */
+.dt-container table.dataTable tbody tr {
+    animation: row-in 0.3s ease-out backwards;
+}
+
+.dt-container table.dataTable tbody tr:nth-child(2) { animation-delay: 30ms; }
+.dt-container table.dataTable tbody tr:nth-child(3) { animation-delay: 60ms; }
+.dt-container table.dataTable tbody tr:nth-child(4) { animation-delay: 90ms; }
+.dt-container table.dataTable tbody tr:nth-child(5) { animation-delay: 120ms; }
+.dt-container table.dataTable tbody tr:nth-child(n + 6) { animation-delay: 150ms; }
+
+@keyframes row-in {
+    from { opacity: 0; }
+}
+
+/* A System Configuration tab arrives when it is picked. */
+[data-settings-panel]:not(.hidden) {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Everything answers: hover and focus ease in, a press sinks, and what opens or appears arrives.
+   `:where()` gives these no specificity, so a utility or rule with a movement of its own wins. */
+:where(a, button, summary, input, select, textarea, label, [role='button']) {
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease,
+        opacity 0.15s ease, transform 0.15s ease, scale 0.15s ease;
+}
+
+/* `scale`, not `transform`: it adds to whatever already places the button. Those with the `transition`
+   utility sink by the rule in the Motion section. */
+:where(button:not(:disabled):not(.transition), summary):active {
+    scale: 0.97;
+}
+
+/* A folded section opening, a row coming back after a filter, a warning turning up. */
+details[open] > :not(summary) {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:where([data-row-kind]:not([hidden]), [data-find]:not(.hidden)) {
+    animation: row-in 0.25s ease-out;
+}
+
+:where([role='alert']:not(.hidden), [data-field-error]) {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The bars of the dashboard grow from their baseline. */
+.grow-x {
+    transform-origin: left;
+    animation: progress-fill 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards;
+}
+
+.grow-y {
+    transform-origin: bottom;
+    animation: grow-y 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards;
+}
+
+@keyframes grow-y {
+    from { transform: scaleY(0); }
+}
+
+/* The sign in forms: the hidden token comes first, so `space-y-*` pushed the first field down. */
+.auth-card form > input[type='hidden'] + :not(input[type='hidden']) {
+    margin-top: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   The signed-out hero (landing page and sign in panel): a dark `bg-hero` panel with glows, a faint
+   grid and <x-road>. All of it is decoration, and the reduced motion block higher up stops it.
+--------------------------------------------------------------------------- */
+.hero-glow {
+    position: absolute;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, rgb(var(--brand-400) / 0.45), transparent);
+    pointer-events: none;
+    animation: hero-glow 11s ease-in-out infinite alternate;
+}
+
+@keyframes hero-glow {
+    to { transform: translate(-3rem, 2rem) scale(1.15); }
+}
+
+.hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+    background-size: 3rem 3rem;
+    -webkit-mask-image: radial-gradient(ellipse at 75% 20%, black, transparent 70%);
+    mask-image: radial-gradient(ellipse at 75% 20%, black, transparent 70%);
+    pointer-events: none;
+}
+
+/* The floating cards beside the landing headline. */
+.hero-float {
+    animation: hero-float 6s ease-in-out infinite alternate;
+}
+
+@keyframes hero-float {
+    to { transform: translateY(-0.625rem); }
+}
+
+/* The four steps light up one after another (each sets its own animation-delay). */
+.step-lit {
+    animation: step-lit 8s ease-in-out infinite;
+}
+
+@keyframes step-lit {
+    0%, 30%, 100% { box-shadow: 0 0 0 0 rgb(var(--brand-400) / 0); transform: none; }
+    10%, 20% { box-shadow: 0 0 0 6px rgb(var(--brand-400) / 0.3); transform: scale(1.08); }
+}
+
+/* <x-road> */
+.road {
+    position: relative;
+    height: 7rem;
+    overflow: hidden;
+}
+
+/* Standing at a depot, a checkpoint or a store. */
+.road.is-stopped :is(.road-city, .road-line, .road-wheel, .road-rig) {
+    animation-play-state: paused;
+}
+
+.road.is-stopped .road-wind {
+    visibility: hidden;
+}
+
+/* A depot, store or checkpoint: out of sight until the script drives it past. */
+.road-prop {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    visibility: hidden;
+}
+
+.road-arm {
+    transform-origin: 52px 52px;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.road-prop.is-open .road-arm {
+    transform: rotate(75deg);
+}
+
+.road-box {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 0;
+    z-index: 1;
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 2px solid rgb(180 83 9);
+    border-radius: 3px;
+    background: rgb(252 211 77);
+}
+
+.road-city {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    width: 200%;
+    min-width: 75rem;
+    height: 5rem;
+    animation: road-city 40s linear infinite;
+}
+
+@keyframes road-city {
+    to { transform: translateX(-50%); }
+}
+
+.road-line {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background-image: repeating-linear-gradient(90deg, rgb(var(--brand-300)) 0 1.5rem, transparent 1.5rem 3rem);
+    animation: road-line 0.5s linear infinite;
+}
+
+@keyframes road-line {
+    to { background-position: -3rem 0; }
+}
+
+/* It drives in once, then stays put while the road and everything on it go by. */
+.road-truck {
+    position: absolute;
+    bottom: 2px;
+    left: 38%;
+    width: 9.5rem;
+    animation: road-truck-in 1.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes road-truck-in {
+    from { left: -12rem; }
+}
+
+@media (max-width: 639px) {
+    .road-truck {
+        left: 28%;
+    }
+}
+
+.road-rig {
+    position: relative;
+    display: block;
+    width: 100%;
+    animation: road-bounce 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes road-bounce {
+    to { transform: translateY(-1.5px); }
+}
+
+.road-wheel {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: road-wheel 0.7s linear infinite;
+}
+
+@keyframes road-wheel {
+    to { transform: rotate(360deg); }
+}
+
+.road-beam {
+    position: absolute;
+    bottom: 0;
+    left: 96%;
+    width: 8rem;
+    height: 2.25rem;
+    background: linear-gradient(90deg, rgb(253 230 138 / 0.55), transparent);
+    clip-path: polygon(0 25%, 100% 0, 100% 100%, 0 50%);
+}
+
+.road-wind i {
+    position: absolute;
+    right: 102%;
+    width: 2.5rem;
+    height: 2px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7));
+    opacity: 0;
+    animation: road-wind 0.9s linear infinite;
+}
+
+.road-wind i:nth-child(1) { top: 22%; }
+.road-wind i:nth-child(2) { top: 45%; width: 4rem; animation-delay: 0.3s; }
+.road-wind i:nth-child(3) { top: 68%; animation-delay: 0.6s; }
+
+/* Speeding off and coming back (ui/road.js): the wheels and the wind go faster. */
+.road-truck.is-boosting .road-wheel {
+    animation-duration: 0.25s;
+}
+
+.road-truck.is-boosting .road-wind i {
+    height: 3px;
+    animation-duration: 0.35s;
+}
+
+@keyframes road-wind {
+    from { opacity: 0; transform: translateX(0.5rem); }
+    40% { opacity: 1; }
+    to { opacity: 0; transform: translateX(-2.5rem); }
 }

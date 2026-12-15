@@ -1,7 +1,7 @@
 {{--
     Layout of the signed-out pages (log in, register, password reset ...).
 
-    From `lg` it is a split screen: an ink panel on the left that says what the app is for,
+    From `lg` it is a split screen: a light brand panel on the left that says what the app is for,
     the form on the right. On a phone only the form shows, under a small brand header.
 
         <x-guest-layout heading="Welcome back" subheading="Sign in to continue.">
@@ -39,24 +39,32 @@
         </div>
 
         <div class="min-h-screen lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            {{-- Brand panel (desktop): the name, and a soft ring so it is not a flat block. --}}
-            <aside class="relative hidden flex-col justify-between overflow-hidden bg-hero p-12 text-white lg:flex dark:bg-gray-800 dark:ring-1 dark:ring-white/10">
-                <a href="/" class="relative z-10 inline-flex items-center gap-3 self-start">
-                    <x-application-logo class="h-10 w-10 fill-current text-mist" />
+            {{-- Brand panel (desktop): what the app does, on the same night highway as the landing page. --}}
+            <aside class="relative isolate hidden flex-col justify-between gap-8 overflow-hidden bg-hero text-white lg:flex">
+                <div class="hero-grid -z-10" aria-hidden="true"></div>
+                <div class="hero-glow -right-40 -top-40 -z-10 h-[32rem] w-[32rem]" aria-hidden="true"></div>
+                <div class="hero-glow -bottom-40 -left-40 -z-10 h-96 w-96" style="animation-delay: -5s" aria-hidden="true"></div>
+
+                <a href="/" class="inline-flex items-center gap-3 self-start px-12 pt-12">
+                    {{-- On white, so a coloured logo stays readable on the dark panel. --}}
+                    <span class="flex rounded-xl bg-white p-1.5 text-gray-900">
+                        <x-application-logo class="h-8 w-8 fill-current" />
+                    </span>
                     <span class="text-xl font-semibold tracking-tight">{{ \App\Models\Setting::appName() }}</span>
                 </a>
 
-                <div class="relative z-10 max-w-md">
-                    <h2 class="animate-fade-up text-4xl font-bold leading-tight tracking-tight">
-                        {{ \App\Models\Setting::appName() }}
+                <div class="max-w-lg px-12">
+                    <h2 class="mb-10 animate-fade-up bg-gradient-to-r from-white via-white to-indigo-300 bg-clip-text pb-1 text-4xl font-bold leading-tight tracking-tight text-transparent xl:text-5xl">
+                        {{ __('From delivery schedule to payment.') }}
                     </h2>
+
+                    <x-process-steps />
                 </div>
 
-                <p class="relative z-10 text-xs text-white/40">&copy; {{ date('Y') }} {{ \App\Models\Setting::appName() }}</p>
-
-                {{-- A soft ring behind the text, so the panel is not a flat block. --}}
-                <span class="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full border border-white/10" aria-hidden="true"></span>
-                <span class="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full border border-white/10" aria-hidden="true"></span>
+                <div>
+                    <x-road />
+                    <p class="px-12 py-4 text-xs text-white/50">&copy; {{ date('Y') }} {{ \App\Models\Setting::appName() }}</p>
+                </div>
             </aside>
 
             {{-- Form --}}
@@ -76,7 +84,7 @@
                         </div>
                     @endif
 
-                    <div class="rounded-2xl bg-white p-6 shadow-card sm:p-8 dark:bg-gray-800">
+                    <div class="auth-card rounded-2xl bg-white p-6 shadow-card sm:p-8 dark:bg-gray-800">
                         {{ $slot }}
                     </div>
 

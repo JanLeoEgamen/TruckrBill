@@ -70,12 +70,12 @@
                 </button>
             </div>
 
-            <ul data-notif-list role="list" class="max-h-[min(24rem,60vh)] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-700/70"></ul>
+            <ul data-notif-list role="list" data-soft-nav x-on:click="if ($event.target.closest('a')) open = false" class="max-h-[min(24rem,60vh)] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-700/70"></ul>
 
             <p data-notif-empty class="hidden px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ __('You are all caught up.') }}</p>
             <p data-notif-loading data-failed-text="{{ __('Could not load. Close and open again to retry.') }}" class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ __('Loading...') }}</p>
 
-            <a href="{{ route('notifications.index') }}"
+            <a href="{{ route('notifications.index') }}" data-soft-nav x-on:click="open = false"
                class="block border-t border-gray-100 bg-gray-50/70 px-4 py-3 text-center text-sm font-medium text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-200 dark:hover:bg-gray-700">
                 {{ __('View all notifications') }}
             </a>
@@ -100,20 +100,20 @@
         <div id="{{ $id }}-account"
              data-menu-panel data-open="false" :data-open="open ? 'true' : 'false'" :aria-hidden="open ? 'false' : 'true'"
              class="{{ $panel }} right-0 w-72 origin-top-right">
-            {{-- Who is signed in: the same ink card as the sidebar's, so the two read as one. --}}
-            <div class="flex items-center gap-3 bg-hero p-4 text-white dark:bg-gray-900">
-                <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-mist text-sm font-bold text-ink" aria-hidden="true">{{ $initials }}</span>
+            {{-- Who is signed in. --}}
+            <div class="flex items-center gap-3 border-b border-indigo-200 p-4 text-gray-900 dark:border-gray-700 dark:text-white">
+                <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border-[1.5px] border-accent text-sm font-bold" aria-hidden="true">{{ $initials }}</span>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-semibold">{{ $user->name }}</p>
-                    <p class="truncate text-xs text-white/60">{{ $user->email }}</p>
+                    <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ $user->email }}</p>
                     @if ($role)
-                        <span class="mt-1 inline-flex rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-mist">{{ $role }}</span>
+                        <span class="mt-1 inline-flex rounded-full border border-accent px-2 py-0.5 text-[11px] font-medium">{{ $role }}</span>
                     @endif
                 </div>
             </div>
 
             <div class="space-y-0.5 p-2">
-                <a href="{{ route('profile.edit') }}" class="{{ $menuItem }}">
+                <a href="{{ route('profile.edit') }}" data-soft-nav x-on:click="open = false" class="{{ $menuItem }}">
                     <svg class="h-5 w-5 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                     {{ __('Profile') }}
                 </a>

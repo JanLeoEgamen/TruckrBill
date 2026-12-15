@@ -41,6 +41,19 @@ class SettingController extends Controller implements HasMiddleware
             'swatches' => Theme::swatches(),
             'themePreviews' => Theme::previews(),
             'support' => Setting::support(),
+            // When bills are made and which trips they take.
+            'billing' => [
+                'run_day' => Setting::billingRunDay(), 'from_day' => Setting::billingFromDay(), 'to_day' => Setting::billingToDay(),
+                'include_older' => Setting::billingIncludesOlder(),
+            ],
+            // Our own trucks: what happens to their pay, and the extras.
+            'internal' => [
+                'after_close' => Setting::internalAfterClose(),
+                'pay_period' => Setting::payPeriod(), 'pay_weekday' => Setting::payWeekday(),
+                'pay_anchor' => Setting::payAnchor(), 'pay_month_day' => Setting::payMonthDay(),
+                'driver_allowance' => Setting::driverAllowance(),
+                'crew_allowance' => Setting::crewAllowance(), 'backload_deduction' => Setting::backloadDeduction(),
+            ],
             // The public legal pages (privacy, policy), each with its text and contact email.
             'legal' => collect(array_keys(Setting::LEGAL_PAGES))
                 ->mapWithKeys(fn (string $page) => [$page => Setting::legalPage($page)])
@@ -75,6 +88,21 @@ class SettingController extends Controller implements HasMiddleware
             'remove_app_logo' => ['sometimes', 'boolean'],
             // The colour theme: one of the blocks of config/themes.php. A caller that leaves it out changes nothing.
             'theme_accent' => ['sometimes', 'required', Rule::in(array_keys(Theme::all()))],
+            // Billing. A caller that leaves a field out changes nothing.
+            'bill_run_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
+            'bill_from_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
+            'bill_to_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
+            'bill_include_older' => ['sometimes', 'boolean'],
+            // Our own trucks.
+            'internal_after_close' => ['sometimes', 'required', Rule::in(array_keys(Setting::AFTER_CLOSE_CHOICES))],
+            // The pay period of the pay summary.
+            'internal_pay_period' => ['sometimes', 'required', Rule::in(array_keys(Setting::PAY_PERIODS))],
+            'internal_pay_weekday' => ['sometimes', 'required', 'integer', 'between:1,7'],
+            'internal_pay_anchor' => ['sometimes', 'required', 'date_format:Y-m-d'],
+            'internal_pay_month_day' => ['sometimes', 'required', 'integer', 'between:1,28'],
+            'internal_driver_allowance' => ['sometimes', 'required', 'numeric', 'between:0,99999'],
+            'internal_crew_allowance' => ['sometimes', 'required', 'numeric', 'between:0,99999'],
+            'internal_backload_deduction' => ['sometimes', 'required', 'numeric', 'between:0,100'],
             // The users who get a copy of every notification. The form always sends the
             // key (an empty entry when nobody is picked), so leaving it out - an older
             // caller - changes nothing.
@@ -107,6 +135,8 @@ class SettingController extends Controller implements HasMiddleware
             'app_logo.max' => 'The logo can be at most 2 MB.',
             'theme_accent.in' => 'Pick one of the colour themes in the list.',
             'theme_accent.required' => 'Pick a colour theme.',
+            'internal_pay_anchor.required' => 'Pick a date a two-week pay period starts on.',
+            'internal_pay_anchor.date_format' => 'Pick a date a two-week pay period starts on.',
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
             'support_content.max' => 'The support page can have at most :max characters.',
             'support_email.email' => 'The support email must be a valid email address.',
@@ -158,6 +188,25 @@ class SettingController extends Controller implements HasMiddleware
             if ($logoChanged) {
                 // A new file replaces it; otherwise "remove" went back to the built-in mark.
                 Setting::setAppLogo($newLogo);
+            }
+
+            $billing = [
+                'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
+                'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
+                'internal_after_close' => Setting::INTERNAL_AFTER_CLOSE,
+                'internal_pay_period' => Setting::INTERNAL_PAY_PERIOD,
+                'internal_pay_weekday' => Setting::INTERNAL_PAY_WEEKDAY,
+                'internal_pay_anchor' => Setting::INTERNAL_PAY_ANCHOR,
+                'internal_pay_month_day' => Setting::INTERNAL_PAY_MONTH_DAY,
+                'internal_driver_allowance' => Setting::INTERNAL_DRIVER_ALLOWANCE,
+                'internal_crew_allowance' => Setting::INTERNAL_CREW_ALLOWANCE,
+                'internal_backload_deduction' => Setting::INTERNAL_BACKLOAD_DEDUCTION,
+            ];
+
+            foreach ($billing as $field => $key) {
+                if (array_key_exists($field, $validated)) {
+                    Setting::setBilling($key, trim((string) $validated[$field]));
+                }
             }
 
             if ($request->has('email_notifications')) {

@@ -240,6 +240,8 @@ class GoogleChat
         'role_changed' => '🛡️',
         'password_reset_by_staff' => '🔑',
         'welcome' => '👋',
+        'incident_reported' => '⚠️',
+        'incident_resolved' => '✅',
         'connection_check' => '✅',
     ];
 

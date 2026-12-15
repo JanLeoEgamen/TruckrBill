@@ -3,12 +3,12 @@
  *
  * Any element marked `data-theme-toggle` flips the theme. The theme is the `dark`
  * class on <html>: layouts/theme-script sets it before first paint, this module
- * flips it and remembers the choice (localStorage `truckerbill.theme`). Until someone
+ * flips it and remembers the choice (localStorage `truckrbill.theme`). Until someone
  * has chosen, the page keeps following the OS setting, live.
  *
  * Loaded on every page through app.js, like the image viewer.
  */
-const KEY = 'truckerbill.theme';
+const KEY = 'truckrbill.theme';
 const root = document.documentElement;
 
 const stored = () => {

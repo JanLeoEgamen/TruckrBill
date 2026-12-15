@@ -17,6 +17,8 @@
  *
  * Every date input in the app gets it (autoEnhanceDatePickers, called once from app.js).
  */
+
+import { popAway } from './panel';
 const icon = (classes, path) => '<svg class="' + classes + '" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
 
 const CALENDAR = icon('h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400', 'M6 3v3m8-3v3M3.5 8.5h13M5 4.5h10a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 15 17H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5Z');
@@ -305,6 +307,7 @@ export function enhanceDatePicker(input) {
             return;
         }
 
+        popAway(panel);
         panel.remove();
         panel = null;
         button.setAttribute('aria-expanded', 'false');
@@ -449,7 +452,7 @@ export function enhanceDatePicker(input) {
         // Treated like a dropdown's list by the table toolbar (a click or focus in it is "inside").
         panel.dataset.selectList = '';
         panel.dataset.datePanel = '';
-        panel.className = 'fixed z-[95] w-72 overflow-auto rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-card-lift dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200';
+        panel.className = 'animate-pop fixed z-[95] w-72 overflow-auto rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-card-lift dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200';
         panel.innerHTML = '<div class="mb-1 flex items-center gap-1.5">'
             + '<button type="button" data-title aria-live="polite" class="mr-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700 ' + FOCUS + '"><span></span>' + CHEVRON + '</button>'
             + '<button type="button" data-previous class="' + ROUND_BUTTON + '">' + PREVIOUS + '</button>'

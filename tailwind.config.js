@@ -69,6 +69,8 @@ export default {
                     on: 'rgb(var(--accent-on) / <alpha-value>)',
                 },
 
+                // Warm, quiet grays: an off-white page with white cards on it. The colour of the theme is left to
+                // the things that matter (the current page, the main button, the big panel).
                 gray: {
                     50: '#f7f6f2',
                     100: '#efede7',
@@ -76,7 +78,8 @@ export default {
                     300: '#d0ccc0',
                     400: '#9a9793',
                     500: '#6b6a64',
-                    600: '#55544e',                    700: '#3a3933',
+                    600: '#55544e',
+                    700: '#3a3933',
                     800: '#23221e',
                     900: '#141413',
                     950: '#0d0d0c',
@@ -100,7 +103,12 @@ export default {
                 },
             },
 
-            // Softer, warmer than Tailwind's greys: cards float on the paper.
+            // Rounded cards that float on the page with a soft shadow, no coloured edge.
+            borderRadius: {
+                '2xl': '1.25rem',
+                '3xl': '1.5rem',
+            },
+
             boxShadow: {
                 card: '0 1px 2px rgb(23 23 15 / 0.04), 0 8px 24px -8px rgb(23 23 15 / 0.10)',
                 'card-lift': '0 2px 4px rgb(23 23 15 / 0.05), 0 16px 32px -12px rgb(23 23 15 / 0.18)',

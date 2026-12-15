@@ -39,13 +39,9 @@ export const signIn = async (page, email) => {
     ]);
 };
 
-// A click on a sidebar link, opening its group first when that is folded.
+// A click on a sidebar link.
 export const sidebar = async (page, pathname) => {
     const link = page.locator(`#app-sidebar nav a[href$="${pathname}"]`);
-
-    if (!await link.isVisible()) {
-        await link.locator('xpath=ancestor::*[@data-nav-group][1]').locator('button[aria-controls]').click();
-    }
 
     await link.click();
     await page.waitForURL((url) => url.pathname === pathname);

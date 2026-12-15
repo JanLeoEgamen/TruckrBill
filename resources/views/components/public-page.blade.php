@@ -29,7 +29,7 @@
         <x-public-nav />
 
         <main class="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
-            <article class="rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
+            <article class="animate-fade-up rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
                 {{ $slot }}
             </article>
         </main>

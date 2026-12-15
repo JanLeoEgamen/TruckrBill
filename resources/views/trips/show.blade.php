@@ -1,0 +1,409 @@
+<x-app-layout>
+    @php
+        $user = auth()->user();
+        $open = in_array($trip->status, \App\Models\Trip::OPEN, true);
+        $canEditStops = in_array($trip->status, ['pending', 'confirmed'], true) && $user->canAny(['manage trips', 'dispatch trips']);
+        $delivering = $trip->status === 'dispatched' && $user->can('dispatch trips');
+        // An internal trip that is paid another way is never billed.
+        $progress = $afterClose === 'bill' ? ['Uploaded', 'Confirmed', 'Dispatched', 'Closed', 'Billed'] : ['Uploaded', 'Confirmed', 'Dispatched', 'Closed'];
+        $closedHint = match ($afterClose) {
+            'summary' => __('Delivered. The driver and crew pay is counted on the Crew Pay page.'),
+            'show' => __('Delivered. The driver and crew pay is shown here.'),
+            default => __(\App\Models\Trip::HINTS['closed']),
+        };
+        $at = match (true) {
+            (bool) $trip->bill_id => 5,
+            $trip->status === 'closed' => 4,
+            $trip->status === 'dispatched' => 2,
+            $trip->status === 'confirmed' => 1,
+            $trip->status === 'cancelled' => -1,
+            default => 0,
+        };
+        $canChange = $user->can('manage trips') && ! $trip->bill_id && $trip->status !== 'cancelled';
+        // Without anything for the side column, the trip takes the whole width.
+        $aside = $canChange || $trip->signature_path;
+        $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
+        $date = \Illuminate\Support\Carbon::parse($trip->delivery_date);
+        // What the person reading has to do now; null = nothing, so they are told what happens next.
+        $todo = match (true) {
+            $trip->status === 'pending' && $user->can('confirm trips') => __('Check the date, the stores and the rate, then confirm. If you cannot do it as it is, ask for a new rate or decline.'),
+            $trip->status === 'rate_requested' && $user->can('manage trips') => __('Accept the new rate or keep the current one. The trucker then confirms the trip.'),
+            $trip->status === 'confirmed' && $user->can('dispatch trips') => __('When the truck is loaded, let the driver sign under Dispatch.'),
+            $trip->status === 'declined' && $user->can('manage trips') => __('Give the trip to another truck, or cancel it, under Change this trip.'),
+            $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
+            default => null,
+        };
+        // The store whose rate the trip takes is marked, when the stores differ and nobody typed the rate.
+        $topRate = ! $delivering && ! $trip->rate_locked && $trip->rate !== null && $stops->pluck('rate')->filter()->unique()->count() > 1
+            ? (float) $stops->max('rate')
+            : null;
+    @endphp
+
+    <x-slot name="header">
+        <x-page-header title="{{ $trip->plate_number }}">
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('All trips') }}</x-work.button>
+        </x-page-header>
+    </x-slot>
+
+    <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+        <x-work.errors />
+
+        <x-work.card>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ $trip->company_name }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {{ $date->format('l, M j, Y') }}{{ $trip->call_time ? ' · ' . $trip->call_time : '' }}
+                        · {{ $trip->depot_name }} · {{ $trip->truck_type }}
+                    </p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {{ __('Driver') }}: {{ $trip->driver_name ?: '—' }}{{ $trip->helper ? ' · ' . __('Helper') . ': ' . $trip->helper : '' }}
+                        @if ($trip->total_boxes) · {{ number_format($trip->total_boxes) }} {{ __('boxes') }} @endif
+                    </p>
+                </div>
+                <div class="flex flex-col items-start gap-1 sm:items-end">
+                    <p class="text-2xl font-bold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                        {{ $trip->rate === null ? __('No rate') : $money($trip->rate) }}
+                    </p>
+                    <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                </div>
+            </div>
+
+            <div class="mt-5">
+                <x-work.progress :steps="$progress" :current="$at" />
+            </div>
+
+            @if ($trip->reason)
+                <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
+                    @if ($trip->status === 'rate_requested')
+                        <strong>{{ __('Asks for') }} {{ $money($trip->requested_rate) }}.</strong>
+                    @endif
+                    {{ $trip->reason }}
+                </p>
+            @endif
+        </x-work.card>
+
+        @if ($trip->bill_id)
+            <x-work.hint :title="__('Billed.')">
+                {{ __('This trip is on a bill.') }}
+                @canany(['view bills', 'confirm bills'])
+                    <a href="{{ route('bills.show', $trip->bill_id) }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Open the bill') }}</a>
+                @endcanany
+            </x-work.hint>
+        @else
+            <x-work.hint :title="$todo ? __('Your turn.') : __('What happens next.')" :turn="(bool) $todo">
+                {{ $todo ?? ($trip->status === 'closed' ? $closedHint : __(\App\Models\Trip::HINTS[$trip->status])) }}
+            </x-work.hint>
+        @endif
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div class="space-y-4 {{ $aside ? 'lg:col-span-2' : 'lg:col-span-3' }}">
+
+        {{-- The trucker's answer --}}
+        @if ($trip->status === 'pending' && $user->can('confirm trips'))
+            <x-work.card :title="__('Will you do this trip?')" class="border-2 border-indigo-500">
+                <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                    <form method="POST" action="{{ route('trips.confirm', $trip->id) }}"
+                          data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
+                          data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
+                        @csrf
+                        <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
+                    </form>
+
+                    <x-work.dialog name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
+                                   :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
+                        <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
+                            <input type="number" step="0.01" min="1" name="requested_rate" required value="{{ old('requested_rate') }}" class="work-input">
+                        </x-work.field>
+                        <x-work.field :label="__('Why?')">
+                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
+                        </x-work.field>
+                    </x-work.dialog>
+
+                    <x-work.dialog name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :submit="__('Decline trip')"
+                                   :action="route('trips.decline', $trip->id)" :intro="__('Logistics is told, and gives the trip to another truck.')">
+                        <x-work.field :label="__('Why can you not do it?')">
+                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'decline' ? old('reason') : '' }}</textarea>
+                        </x-work.field>
+                    </x-work.dialog>
+                </div>
+            </x-work.card>
+        @endif
+
+        @if ($trip->status === 'rate_requested' && $user->can('manage trips'))
+            <x-work.card :title="__('Answer the rate request')" class="border-2 border-indigo-500">
+                <dl class="mb-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-gray-500 dark:text-gray-400">
+                    <div><dt>{{ __('Rate now') }}</dt><dd class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $trip->rate === null ? __('No rate') : $money($trip->rate) }}</dd></div>
+                    <div><dt>{{ __('Trucker asks for') }}</dt><dd class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->requested_rate) }}</dd></div>
+                </dl>
+                <form method="POST" action="{{ route('trips.answer-rate', $trip->id) }}" class="flex flex-wrap gap-2">
+                    @csrf
+                    <x-work.button name="answer" value="accept"
+                                   data-confirm="{{ __('The trip is then paid at :rate.', ['rate' => $money($trip->requested_rate)]) }}"
+                                   data-confirm-title="{{ __('Accept the new rate?') }}" data-confirm-yes="{{ __('Accept') }}">{{ __('Accept :rate', ['rate' => $money($trip->requested_rate)]) }}</x-work.button>
+                    <x-work.button name="answer" value="keep" variant="secondary"
+                                   data-confirm="{{ __('The trucker is told the rate was not changed, and can confirm or decline.') }}"
+                                   data-confirm-title="{{ __('Keep the current rate?') }}" data-confirm-yes="{{ __('Keep it') }}">{{ __('Keep the current rate') }}</x-work.button>
+                </form>
+            </x-work.card>
+        @endif
+
+        {{-- Stops. While the truck is out, the same list takes the delivery results. --}}
+        <x-work.card :title="__('Stops') . ' (' . $stops->count() . ')'">
+            @if ($delivering)
+                <form id="results-form" method="POST" action="{{ route('trips.results', $trip->id) }}">
+                    @csrf
+                </form>
+
+                @php
+                    $served = $stops->where('result', 'served')->count();
+                    $backload = $stops->where('result', 'backload')->count();
+                    $waiting = $stops->count() - $served - $backload;
+                    // trip.js words these the same way while the answers are being given.
+                    $texts = [
+                        'counts' => __(':served served · :backload backload · :waiting not answered'),
+                        'waiting' => __('Answer every store in step 1 first. Still to answer: :waiting.'),
+                        'ready' => __('Every store is answered. Press Close trip.'),
+                        'back' => __('Backload stores (:backload) go back to the waiting stops, for another trip.'),
+                        'confirm' => __('Served: :served. Backload: :backload. You cannot change these answers after closing.')
+                            . ($afterClose === 'bill' ? ' ' . __('The trip goes on the next weekly bill.') : ''),
+                    ];
+                    $say = fn (string $text) => strtr($text, [':served' => $served, ':backload' => $backload, ':waiting' => $waiting]);
+                @endphp
+
+                <div data-results class="mb-2 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                    <div>
+                        <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
+                            <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 1') }}</span>
+                            {{ __('What happened at each store?') }}
+                        </h4>
+                        <p data-counts data-text="{{ $texts['counts'] }}" aria-live="polite" class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $say($texts['counts']) }}</p>
+                    </div>
+                    {{-- The wrapper is hidden, not the button: its own display class would win over `hidden`. --}}
+                    <span data-all-box @if ($waiting === 0) hidden @endif>
+                        <x-work.button type="button" variant="secondary" data-all-served>{{ __('Mark the rest served') }}</x-work.button>
+                    </span>
+                </div>
+            @elseif ($stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
+                <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest of its stores. The store rates are not added up.') }}</p>
+            @endif
+
+            {{-- Drawn as a route: the depot, then a dashed line down through the stores. Outside the list,
+                 which holds only the stores. --}}
+            @if ($stops->isNotEmpty())
+                <div class="relative grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 pb-6 pt-3">
+                    <span aria-hidden="true" class="absolute bottom-1 left-4 top-12 -ml-px border-l-2 border-dashed border-gray-300 dark:border-gray-600"></span>
+                    <span aria-hidden="true" class="flex h-8 w-8 items-center justify-center">
+                        <span class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-indigo-600 dark:border-indigo-300">
+                            <span class="h-2.5 w-2.5 rounded-full bg-indigo-600 dark:bg-indigo-300"></span>
+                        </span>
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('From') }}</p>
+                        <p class="font-medium text-gray-900 dark:text-white">{{ $trip->depot_name }}</p>
+                    </div>
+                </div>
+            @endif
+
+            {{-- A marker, the store, then its rate and result on the right (under the store on a phone). --}}
+            <ol data-stagger data-stops>
+                @forelse ($stops as $stop)
+                    <li class="relative grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto] {{ $loop->last ? 'pb-1' : 'pb-6' }}">
+                        @if (! $loop->last)
+                            <span aria-hidden="true" class="absolute bottom-1 left-4 top-9 -ml-px border-l-2 border-dashed border-gray-300 dark:border-gray-600"></span>
+                        @endif
+                        {{-- The last store is highlighted: where the route ends. --}}
+                        <span class="flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-bold tabular-nums {{ $loop->last ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-600 text-indigo-800 dark:border-indigo-300 dark:text-indigo-200' }}">{{ $loop->iteration }}</span>
+                        <div class="min-w-0">
+                            <p class="font-medium text-gray-900 dark:text-white">{{ $stop->store_name }}</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">
+                                {{ collect([$stop->address ?: $stop->city, $stop->province])->filter()->implode(' · ') }}
+                            </p>
+                            <p class="mt-1.5 flex flex-wrap items-center gap-2 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                                @if ($stop->sale_type)
+                                    <span class="rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300">{{ $stop->sale_type }}</span>
+                                @endif
+                                <span>{{ __('Code') }} {{ $stop->store_code }}</span>
+                            </p>
+                        </div>
+
+                        {{-- With a Remove button they sit side by side, so the row stays low. --}}
+                        <div class="col-start-2 mt-2 flex flex-wrap items-center justify-between gap-2 sm:col-start-3 sm:row-start-1 sm:mt-0 {{ $canEditStops && ! $stop->result ? 'sm:flex-row-reverse sm:justify-start sm:gap-4' : 'sm:flex-col sm:items-end' }}">
+                            <div class="sm:text-right">
+                                <p class="font-semibold tabular-nums {{ $stop->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                                    {{ $stop->rate === null ? __('No rate') : $money($stop->rate) }}
+                                </p>
+                                @if ($topRate !== null && (float) $stop->rate === $topRate)
+                                    <p class="text-xs font-medium text-indigo-700 dark:text-indigo-300">{{ __('Sets the trip rate') }}</p>
+                                @endif
+                            </div>
+
+                            @if (! $delivering && $stop->result)
+                                <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
+                            @elseif (! $delivering && $canEditStops)
+                                <form method="POST" action="{{ route('trips.stops.destroy', [$trip->id, $stop->id]) }}"
+                                      data-confirm="{{ __(':store is taken off this trip and waits for another truck.', ['store' => $stop->store_name]) }}"
+                                      data-confirm-title="{{ __('Remove this stop?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
+                                </form>
+                            @endif
+                        </div>
+
+                        @if ($delivering)
+                            {{-- On its own row under the store, indented past the number. --}}
+                            {{-- A phone needs the full width: there it covers the route line. --}}
+                            <fieldset class="relative col-span-full mt-3 flex min-w-0 flex-wrap items-center gap-2 bg-white text-sm dark:bg-gray-800 sm:col-start-2">
+                                <legend class="sr-only">{{ __('Result for :store', ['store' => $stop->store_name]) }}</legend>
+                                {{-- Two large buttons, each saying what it means: the depot presses these on a phone. The
+                                     circle turns into a check on the chosen one, so a colour alone never says which it is. --}}
+                                @foreach ([
+                                    'served' => [__('Served'), __('Store received it'), 'peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white'],
+                                    'backload' => [__('Backload'), __('Goods came back'), 'peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-gray-900'],
+                                ] as $value => [$label, $meaning, $chosen])
+                                    <label class="relative flex-1 cursor-pointer sm:flex-none">
+                                        <input type="radio" form="results-form" name="results[{{ $stop->id }}]" value="{{ $value }}" @checked($stop->result === $value) class="peer sr-only">
+                                        <span class="flex min-h-12 items-center gap-2 rounded-xl border border-gray-300 px-3 py-1.5 text-gray-700 sm:px-4 transition duration-200 hover:border-gray-400 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 peer-active:scale-95 peer-checked:[&>i]:hidden peer-checked:[&>svg]:block dark:border-gray-600 dark:text-gray-200 {{ $chosen }}">
+                                            <i aria-hidden="true" class="h-5 w-5 shrink-0 rounded-full border-2 border-current opacity-40"></i>
+                                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="hidden h-5 w-5 shrink-0"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.86-9.81a.75.75 0 00-1.22-.88l-3.24 4.53-1.62-1.62a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.09l3.75-5.25z" clip-rule="evenodd"/></svg>
+                                            <span class="leading-tight">
+                                                <span class="block font-semibold">{{ $label }}</span>
+                                                <span class="block text-xs opacity-80">{{ $meaning }}</span>
+                                            </span>
+                                        </span>
+                                    </label>
+                                @endforeach
+                                <input type="text" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}" maxlength="500" placeholder="{{ __('Note (optional)') }}" aria-label="{{ __('Note for :store', ['store' => $stop->store_name]) }}" class="work-input sm:!w-auto sm:flex-1">
+                            </fieldset>
+                        @endif
+
+                        {{-- Always there, so trip.js can redraw it. --}}
+                        <div class="col-start-2 mt-2 empty:hidden sm:col-end-4" data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect())])</div>
+                    </li>
+                @empty
+                    <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ $canEditStops ? __('No stops yet. Add one with its store code.') : __('No stops.') }}</li>
+                @endforelse
+            </ol>
+
+            @if ($canEditStops)
+                <form method="POST" action="{{ route('trips.stops.store', $trip->id) }}" class="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+                    @csrf
+                    <input type="text" name="store_code" required maxlength="30" placeholder="{{ __('Store code') }}" aria-label="{{ __('Store code') }}" class="work-input !w-48">
+                    <x-work.button variant="secondary">{{ __('Add stop') }}</x-work.button>
+                </form>
+            @endif
+
+            @if ($delivering)
+                <div class="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
+                    <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
+                        <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
+                        {{ __('Close the trip') }}
+                    </h4>
+                    <p data-close-note data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
+                       class="mb-3 mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        {{ $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}
+                    </p>
+                    {{-- Both buttons send the answers: Close trip saves them and closes in one press. --}}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0"
+                                       :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
+                                       :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
+                        <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>
+                    </div>
+                </div>
+            @endif
+        </x-work.card>
+
+        @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
+            <x-work.card :title="__('Dispatch')" class="border-2 border-indigo-500">
+                <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
+                      data-unsigned="{{ __('The driver has to sign first.') }}" class="space-y-3">
+                    @csrf
+                    <input type="hidden" name="signature">
+                    <x-work.steps :items="[
+                        __('Check that the truck carries every store in the list above.'),
+                        __('The driver signs in the box.'),
+                        __('Press Dispatch. The truck is released.'),
+                    ]" />
+                    <canvas width="600" height="180" aria-label="{{ __('Driver signature') }}" class="w-full max-w-xl touch-none rounded-xl border-2 border-dashed border-gray-300 bg-white dark:border-gray-500"></canvas>
+                    <div class="flex flex-wrap gap-2">
+                        <x-work.button>{{ __('Dispatch') }}</x-work.button>
+                        <x-work.button type="button" variant="secondary" data-signature-clear>{{ __('Clear signature') }}</x-work.button>
+                    </div>
+                </form>
+            </x-work.card>
+        @endif
+
+        @if ($trip->is_internal)
+            @include('trips.partials.pay-card')
+        @endif
+
+        @include('incidents.partials.trip-card')
+
+        </div>
+
+        @if ($aside)
+            <div class="space-y-4">
+                @if ($canChange)
+                    <x-work.card :title="__('Change this trip')">
+                        <div class="space-y-4">
+                            @if (! $trip->is_internal)
+                            <form method="POST" action="{{ route('trips.rate', $trip->id) }}">
+                                @csrf
+                                <label for="trip-rate" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Trip rate (₱)') }}</label>
+                                <div class="flex flex-wrap gap-2">
+                                    <div class="min-w-[8rem] flex-1">
+                                        <input id="trip-rate" type="number" step="0.01" min="1" name="rate" required value="{{ $trip->rate }}" class="work-input">
+                                    </div>
+                                    <x-work.button variant="secondary">{{ __('Set rate') }}</x-work.button>
+                                </div>
+                            </form>
+                            @endif
+
+                            @if ($open)
+                                <form method="POST" action="{{ route('trips.reassign', $trip->id) }}"
+                                      data-confirm="{{ __('The amount is worked out again. An outside trucker has to confirm the trip.') }}"
+                                      data-confirm-title="{{ __('Change the truck?') }}" data-confirm-yes="{{ __('Change truck') }}">
+                                    @csrf
+                                    <label for="trip-truck" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Truck') }}</label>
+                                    <div class="flex flex-wrap gap-2">
+                                        <div class="min-w-[8rem] flex-1">
+                                            <select id="trip-truck" name="truck_id" required class="work-input pr-10">
+                                                @foreach ($trucks as $truckId => $plate)
+                                                    <option value="{{ $truckId }}" @selected($truckId === (int) $trip->truck_id)>{{ $plate }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <x-work.button variant="secondary">{{ __('Change truck') }}</x-work.button>
+                                    </div>
+                                </form>
+
+                                <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+                                    <x-work.dialog name="cancel-trip" variant="danger" :title="__('Cancel this trip')" :submit="__('Cancel trip')" :dismiss="__('Keep the trip')"
+                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told, and the stores go back to the waiting stops. This cannot be undone.')"
+                                                   class="w-full">
+                                        <x-work.field :label="__('Why is it cancelled?')">
+                                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'cancel-trip' ? old('reason') : '' }}</textarea>
+                                        </x-work.field>
+                                    </x-work.dialog>
+                                </div>
+                            @endif
+                        </div>
+                    </x-work.card>
+                @endif
+
+                @if ($trip->signature_path)
+                    <x-work.card :title="__('Driver signature')">
+                        <img src="{{ route('trips.signature', $trip->id) }}" alt="{{ __('Driver signature') }}" data-zoom class="h-24 cursor-zoom-in rounded-lg bg-white">
+                    </x-work.card>
+                @endif
+            </div>
+        @endif
+        </div>
+    </div>
+
+    @push('scripts')
+        <x-page-module name="trip" />
+    @endpush
+</x-app-layout>

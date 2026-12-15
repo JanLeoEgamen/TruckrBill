@@ -191,8 +191,9 @@
 
     {{-- Popover --}}
     <div x-show="open" x-cloak
+         x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
          x-bind:class="flip ? 'bottom-full mb-1' : 'mt-1'"
-         class="absolute left-0 right-0 z-30 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-600 dark:bg-gray-800">
+         class="animate-pop absolute left-0 right-0 z-30 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-600 dark:bg-gray-800">
         <input type="text" x-model="search" x-ref="searchBox"
                placeholder="{{ $searchPlaceholder }}"
                class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm leading-5 text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400">

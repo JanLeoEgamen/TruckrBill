@@ -1,13 +1,13 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-09: 404 tests)
+php artisan test                      # all (baseline 2026-12-15: 557 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
 ```
 
-- PHPUnit 11, SQLite in-memory (`phpunit.xml`), `RefreshDatabase` per class. `phpunit.xml` forces SQLite, so `php artisan test` never touches the real database.
+- PHPUnit 11, SQLite in-memory (`phpunit.xml`), `RefreshDatabase` per class. `phpunit.xml` forces SQLite and ignores a cached config (`APP_CONFIG_CACHE` names a file that never exists), and `TestCase::createApplication()` stops the run if the database is anything but SQLite in memory: `RefreshDatabase` empties whatever it is pointed at.
 - `phpunit.xml` raises `memory_limit` to 512M **for tests only** (the whole suite in one process passes PHP's default 128 MB as it grows).
 - SQLite cannot show MySQL / MariaDB differences (strict grouping, self-rewriting timestamps, query plans) **or speed**: for new grouped SQL, compare results and time it on a **throwaway** MariaDB database. Never run `php artisan test` against one (`RefreshDatabase` wipes it).
 - **Windows:** running `php artisan test` while the dev server is up can fail with "rename(...storage/framework/views/...tmp) Access is denied"; set `VIEW_COMPILED_PATH` to another folder for the test run.
@@ -16,6 +16,7 @@ npm run test:browser                  # builds the assets, then the browser test
   - `superAdmin()` — user with every permission (seeds `PermissionSeeder`).
   - `userWith('view users', ...)` — user with exactly those permissions; use it for **403** cases.
   - `User::factory()->profileIncomplete()` — a Google sign-up that has not finished its profile; the plain factory user is complete.
+- `tests/Support/MakesTruckingData` — one depot, one trucker with a truck, two stores and their rates, and a `trip()` helper.
 - Tests that need an app name set it through `config`, not `.env` (a developer's `.env` such as `GOOGLE_CHAT_APP_NAME` must never leak into a test).
 - Tests that build PhpSpreadsheet books (none yet) must free them (`gc_collect_cycles()` in `tearDown`).
 
@@ -23,7 +24,7 @@ npm run test:browser                  # builds the assets, then the browser test
 
 `npm run test:browser` (`playwright.config.js`, specs in `tests/Browser/`) drives an installed **Chrome** (`BROWSER_CHANNEL=msedge` for Edge; no browser is downloaded) for what only a browser can show. Run it after changing `soft-nav.js`, a page script or a modal.
 
-- **Safety:** `support/serve.mjs` makes a `truckerbill-browser-run` folder in the system temp folder (or under `BROWSER_TEST_BASE`) that it empties at the start, with its own SQLite database, storage (cache, sessions, logs, uploads) and app key, and serves the app with Laravel's `server.php` router (`support/router.php`; `public/index.php` would return the JS files as HTML). **Every PHP entry point must get the app from `support/app.php`**, whose guard keeps the tests off any real database: never add a script that boots `bootstrap/app.php` itself. The storage folder must be its own, not only the database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
+- **Safety:** `support/serve.mjs` makes a `truckrbill-browser-run` folder in the system temp folder (or under `BROWSER_TEST_BASE`) that it empties at the start, with its own SQLite database, storage (cache, sessions, logs, uploads) and app key, and serves the app with Laravel's `server.php` router (`support/router.php`; `public/index.php` would return the JS files as HTML). **Every PHP entry point must get the app from `support/app.php`**, whose guard keeps the tests off any real database: never add a script that boots `bootstrap/app.php` itself. The storage folder must be its own, not only the database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
 - Data: `support/setup.php` (`migrate:fresh --seed`; roles *User manager* and *Auditor*; users `customer@example.com` and `manager@example.com`; fixtures are roles, users and permissions only). `support/test.js` holds the login helpers.
 - A new test should be seen to fail once (break the behaviour, run, restore).
 
@@ -34,7 +35,18 @@ npm run test:browser                  # builds the assets, then the browser test
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; the list holds only the pages the person may open |
+| `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
+| `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
+| `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
+| `master-data-panel.spec.js` | opening a list from the Master Data panel keeps the document and fades only the list; leaving Master Data fades the page |
+| `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
+| `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
+| `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
+| `trips-bulk.spec.js` | Selection mode (a card press ticks, *Cancel* forgets), *Select all*, the dialog and the bulk confirm, after a soft visit, and *Select all* across pages (`support/setup.php` makes the trips) |
+| `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
+| `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
+| `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
 
 **Not covered:** scroll restore and the full-load fallbacks of soft navigation, phone width and dark mode, the colour themes in a browser, Google sign-in (mocked at the PHP level only).
 
@@ -42,8 +54,21 @@ npm run test:browser                  # builds the assets, then the browser test
 
 | Area | Tests |
 |---|---|
+| Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
+| Rate rules and effective dates, upload checks and repeated rows, decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
+| Stop files: add, open, remove, type / size / count limits, per-action 403s, another company and another trip, a billed trip (browser: `stop-documents.spec.js`, unsaved answers stay) | `StopDocumentTest` |
+| Reporting an incident with photos, who is told, resolve / reopen, another company's 404, refused reports keep no file, per-action 403s, the permission migration; charges from a report (waiting, billed, carried to the next bill, who may add and see them); the report's GL account (kept, shown, preselected in *Add charge*, ignored without `adjust bills`) | `IncidentTest` |
+| Our own trucks: upload confirmed and priced from the salary matrix, helpers and extras, the pay form and its permissions, the three *after close* settings (summary page, billed, only shown), the settings, the spreadsheet import, the separate *Internal truckers* list and its permissions | `InternalTruckingTest` |
+| GL accounts: add, edit, delete, the charge dropdown, the copy kept on a charge, 403 without `edit masterlists` | `GlAccountTest` |
+| The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
+| Store sync (add and update, a blank keeps the old value, preview, nothing removed, a repeated number, seed first, an unreadable or empty list, 403, place names with ñ price the same) | `StoreSyncTest` |
+| Import from Excel: price lists (preview saves nothing, change against new start date, one bad row stores nothing, a wrong file) and record lists (own fleet company → crew → trucks, an empty cell keeps, bad rows, two of one name); every downloaded list goes back unchanged; 403s; in a browser `rate-import.spec.js` | `RateImportTest`, `SalaryRateImportTest`, `ListImportTest` |
+| Tax codes: the loaded list, permissions per action, add / edit / delete / add again, a code in use, the trucker's dropdowns, rates and names copied onto bills and into BOS, a trucker with a missing code | `TaxCodeTest` |
+| Truck types: the loaded list, add / delete / add again, a type in use, permissions, a trip keeping its type when the truck changes, reassigning, the audit trail naming the type | `TruckTypeTest` |
+| Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them; a truck type the list lacks is added once) | `MasterlistSeederTest` |
+| The Trucker role (cannot be given `view trips` / `view bills`, by a rename either; the seeder removes them; an account with no company is told why its lists are empty) | `TruckerRoleTest` |
 | Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
 | Customer role on sign-up (form and Google; adds without replacing, idempotent, works before the roles are seeded); sign-up rate limit (5 a minute and 30 an hour per IP, invalid attempts count) | `Auth/RegistrationTest`, `Auth/GoogleAuthTest` |
 | Google sign-in (off by default, button, redirect, create / link / returning user, refusals: unverified, deleted, other Google id, failed exchange; Google is mocked through Socialite's `Provider`) | `Auth/GoogleAuthTest` |
@@ -74,6 +99,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | No migration may add a timestamp column the server could rewrite on update (SQLite cannot show the bug itself) | `TimestampColumnTest` |
 | Markup contracts: soft navigation (`#page-root`, `data-soft-nav`, `asset-hash` meta, `<x-page-module>`, every `pages/*.js` ends in `export default`), table toolbar, table export menu, export confirmation, image viewer, page guides, page search | `SoftNavigationTest`, `TableToolbarTest`, `TableExportTest`, `ExportConfirmationTest`, `ImageViewerTest`, `ModuleGuideTest`, `QuickLinksTest` |
 | Users and Roles CRUD (validation, soft delete, per-action 403s) | covered by `PlatformSmokeTest` (gates) and `PrivilegeRulesTest` (rules); **no dedicated CRUD test yet** (known-issues Q1) |
+| Dashboard cards (each needs its permission and a trips permission, a trucker counts only their own, the calendar month, the data migrations; the money totals, the bill pipeline's order and waiting days, the 8 week trend, the served share and the per-company comparison) and the trip list filters (including that a trucker cannot filter to another company) | `DashboardTest`, `WorkFilterTest` |
 
 ## Rules for new work
 
@@ -82,5 +108,5 @@ npm run test:browser                  # builds the assets, then the browser test
 3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
 4. Use `Storage::fake('public')` for uploads.
 5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
-6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (12 today).
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (38 today).
 7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.

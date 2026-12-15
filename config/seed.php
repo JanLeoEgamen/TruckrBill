@@ -1,6 +1,6 @@
 <?php
 
-// What `php artisan db:seed` creates (database/seeders/UserSeeder.php).
+// What `php artisan db:seed` creates (database/seeders/).
 //
 // Read through config(), never env() in a seeder: once `config:cache` / `optimize` has run,
 // Laravel no longer loads .env and env() returns null outside the config files. After
@@ -16,5 +16,9 @@ return [
         'first_name' => env('SEED_OWNER_FIRST_NAME', 'Owner'),
         'last_name' => env('SEED_OWNER_LAST_NAME', 'Account'),
     ],
+
+    // The folder with truckrbill_masterlist.xlsx and "DIR LIST v2.xlsx" (MasterlistSeeder). The
+    // default is ignored by git. Set it to an empty value to seed no master data.
+    'masterlist_folder' => env('SEED_MASTERLIST_FOLDER', storage_path('app/private/masterlist')),
 
 ];

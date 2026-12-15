@@ -38,7 +38,101 @@ Role::createRole(['name' => 'Auditor'], $permissionIds(['view audit-logs']));
 $person('customer@example.com', 'Casey', Role::CUSTOMER);
 $person('manager@example.com', 'Morgan', 'User manager');
 
+// One trip waiting for an answer (toast-link.spec.js).
+$trucker = DB::table('truckers')->insertGetId(['code' => 'BRW', 'company_name' => 'Browser Trucking']);
+$type = DB::table('truck_types')->value('id');
+$truck = DB::table('trucks')->insertGetId(['plate_number' => 'BRW 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+$trip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->addDay()->toDateString(), 'depot_id' => DB::table('depots')->value('id') ?? DB::table('depots')->insertGetId(['name' => 'BROWSER DEPOT']),
+    'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
+// One price and one salary rate (rate-import.spec.js): downloaded and sent back.
+DB::table('rates')->insert([
+    'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'province' => 'Cavite',
+    'amount' => 4400, 'effective_date' => '2025-10-01', 'created_at' => now(), 'updated_at' => now(),
+]);
+
+DB::table('salary_rates')->insert([
+    'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'destination' => 'Cavite',
+    'driver_pay' => 750, 'crew_pay' => 500, 'effective_date' => '2025-10-01', 'created_at' => now(), 'updated_at' => now(),
+]);
+
+// Two more waiting trips, one without a rate, confirmed together (trips-bulk.spec.js).
+foreach ([2 => 4400, 3 => null] as $days => $rate) {
+    DB::table('trips')->insert([
+        'delivery_date' => now()->addDays($days)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+        'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => $rate,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// More than a page of waiting trips, older than the rest, for "Select all" (trips-bulk.spec.js).
+$paged = DB::table('trucks')->insertGetId(['plate_number' => 'PGE 2000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+foreach (range(1, 22) as $days) {
+    DB::table('trips')->insert([
+        'delivery_date' => now()->subDays($days + 7)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+        'truck_id' => $paged, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => 1000,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// Two bills waiting for their RFP number (bill-rfp.spec.js).
+foreach (['BRW000001', 'BRW000002'] as $number) {
+    DB::table('bills')->insert([
+        'number' => $number, 'trucker_id' => $trucker, 'status' => 'for_process', 'total' => 4312,
+        'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// A truck that is out, with one store (stop-documents.spec.js).
+$out = DB::table('trucks')->insertGetId(['plate_number' => 'DOC 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+$outTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => $out, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $outTrip, 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'BRW1', 'name' => 'Browser Store']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
+// Two stores waiting for a truck, and the one trip that can take them (stops-bulk.spec.js). Their
+// own depot, so that putting them on it reprices no other spec's trip.
+$bulkDepot = DB::table('depots')->insertGetId(['name' => 'BULK DEPOT']);
+DB::table('trips')->insert([
+    'delivery_date' => now()->addDays(5)->toDateString(), 'depot_id' => $bulkDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'BLK 3000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+foreach (['BLK1' => 'First Waiting Store', 'BLK2' => 'Second Waiting Store'] as $code => $name) {
+    DB::table('trip_stops')->insert([
+        'trip_id' => null, 'depot_id' => $bulkDepot, 'delivery_date' => now()->toDateString(),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// A third one at another depot: it cannot go along with the two.
+$otherDepot = DB::table('depots')->insertGetId(['name' => 'OTHER DEPOT']);
+DB::table('trips')->insert([
+    'delivery_date' => now()->addDays(6)->toDateString(), 'depot_id' => $otherDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'OTH 4000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => null, 'depot_id' => $otherDepot, 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
+    'trip' => $trip,
+    'outTrip' => $outTrip,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),
