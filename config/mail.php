@@ -113,4 +113,14 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    // The look of every email: resources/views/mail/truckrbill.blade.php (the CSS) and
+    // resources/views/vendor/mail (the frame: logo, name, footer).
+    'markdown' => [
+        'theme' => 'truckrbill',
+
+        'paths' => [
+            resource_path('views/vendor/mail'),
+        ],
+    ],
+
 ];

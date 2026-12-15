@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 557 tests)
+php artisan test                      # all (baseline 2026-12-15: 560 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -67,7 +67,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Import from Excel: price lists (preview saves nothing, change against new start date, one bad row stores nothing, a wrong file) and record lists (own fleet company → crew → trucks, an empty cell keeps, bad rows, two of one name); every downloaded list goes back unchanged; 403s; in a browser `rate-import.spec.js` | `RateImportTest`, `SalaryRateImportTest`, `ListImportTest` |
 | Tax codes: the loaded list, permissions per action, add / edit / delete / add again, a code in use, the trucker's dropdowns, rates and names copied onto bills and into BOS, a trucker with a missing code | `TaxCodeTest` |
 | Truck types: the loaded list, add / delete / add again, a type in use, permissions, a trip keeping its type when the truck changes, reassigning, the audit trail naming the type | `TruckTypeTest` |
-| Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them; a truck type the list lacks is added once) | `MasterlistSeederTest` |
+| Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them; a truck type the list lacks is added once; the salary matrix, also into an already seeded database) | `MasterlistSeederTest` |
 | The Trucker role (cannot be given `view trips` / `view bills`, by a rename either; the seeder removes them; an account with no company is told why its lists are empty) | `TruckerRoleTest` |
 | Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
 | Customer role on sign-up (form and Google; adds without replacing, idempotent, works before the roles are seeded); sign-up rate limit (5 a minute and 30 an hour per IP, invalid attempts count) | `Auth/RegistrationTest`, `Auth/GoogleAuthTest` |

@@ -11,7 +11,7 @@ Start with [CLAUDE.md](CLAUDE.md) (commands, conventions, traps) and [docs/READM
 ```
 composer install && npm install
 cp .env.example .env && php artisan key:generate
-php artisan migrate --seed          # the owner from SEED_OWNER_* in .env; master data if the spreadsheets are there
+php artisan migrate --seed          # the owner from SEED_OWNER_* in .env; master data and salary matrix if the spreadsheets are there
 php artisan storage:link
 php artisan truckrbill:import <folder>   # load / update the master data from the two Excel files by hand
 # then, to bring the stores up to date: set ITEMS_DB_* in .env and press Master Data -> Stores -> Sync
