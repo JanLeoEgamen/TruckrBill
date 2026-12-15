@@ -1,8 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="mx-auto max-w-[60rem]">
-            <x-page-header title="{{ __('System Configuration') }}" />
-        </div>
+        <x-page-header title="{{ __('System Configuration') }}" />
     </x-slot>
 
     @php
@@ -19,7 +17,7 @@
         ];
     @endphp
 
-    <div class="container mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+    <div class="container mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {{--
             One form for the whole page. The settings are grouped into tabs (resources/js/pages/settings.js shows
             one panel at a time and keeps the URL hash), but every panel stays in the form, so Save sends them all.
@@ -73,7 +71,7 @@
                                        class="{{ $input }}">
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Logo')" for="app-logo" stacked
+                            <x-settings.field :label="__('Logo')" for="app-logo"
                                 :hint="__('JPG, PNG or WebP, up to 2 MB.')"
                                 :detail="__('A square picture with a transparent background works best: it is shown small, in the menu and on light and dark panels.')">
                                 <div class="flex flex-wrap items-center gap-4">
@@ -132,7 +130,7 @@
                                 {{-- The name of the picked theme, kept up to date by settings.js. --}}
                                 <p data-theme-name class="mt-3 text-sm font-medium text-gray-700 dark:text-gray-200">{{ $themes[$themeAccent] ?? '' }}{{ $themeAccent === $themeDefault ? ' (' . __('default') . ')' : '' }}</p>
 
-                                <select name="theme_accent" id="theme-accent" @disabled(! $canEdit) tabindex="-1" aria-hidden="true" class="sr-only">
+                                <select name="theme_accent" id="theme-accent" @disabled(! $canEdit) tabindex="-1" aria-hidden="true" class="sr-only" data-select-menu="off">
                                     @foreach ($themes as $slug => $label)
                                         <option value="{{ $slug }}" @selected($slug === $themeAccent)>{{ __($label) }}{{ $slug === $themeDefault ? ' (' . __('default') . ')' : '' }}</option>
                                     @endforeach

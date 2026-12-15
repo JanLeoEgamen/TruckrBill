@@ -31,7 +31,8 @@ const CHEVRON = '<svg class="h-4 w-4 shrink-0 text-gray-500 transition-transform
 const CHECK = '<svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>';
 
 export function enhanceSelect(select) {
-    if (!select || select.dataset.menuReady) {
+    // data-select-menu="off": a select that only carries a value for another picker and stays hidden.
+    if (!select || select.dataset.menuReady || select.dataset.selectMenu === 'off') {
         return;
     }
 
