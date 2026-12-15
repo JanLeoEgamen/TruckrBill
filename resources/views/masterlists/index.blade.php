@@ -46,7 +46,7 @@
         @endisset
 
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
-            <x-ui.table-toolbar :export-title="__($definition['title'])" :views="[]" :sorts="$sorts">
+            <x-ui.table-toolbar :export-title="__($definition['title'])" :sorts="$sorts">
                 @foreach ($filters as $name => $filter)
                     <x-ui.filter-field :label="__($filter['label'])">
                         <select data-filter="{{ $name }}" class="work-input pr-10">

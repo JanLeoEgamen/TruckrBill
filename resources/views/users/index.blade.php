@@ -34,7 +34,7 @@
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
             {{-- Search, sort and the filter (resources/js/ui/table-toolbar.js). The filter narrows the feed
                  in the browser (no request); it is read by resources/js/pages/users.js. --}}
-            <x-ui.table-toolbar :export-title="__('Users')" :views="[]" :sorts="[
+            <x-ui.table-toolbar :export-title="__('Users')" :sorts="[
                 [__('Name: A to Z'), 1, 'asc'],
                 [__('Name: Z to A'), 1, 'desc'],
                 [__('Email: A to Z'), 2, 'asc'],

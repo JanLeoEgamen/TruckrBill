@@ -25,7 +25,7 @@ $masterlist = fn (string $title, string $add, string $example, string $detail, a
     'steps' => [
         ['Find a record', 'Type in the search box to narrow the list. The buttons beside it sort, filter and download it.', 'Edit', ['list', $example, 'row', [$example . '|' . $detail], null], 'edit masterlists'],
         ['Add a new one', 'Press the add button, fill in the form and save. It can be used right away.', $add, ['form', $add, null, ['Name|' . $example], 'Saved'], 'edit masterlists'],
-        ['Look something up', 'Type a name or a code in the search box. The tabs above the list switch between the other lists.', 'Search', ['list', $example, 'top', [$example . '|' . $detail], null]],
+        ['Look something up', 'Type a name or a code in the search box. The tabs above the list switch between the other lists. On a computer or tablet, Card shows them as cards instead of rows.', 'Search', ['list', $example, 'top', [$example . '|' . $detail], null]],
         ...$extra,
     ],
 ];
@@ -126,7 +126,7 @@ return [
     'tax-codes.index' => [
         'title' => 'Tax Codes',
         'steps' => [
-            ['What these are', 'Each trucker has a VAT code and a withholding tax code. Their bills take the rates of those codes.', 'Search', ['list', 'VATINP', 'top', ['VATINP-S|12%', 'VATIX|0%'], null]],
+            ['What these are', 'Each trucker has a VAT code and a withholding tax code. Their bills take the rates of those codes. On a computer or tablet, Card shows them as cards instead of rows.', 'Search', ['list', 'VATINP', 'top', ['VATINP-S|12%', 'VATIX|0%'], null]],
             ['Add a code', 'Press the add button, pick the type, type the code and its rate, and save.', 'Add tax code', ['form', 'Add tax code', null, ['Code|WI160', 'Rate (%)|2'], 'Saved'], 'edit settings'],
             ['Change a rate', 'Press Edit and type the new rate. Bills made from then on use it. Bills that exist stay as they are.', 'Edit', ['list', 'WC160', 'row', ['WC160|2%'], null], 'edit settings'],
         ],
@@ -137,7 +137,7 @@ return [
         'steps' => [
             ['Create a role', 'Name it after the job, for example Support. A role is a bundle of permissions you can give to many people.', 'Add Role', ['form', 'Create Role', null, ['Role Name|Support'], null], 'create roles'],
             ['Tick its permissions', 'Choose exactly what its people may do, and nothing more. You can only give access that you have yourself.', 'Create Role', ['card', 'Permissions', null, ['view users|✓', 'edit users|✓', 'view audit-logs|✓'], 'Role created'], 'create roles'],
-            ['Review a role', 'See what a role allows and how many users hold it. Protected roles are locked and cannot be changed.', 'View', ['list', 'All roles', 'row', ['Support|2 users', 'Customer|140 users'], null]],
+            ['Review a role', 'See what a role allows and how many users hold it. Protected roles are locked and cannot be changed. On a computer or tablet, Card shows them as cards instead of rows.', 'View', ['list', 'All roles', 'row', ['Support|2 users', 'Customer|140 users'], null]],
         ],
     ],
 
@@ -147,7 +147,7 @@ return [
             ['Add a user', 'Enter their name, email and a password.', 'Add User', ['form', 'Create User', null, ['First Name|Maria', 'Email|maria@example.com', 'Password|••••••••••'], null], 'create users'],
             ['Give them a role', 'Pick at least one role. A user without a role cannot open any page that needs a permission.', 'Create User', ['card', 'Select roles', null, ['Customer|✓', 'Support|'], 'User created'], 'create users'],
             ['Invite by email', 'Enter an address and pick a role, add another row for each person, then send. Each gets a one-time link to sign up with that role. Unused invites are listed below, to resend or cancel.', 'Invite', ['form', 'Invite People', null, ['Email address|maria@example.com', 'Role|Customer'], 'Invite sent'], 'create users'],
-            ['Find someone', 'Search by name or email, or filter by role to see who holds it.','All roles', ['list', 'maria', 'top', ['Maria Santos|Customer', 'Mario Cruz|Support'], null]],
+            ['Find someone', 'Search by name or email, or filter by role to see who holds it. On a computer or tablet, Card shows them as cards instead of rows.','All roles', ['list', 'maria', 'top', ['Maria Santos|Customer', 'Mario Cruz|Support'], null]],
             ['Change an account', 'Edit details, reset a password or change roles. You cannot change your own roles, so nobody can promote themselves.', 'Edit', ['list', 'maria', 'row', ['Maria Santos|Customer'], null], 'edit users'],
         ],
     ],

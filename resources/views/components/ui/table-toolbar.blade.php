@@ -56,7 +56,8 @@
         @endif
 
         @if (count($views) > 1)
-            <div class="inline-flex rounded-full border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-700" role="group" aria-label="{{ __('View mode') }}">
+            {{-- Not on a phone: rows are always cards there. --}}
+            <div class="hidden rounded-full border border-gray-200 bg-gray-50 p-1 sm:inline-flex dark:border-gray-600 dark:bg-gray-700" role="group" aria-label="{{ __('View mode') }}">
                 @foreach ($views as $view)
                     <button type="button" data-view-mode="{{ $view }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" class="{{ $tab }}">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icons[$view]['path'] }}" /></svg>

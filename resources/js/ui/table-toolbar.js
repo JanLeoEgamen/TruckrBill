@@ -1,13 +1,32 @@
 import { enhanceSelects } from './select-menu.js';
 import { panelIsOpen, setPanel } from './panel.js';
 
-// The width under which app.css draws each row as a card.
+// The width under which every row is a card, whichever view was picked.
 const onPhone = () => window.matchMedia('(max-width: 639px)').matches;
 
+// Table or Card, remembered per list. Storage can be blocked or full: the view then lasts the visit.
+const viewKey = (table) => 'truckrbill-view:' + (table.table().node().dataset.endpoint || window.location.pathname);
+
+const readView = (key) => {
+    try {
+        return window.localStorage.getItem(key) === 'card' ? 'card' : 'table';
+    } catch (error) {
+        return 'table';
+    }
+};
+
+const saveView = (key, view) => {
+    try {
+        window.localStorage.setItem(key, view);
+    } catch (error) {
+        // Nothing to do: the choice still applies to this visit.
+    }
+};
+
 /**
- * On a phone each row is a card (app.css, `.dt-cards`) and the header row is not shown, so every cell
- * carries its column's name. A `<th data-no-export>` is not data: "#" is left out of the card and the
- * buttons get its foot.
+ * A card (app.css, `.dt-cards`) has no header row, so every cell carries its column's name. A
+ * `<th data-no-export>` is not data: "#" is left out of the card and the buttons get its foot.
+ * The cells are labelled in both views, so switching needs no redraw.
  */
 function labelCells(table) {
     const node = table.table().node();
@@ -34,22 +53,52 @@ function labelCells(table) {
         }
     };
 
-    node.classList.add('dt-cards');
     table.on('draw', label);
     label();
 }
 
 /**
+ * The Table / Card tabs of the toolbar. A phone always shows cards (the tabs are hidden there), so the
+ * picked view comes back when the window is widened.
+ */
+function viewModes(table, root) {
+    const node = table.table().node();
+    const tabs = [...root.querySelectorAll('[data-view-mode]')];
+    const key = viewKey(table);
+    let chosen = tabs.length ? readView(key) : 'table';
+
+    const apply = () => {
+        node.classList.toggle('dt-cards', chosen === 'card' || onPhone());
+
+        for (const tab of tabs) {
+            tab.setAttribute('aria-pressed', tab.dataset.viewMode === chosen ? 'true' : 'false');
+        }
+    };
+
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => {
+            chosen = tab.dataset.viewMode;
+            saveView(key, chosen);
+            apply();
+        });
+    }
+
+    // On `window`, so soft-nav.js removes it when the page is left.
+    window.addEventListener('resize', apply);
+    apply();
+}
+
+/**
  * Keeps a short table from collapsing: it is at least 5 or 10 rows tall (see `full` below), so the footer
  * jumps less when a page, a search or a filter shows few rows. The missing rows become space under it.
- * Not on a phone, where a row is a tall card and the space would be a screen of nothing.
+ * Not in the card view (or on a phone), where the space would be a screen of nothing.
  */
 function keepPageHeight(table) {
     const node = table.table().node();
     let rowHeight = 57; // used until a real row has been measured
 
     const fit = () => {
-        // Hidden (the card view): nothing to measure, the observer calls again when it shows.
+        // Hidden: nothing to measure, the observer calls again when it shows.
         if (!node.offsetHeight) {
             return;
         }
@@ -57,7 +106,7 @@ function keepPageHeight(table) {
         const rows = [...node.tBodies[0].rows];
         const empty = node.querySelector('td.dt-empty');
 
-        if (onPhone()) {
+        if (node.classList.contains('dt-cards')) {
             node.style.marginBottom = '0px';
 
             if (empty) {
@@ -90,7 +139,7 @@ function keepPageHeight(table) {
 }
 
 /**
- * The toolbar above a table: search, Sort and Filter.
+ * The toolbar above a table: the Table / Card view, search, Sort and Filter.
  *
  * The markup is <x-ui.table-toolbar> (resources/views/components/ui/table-toolbar.blade.php).
  * A page script creates its DataTable with the table's own search box switched off
@@ -114,6 +163,7 @@ export function initTableToolbar(table, root = document.querySelector('[data-tab
     }
 
     labelCells(table);
+    viewModes(table, root);
     keepPageHeight(table);
 
     const search = root.querySelector('[data-table-search]');
