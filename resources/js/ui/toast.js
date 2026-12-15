@@ -8,7 +8,8 @@
  * The look follows the theme (docs/frontend.md): a white rounded card that floats on the
  * paper, a round status icon (ink for success, red for an error, amber for a warning,
  * like the status dots elsewhere), a round outlined close button, and a thin bar that
- * runs down while the toast waits to go. The text is the only thing that varies.
+ * runs down while the toast waits to go. The text is the only thing that varies, plus an
+ * optional button under it that goes to another page (`link`: {label, url}).
  *
  * Built to be noticed, not to nag:
  *   - it stays long enough to read (errors and warnings longer than successes), and the
@@ -44,7 +45,7 @@ let nextSlot = 0;
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-export function showToast(message, type = 'success') {
+export function showToast(message, type = 'success', link = null) {
     if (!message) {
         return;
     }
@@ -56,9 +57,9 @@ export function showToast(message, type = 'success') {
     nextSlot = slot + GAP_MS;
 
     if (slot > now) {
-        setTimeout(() => render(message, type), slot - now);
+        setTimeout(() => render(message, type, link), slot - now);
     } else {
-        render(message, type);
+        render(message, type, link);
     }
 }
 
@@ -90,7 +91,7 @@ export function showReloadToast() {
     }
 }
 
-function render(message, type) {
+function render(message, type, link) {
     const kind = TONES[type] ? type : 'success';
 
     let host = document.getElementById('truckrbill-toast-host');
@@ -112,6 +113,7 @@ function render(message, type) {
     const existing = live.find((toast) => toast.dataset.message === message);
 
     if (existing) {
+        setLink(existing, link);
         startCountdown(existing);
 
         return;
@@ -133,13 +135,16 @@ function render(message, type) {
     toast.innerHTML = '<span data-icon class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full ' + TONES[kind].icon + '">'
         + '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[kind] + '</svg>'
         + '</span>'
-        + '<p data-text class="min-w-0 flex-1 text-sm font-medium leading-snug text-gray-900 dark:text-white"></p>'
+        + '<div data-body class="min-w-0 flex-1">'
+        + '<p data-text class="text-sm font-medium leading-snug text-gray-900 dark:text-white"></p>'
+        + '</div>'
         + '<button type="button" data-close aria-label="Dismiss" class="shrink-0 rounded-full border border-gray-200 p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white dark:focus:ring-gray-600">'
         + '<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>'
         + '</button>'
         + '<span class="absolute inset-x-0 bottom-0 h-0.5 bg-gray-100 dark:bg-gray-700" aria-hidden="true"><span data-bar class="block h-full origin-left ' + TONES[kind].bar + '"></span></span>';
 
     toast.querySelector('[data-text]').textContent = message;
+    setLink(toast, link);
     toast.addEventListener('click', () => dismiss(toast));
 
     // Reading time: the countdown stands still while the toast is being looked at.
@@ -155,6 +160,25 @@ function render(message, type) {
     host.appendChild(toast);
 
     startCountdown(toast);
+}
+
+// The toast's button: a real link, which ui/soft-nav.js follows without a reload (`data-soft-nav`,
+// the toasts are outside the page area). Pressing it closes the toast, like any other click on it.
+function setLink(toast, link) {
+    toast.querySelector('[data-link]')?.remove();
+
+    if (!link) {
+        return;
+    }
+
+    const button = document.createElement('a');
+
+    button.dataset.link = '';
+    button.dataset.softNav = '';
+    button.href = link.url;
+    button.textContent = link.label;
+    button.className = 'mt-2 inline-flex rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-gray-600';
+    toast.querySelector('[data-body]').append(button);
 }
 
 // Fade the toast out and fold its height away, then take it away.

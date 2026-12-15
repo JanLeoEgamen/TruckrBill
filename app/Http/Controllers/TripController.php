@@ -82,7 +82,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt((int) $id, ['pending'], function () use ($request, $id) {
             Trip::update((int) $id, ['status' => 'confirmed', 'confirmed_by' => $request->user()->id, 'confirmed_at' => now(), 'reason' => null]);
-        }, 'Trip confirmed.');
+        }, 'Trip confirmed.', link: fn () => $this->toTrips($request));
     }
 
     public function decline(Request $request, $id)
@@ -94,7 +94,7 @@ class TripController extends Controller implements HasMiddleware
             Trip::update((int) $id, ['status' => 'declined', 'reason' => $reason, 'requested_rate' => null]);
             // Kept apart: reassigning the trip wipes who declined it.
             DB::table('trip_declines')->insert(['trip_id' => $locked->id, 'trucker_id' => $locked->trucker_id, 'reason' => $reason, 'created_at' => now()]);
-        }, 'Trip declined.', fn () => $this->tellStaff($trip, 'trip_declined', 'declined a trip', $reason));
+        }, 'Trip declined.', fn () => $this->tellStaff($trip, 'trip_declined', 'declined a trip', $reason), fn () => $this->toTrips($request));
     }
 
     public function askRate(Request $request, $id)
@@ -107,7 +107,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt((int) $id, ['pending'], function () use ($id, $validated) {
             Trip::update((int) $id, ['status' => 'rate_requested'] + $validated);
-        }, 'Your rate request was sent.', fn () => $this->tellStaff($trip, 'trip_rate_requested', 'asked for another rate', $validated['reason']));
+        }, 'Your rate request was sent.', fn () => $this->tellStaff($trip, 'trip_rate_requested', 'asked for another rate', $validated['reason']), fn () => $this->toTrips($request));
     }
 
     /* -------- Logistics -------- */
@@ -174,7 +174,7 @@ class TripController extends Controller implements HasMiddleware
         return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $reason) {
             Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
             DB::table('trip_stops')->where('trip_id', (int) $id)->update(['trip_id' => null, 'updated_at' => now()]);
-        }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'));
+        }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toWaitingStops($request));
     }
 
     /* -------- Stops -------- */
@@ -215,7 +215,7 @@ class TripController extends Controller implements HasMiddleware
             }
 
             Trip::reprice((int) $id);
-        }, 'Stop removed. It is waiting for a truck.');
+        }, 'Stop removed. It is waiting for a truck.', link: fn () => $this->toWaitingStops($request));
     }
 
     public function unassigned(Request $request)
@@ -248,7 +248,7 @@ class TripController extends Controller implements HasMiddleware
             }
 
             Trip::reprice((int) $trip->id);
-        }, 'Stop put on the trip.');
+        }, 'Stop put on the trip.', link: fn () => $this->toTrip($request, $tripId));
     }
 
     /* -------- The depot -------- */
@@ -275,7 +275,7 @@ class TripController extends Controller implements HasMiddleware
             }
 
             Trip::update((int) $id, ['status' => 'dispatched', 'signature_path' => $path, 'dispatched_by' => $request->user()->id, 'dispatched_at' => now()]);
-        }, 'Truck dispatched.');
+        }, 'Truck dispatched.', link: fn () => $this->toTrips($request));
 
         if (DB::table('trips')->where('id', (int) $id)->value('signature_path') !== $path) {
             Storage::disk('local')->delete($path);
@@ -328,7 +328,7 @@ class TripController extends Controller implements HasMiddleware
             }
 
             Trip::update((int) $id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now()]);
-        }, 'Trip closed. It is ready for billing.');
+        }, 'Trip closed.', link: fn () => $this->afterClosing($request, (int) $id));
     }
 
     /* -------- Helpers -------- */
@@ -372,8 +372,32 @@ class TripController extends Controller implements HasMiddleware
         return $trip;
     }
 
+    private function toTrips(Request $request): ?array
+    {
+        return $this->toastLink($request, ['view trips', 'confirm trips'], 'View trips', route('trips.index'));
+    }
+
+    private function toTrip(Request $request, int $id): ?array
+    {
+        return $this->toastLink($request, ['view trips', 'confirm trips'], 'View trip', route('trips.show', $id));
+    }
+
+    private function toWaitingStops(Request $request): ?array
+    {
+        return $this->toastLink($request, ['manage trips'], 'View waiting stops', route('trips.unassigned'));
+    }
+
+    // A backload waits for a new truck: whoever can give it one is taken there.
+    private function afterClosing(Request $request, int $id): ?array
+    {
+        $backload = DB::table('trip_stops')->where('trip_id', $id)->where('result', 'backload')->exists();
+
+        return ($backload ? $this->toWaitingStops($request) : null) ?? $this->toTrips($request);
+    }
+
     // Run a state change under a lock, tell people after it is saved, and go back to the page.
-    private function attempt(int $id, array $statuses, Closure $change, string $done, ?Closure $after = null): RedirectResponse
+    // `$link` gives the toast's button (Controller::toastLink), asked only when the change was saved.
+    private function attempt(int $id, array $statuses, Closure $change, string $done, ?Closure $after = null, ?Closure $link = null): RedirectResponse
     {
         try {
             Trip::change($id, $statuses, $change);
@@ -385,7 +409,7 @@ class TripController extends Controller implements HasMiddleware
             $after();
         }
 
-        return back()->with('success', $done);
+        return back()->with('success', $done)->with('toast_link', $link ? $link() : null);
     }
 
     private function tellStaff(object $trip, string $type, string $what, string $reason): void

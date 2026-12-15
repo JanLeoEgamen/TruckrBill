@@ -581,7 +581,9 @@ const flash = (doc) => {
     const note = doc.querySelector('[data-flash]');
 
     if (note) {
-        showToast(note.dataset.message, ['success', 'error'].includes(note.dataset.flash) ? note.dataset.flash : 'warning');
+        const { message, flash: type, linkLabel, linkUrl } = note.dataset;
+
+        showToast(message, ['success', 'error'].includes(type) ? type : 'warning', linkUrl ? { label: linkLabel, url: linkUrl } : null);
     }
 };
 

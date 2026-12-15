@@ -42,6 +42,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `master-data-panel.spec.js` | opening a list from the Master Data panel keeps the document and fades only the list; leaving Master Data fades the page |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
+| `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
 
 **Not covered:** scroll restore and the full-load fallbacks of soft navigation, phone width and dark mode, the colour themes in a browser, Google sign-in (mocked at the PHP level only).

@@ -7,6 +7,8 @@
     $error   = session('error');
     $warning = session('warning');
     $info    = session('info');
+    // {label, url}: a button that leads on from the message (Controller::toastLink).
+    $link    = session('toast_link');
 
     $show    = $success || $error || $warning || $info;
     $message = $success ?? $error ?? $warning ?? $info;
@@ -52,6 +54,7 @@
          aria-live="polite"
          data-flash="{{ $type }}"
          data-message="{{ $message }}"
+         @if ($link) data-link-label="{{ $link['label'] }}" data-link-url="{{ $link['url'] }}" @endif
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-x-6"
          x-transition:enter-end="opacity-100 translate-x-0"
@@ -66,6 +69,10 @@
             <div class="min-w-0 flex-1">
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ $title }}</h3>
                 <div class="mt-1 text-sm text-gray-700 dark:text-gray-200">{{ $message }}</div>
+                @if ($link)
+                    <a href="{{ $link['url'] }}" data-soft-nav @click="show = false"
+                       class="mt-2 inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-gray-400">{{ $link['label'] }}</a>
+                @endif
             </div>
 
             <button type="button"

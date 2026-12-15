@@ -107,6 +107,14 @@ class BillingFlowTest extends TestCase
         $this->actingAs($trucker)->get(route('dashboard'))->assertOk();
     }
 
+    public function test_the_message_after_a_bill_step_links_to_the_bills(): void
+    {
+        $billId = $this->billedTrip(1000);
+
+        $this->actingAs($this->person('Trucker', $this->truckerId))->post(route('bills.confirm', $billId))
+            ->assertSessionHas('toast_link', ['label' => 'View bills', 'url' => route('bills.index')]);
+    }
+
     public function test_monday_to_wednesday_deliveries_are_billed_the_following_wednesday(): void
     {
         $this->assertSame(['2026-12-03', '2026-12-06'], $this->period());

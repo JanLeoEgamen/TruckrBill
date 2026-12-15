@@ -123,6 +123,30 @@ class TripTest extends TestCase
         $this->assertSame('confirmed', DB::table('trips')->value('status'));
     }
 
+
+    public function test_the_message_after_an_action_offers_the_next_page_only_to_who_may_open_it(): void
+    {
+        $tripId = $this->trip();
+        $this->actingAs($this->userWith('view trips', 'confirm trips'));
+
+        $this->from(route('trips.show', $tripId))->post(route('trips.confirm', $tripId))
+            ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
+        // The page it lands on draws the button, and hands it to the in-place toast.
+        $this->get(route('trips.show', $tripId))
+            ->assertSee('data-link-url="' . route('trips.index') . '"', false)
+            ->assertSee('data-link-label="View trips"', false);
+
+        // Cancelling frees the stores: only someone who can open the waiting list is sent there.
+        $this->actingAs($this->userWith('view trips', 'manage trips'))->post(route('trips.cancel', $tripId), ['reason' => 'No truck'])
+            ->assertSessionHas('toast_link', ['label' => 'View waiting stops', 'url' => route('trips.unassigned')]);
+
+        $dispatched = $this->trip(['status' => 'dispatched']);
+        $stopId = DB::table('trip_stops')->insertGetId([
+            'trip_id' => $dispatched, 'store_id' => DB::table('stores')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))->post(route('trips.close', $dispatched), ['results' => [$stopId => 'backload']])
+            ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
+    }
     public function test_every_trip_action_needs_its_permission(): void
     {
         $tripId = $this->trip();

@@ -35,6 +35,13 @@ abstract class Controller
         ]);
     }
 
+    // The button of a toast that leads on from what was just done: flash it as `toast_link` beside
+    // the message (components/ui/notification). Null = this person may not open that page.
+    protected function toastLink(Request $request, array $permissions, string $label, string $url): ?array
+    {
+        return $request->user()->canAny($permissions) ? ['label' => $label, 'url' => $url] : null;
+    }
+
     // Failure response for the AJAX forms: {status, message}, with the HTTP code.
     protected function errorResponse(string $message, int $status = 422): JsonResponse
     {

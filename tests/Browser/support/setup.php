@@ -38,7 +38,18 @@ Role::createRole(['name' => 'Auditor'], $permissionIds(['view audit-logs']));
 $person('customer@example.com', 'Casey', Role::CUSTOMER);
 $person('manager@example.com', 'Morgan', 'User manager');
 
+// One trip waiting for an answer (toast-link.spec.js).
+$trucker = DB::table('truckers')->insertGetId(['code' => 'BRW', 'company_name' => 'Browser Trucking']);
+$type = DB::table('truck_types')->value('id');
+$truck = DB::table('trucks')->insertGetId(['plate_number' => 'BRW 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+$trip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->addDay()->toDateString(), 'depot_id' => DB::table('depots')->value('id') ?? DB::table('depots')->insertGetId(['name' => 'BROWSER DEPOT']),
+    'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
+    'trip' => $trip,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),

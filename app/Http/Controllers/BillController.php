@@ -116,7 +116,14 @@ class BillController extends Controller implements HasMiddleware
             $message .= ' ' . $result['older'] . ' trip(s) delivered before ' . $from->format('M j') . ' are still not billed.';
         }
 
-        return redirect()->route('bills.index')->with($count ? 'success' : 'info', $message);
+        // The button goes to what kept trips out of the run: a missing tax code first (a whole trucker).
+        $link = match (true) {
+            $result['no_code'] !== [] => $this->toastLink($request, ['view masterlists'], 'View truckers', route('truckers.index')),
+            $result['no_rate'] > 0 => $this->toastLink($request, ['view trips'], 'View trips without a rate', route('trips.index', ['rate' => 'none'])),
+            default => null,
+        };
+
+        return redirect()->route('bills.index')->with($count ? 'success' : 'info', $message)->with('toast_link', $link);
     }
 
     // One button of the bill page.
@@ -200,7 +207,8 @@ class BillController extends Controller implements HasMiddleware
                 $reason ?: $bill->company_name, route('bills.show', $bill->id, false), (int) $bill->id);
         }
 
-        return back()->with('success', 'Bill ' . $bill->number . ' is now: ' . BillFlow::STATUSES[$definition['to']] . '.');
+        return back()->with('success', 'Bill ' . $bill->number . ' is now: ' . BillFlow::STATUSES[$definition['to']] . '.')
+            ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')));
     }
 
     /* -------- Fixing a returned bill -------- */
@@ -224,7 +232,7 @@ class BillController extends Controller implements HasMiddleware
             DB::table('trips')->where('id', $row->id)->update(['bill_id' => null, 'updated_at' => now()]);
             Bill::addEvent((int) $id, $request->user()->id, 'Trip removed', 'returned',
                 substr($row->delivery_date, 0, 10) . ', ' . number_format((float) $row->rate, 2));
-        }, 'Trip removed. It can be billed again.');
+        }, 'Trip removed. It can be billed again.', $this->toastLink($request, ['view trips'], 'View trip', route('trips.show', (int) $trip)));
     }
 
     public function adjustment(Request $request, $id)
@@ -283,7 +291,7 @@ class BillController extends Controller implements HasMiddleware
     }
 
     // A change to a returned bill, then its amounts again.
-    private function edit(int $id, Closure $change, string $done): RedirectResponse
+    private function edit(int $id, Closure $change, string $done, ?array $link = null): RedirectResponse
     {
         try {
             Bill::change($id, ['returned'], function () use ($id, $change) {
@@ -294,6 +302,6 @@ class BillController extends Controller implements HasMiddleware
             return back()->withErrors(['bill' => $violation->getMessage()]);
         }
 
-        return back()->with('success', $done);
+        return back()->with('success', $done)->with('toast_link', $link);
     }
 }
