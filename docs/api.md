@@ -28,7 +28,7 @@ A module added later documents its endpoints in its own section below, in the sa
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`); tax rates are on the [Tax codes](#tax-codes--view-settings-page-and-feed-edit-settings-the-rest) page). Read only (no Save button) without `edit settings`. |
+| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`), and for our own trucks `internal_after_close` (`summary` / `bill` / `show`), the pay period of the summary `internal_pay_period` (`weekly` / `biweekly` / `monthly`) with `internal_pay_weekday` (1 to 7), `internal_pay_anchor` (`Y-m-d`) and `internal_pay_month_day` (1 to 28), `internal_driver_allowance`, `internal_crew_allowance` (0 to 99999), `internal_backload_deduction` (percent, 0 to 100); tax rates are on the [Tax codes](#tax-codes--view-settings-page-and-feed-edit-settings-the-rest) page). Read only (no Save button) without `edit settings`. |
 | `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` / `google_chat_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
 
 ## Notifications — no permission (every query is scoped to the signed-in user)
@@ -87,7 +87,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `GET /schedule` `` | Upload page. `?preview=<token>` shows the checked rows of an uploaded file. |
 | `` `GET /schedule/template` `` | CSV template download. |
 | `` `POST /schedule/preview` `` | `file` (CSV, ≤ 2 MB, ≤ 2000 rows; needs `delivery_date`, `depot`, `plate_number`, `store_code`). Saves nothing: the rows are cached one hour per user. Repeated rows of one store are combined. |
-| `` `POST /schedule` `` | `token`. Re-checks, then saves every trip, or nothing when any row has a problem. Tells each trucker. |
+| `` `POST /schedule` `` | `token`. Re-checks, then saves every trip, or nothing when any row has a problem. Tells each outside trucker; a trip on an *Internal* trucker's truck is saved as *Confirmed* and priced from the salary matrix. |
 
 ## Trips
 
@@ -100,8 +100,8 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. Also logged in `trip_declines`, which a later reassign leaves alone. |
 | `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate`, `reason`. From *Pending*. |
 | `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
-| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill. |
-| `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. |
+| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill, and on our own trucks (use `pay`). |
+| `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. To an *Internal* truck: *Confirmed*, priced from the salary matrix. |
 | `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
@@ -109,7 +109,15 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
 | `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
-| `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. |
+| `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. On our own truck the *after close* setting is copied onto the trip (`pay_mode`). |
+| `` `POST /trips/{id}/pay` `` | `manage trips` or `dispatch trips` | Our own trucks only, not once billed or cancelled: `driver_id` (a driver of that trucker), `helper`, `allowance`, `backload_refused` (both `0` / `1`; left out = off), and with `manage trips` `driver_pay` + `crew_pay` (ignored otherwise). |
+
+## Crew pay — permission `view crew-pay`
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /crew-pay` `` | Pay per driver and helper of the closed internal trips marked for the pay summary. `from` / `to` (delivery dates) and `period` (`weekly` / `biweekly` / `monthly`, else the setting); without `from` the last pay period that is over, without `to` the end of the period that holds `from`. |
+| `` `GET /crew-pay/download` `` | The same days as an Excel file. |
 
 ## Incidents
 
@@ -165,15 +173,21 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | List | Endpoints |
 |---|---|
 | Truckers | `` `GET /truckers` `` · `` `POST /truckers` `` · `` `GET /truckers/{id}/edit` `` · `` `PUT /truckers/{id}` `` · `` `DELETE /truckers/{id}` `` |
+| Internal truckers | `` `GET /internal-truckers` `` · `` `POST /internal-truckers` `` · `` `GET /internal-truckers/{id}/edit` `` · `` `PUT /internal-truckers/{id}` `` · `` `DELETE /internal-truckers/{id}` `` |
 | Trucks | `` `GET /trucks` `` · `` `POST /trucks` `` · `` `GET /trucks/{id}/edit` `` · `` `PUT /trucks/{id}` `` · `` `DELETE /trucks/{id}` `` |
 | Drivers and crew | `` `GET /drivers` `` · `` `POST /drivers` `` · `` `GET /drivers/{id}/edit` `` · `` `PUT /drivers/{id}` `` · `` `DELETE /drivers/{id}` `` |
 | Stores (paged by the server) | `` `GET /stores` `` · `` `POST /stores` `` · `` `GET /stores/{id}/edit` `` · `` `PUT /stores/{id}` `` · `` `DELETE /stores/{id}` `` |
 | Rates (paged by the server) | `` `GET /rates` `` · `` `POST /rates` `` · `` `GET /rates/{id}/edit` `` · `` `PUT /rates/{id}` `` · `` `DELETE /rates/{id}` `` |
+| Salary matrix (paged by the server) | `` `GET /salary-rates` `` · `` `POST /salary-rates` `` · `` `GET /salary-rates/{id}/edit` `` · `` `PUT /salary-rates/{id}` `` · `` `DELETE /salary-rates/{id}` `` |
 | Depots | `` `GET /depots` `` · `` `POST /depots` `` · `` `GET /depots/{id}/edit` `` · `` `PUT /depots/{id}` `` · `` `DELETE /depots/{id}` `` |
 | GL accounts | `` `GET /gl-accounts` `` · `` `POST /gl-accounts` `` · `` `GET /gl-accounts/{id}/edit` `` · `` `PUT /gl-accounts/{id}` `` · `` `DELETE /gl-accounts/{id}` `` |
 | Truck types | `` `GET /truck-types` `` · `` `POST /truck-types` `` · `` `GET /truck-types/{id}/edit` `` · `` `PUT /truck-types/{id}` `` · `` `DELETE /truck-types/{id}` `` |
 
 Trucks and rates post `truck_type_id` (required; an id of a truck type that is not deleted, else 422). A truck type has one field, `name` (unique, stored upper case); one that trucks, rates or trips use cannot be deleted (422), and adding a deleted name again brings it back.
+
+A salary rate posts `depot_id`, `truck_type_id`, `destination` (≤ 100), `driver_pay`, `crew_pay` (≥ 0) and `effective_date`.
+
+*Truckers* and *Internal truckers* share the `truckers` table: each list shows, edits and deletes only its own (another's id is a 404). `fleet` is `Outside` or `Internal`; left out or empty it takes the list's own, and sending the other one moves the company.
 
 Truckers post `vat_code_id` and `wtax_code_id` (optional; an id of a tax code of that type, else 422) and `gl_account_id` (optional; a GL account that is not deleted).
 
@@ -201,7 +215,7 @@ A store is matched by `code` = `customer_number`: new numbers are added, known o
 
 | Endpoint | Notes |
 |---|---|
-| `` `GET /truckers/{id}/accounts` `` | The accounts that sign in for this company. |
+| `` `GET /truckers/{id}/accounts` `` | The accounts that sign in for this company (outside or internal). |
 | `` `POST /truckers/{id}/accounts` `` | `user_id`: an account with the *Trucker* role that has no company yet. |
 | `` `DELETE /truckers/{id}/accounts/{user}` `` | Unlink. |
 

@@ -367,7 +367,7 @@ class Bill
     // trip is skipped.
     public static function generate(?Carbon $from, Carbon $to, ?int $userId = null): array
     {
-        $unbilled = fn () => DB::table('trips')->where('status', 'closed')->whereNull('bill_id')
+        $unbilled = fn () => self::billable(DB::table('trips'))->where('status', 'closed')->whereNull('bill_id')
             ->when($from, fn (Builder $q) => $q->where('delivery_date', '>=', $from->toDateString()))
             ->where('delivery_date', '<=', $to->toDateString() . ' 23:59:59');
 
@@ -469,7 +469,7 @@ class Bill
     // Codes of the truckers who have closed trips waiting but cannot be billed: a tax code is missing.
     public static function truckersWithoutTaxCodes(): array
     {
-        return DB::table('trips')->join('truckers', 'truckers.id', '=', 'trips.trucker_id')
+        return self::billable(DB::table('trips'))->join('truckers', 'truckers.id', '=', 'trips.trucker_id')
             ->where('trips.status', 'closed')->whereNull('trips.bill_id')
             ->where(fn (Builder $q) => $q->whereNull('truckers.vat_code_id')->orWhereNull('truckers.wtax_code_id'))
             ->distinct()->orderBy('truckers.code')->pluck('truckers.code')->all();
@@ -478,7 +478,13 @@ class Bill
     // Closed trips from before $day that are on no bill: nobody is paid for them until someone bills them.
     public static function unbilledBefore(Carbon $day): int
     {
-        return DB::table('trips')->where('status', 'closed')->whereNull('bill_id')
+        return self::billable(DB::table('trips'))->where('status', 'closed')->whereNull('bill_id')
             ->where('delivery_date', '<', $day->toDateString())->count();
+    }
+
+    // Leaves out internal trips that are paid another way (System Configuration, at the time they closed).
+    public static function billable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $any) => $any->whereNull('trips.pay_mode')->orWhere('trips.pay_mode', 'bill'));
     }
 }

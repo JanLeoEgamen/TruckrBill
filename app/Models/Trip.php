@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\CrewPay;
 use App\Support\RateFinder;
 use App\Support\RuleViolation;
+use App\Support\SalaryFinder;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
@@ -188,6 +190,12 @@ class Trip
             return;
         }
 
+        if ($trip->is_internal) {
+            self::repriceCrew($trip);
+
+            return;
+        }
+
         $finder = new RateFinder();
         $highest = null;
 
@@ -200,5 +208,41 @@ class Trip
         if (! $trip->rate_locked) {
             self::update($tripId, ['rate' => $highest]);
         }
+    }
+
+    // An internal trip is paid from the salary matrix: the highest driver and crew amounts of its
+    // stops, unless a person typed them.
+    private static function repriceCrew(object $trip): void
+    {
+        $finder = new SalaryFinder();
+        $driver = null;
+        $crew = null;
+
+        foreach (self::stops((int) $trip->id) as $stop) {
+            $pay = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, (object) [
+                'name' => $stop->store_name, 'city' => $stop->city, 'province' => $stop->province, 'location' => $stop->location,
+            ], $trip->delivery_date);
+
+            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $pay === null ? null : $pay['driver'] + $pay['crew']]);
+
+            if ($pay !== null) {
+                $driver = max($pay['driver'], $driver ?? 0);
+                $crew = max($pay['crew'], $crew ?? 0);
+            }
+        }
+
+        if (! $trip->rate_locked) {
+            self::update((int) $trip->id, ['driver_pay' => $driver, 'crew_pay' => $crew]);
+        }
+
+        self::recost((int) $trip->id);
+    }
+
+    // The rate of an internal trip is what its driver and helpers are paid.
+    public static function recost(int $tripId): void
+    {
+        $trip = DB::table('trips')->where('id', $tripId)->first();
+
+        self::update($tripId, ['rate' => CrewPay::amounts($trip)['total'] ?? null]);
     }
 }

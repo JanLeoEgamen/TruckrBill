@@ -122,12 +122,12 @@ class ThemeShellTest extends TestCase
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
 
-        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'incidents.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'audit-logs.index'] as $route) {
+        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'incidents.index', 'crew-pay.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'audit-logs.index'] as $route) {
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // Eleven pages, and the logo above them that also leads home.
-        $this->assertSame(12, substr_count($sidebar, '<a '));
+        // Twelve pages, and the logo above them that also leads home.
+        $this->assertSame(13, substr_count($sidebar, '<a '));
         $this->assertStringContainsString('sidebar-brand', $sidebar);
         $this->assertStringContainsString(Setting::appName(), $sidebar);
         // The buttons: the circle that collapses the menu, the two group titles and the phone's "More".
@@ -143,8 +143,8 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Eleven pages: four stay, seven are marked as extra.
-        $this->assertSame(7, substr_count($sidebar, 'sidebar-link nav-extra'));
+        // Twelve pages: four stay, eight are marked as extra.
+        $this->assertSame(8, substr_count($sidebar, 'sidebar-link nav-extra'));
         $this->assertStringContainsString('data-nav-more', $sidebar);
         $this->assertStringContainsString('data-nav-sheet', $sidebar);
     }

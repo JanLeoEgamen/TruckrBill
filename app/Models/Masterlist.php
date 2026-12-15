@@ -21,7 +21,7 @@ class Masterlist
     {
         $definition = self::definition($type);
         $table = $definition['table'];
-        $query = DB::table($table)->whereNull($table . '.deleted_at')->select($table . '.*');
+        $query = self::split(DB::table($table)->whereNull($table . '.deleted_at')->select($table . '.*'), $type);
 
         foreach ($definition['fields'] as $column => $field) {
             if (isset($field['from'])) {
@@ -33,6 +33,23 @@ class Masterlist
         }
 
         return $query;
+    }
+
+    // The rows of this page, when two pages share a table (`split` in the definition).
+    protected static function split(Builder $query, string $type): Builder
+    {
+        $definition = self::definition($type);
+
+        if (! isset($definition['split'])) {
+            return $query;
+        }
+
+        [$column, $value, $only] = $definition['split'];
+        $column = $definition['table'] . '.' . $column;
+
+        return $only
+            ? $query->where($column, $value)
+            : $query->where(fn (Builder $others) => $others->whereNull($column)->orWhere($column, '!=', $value));
     }
 
     // Only the rows with these values: column => value, for the fields marked `filter`.
@@ -61,7 +78,7 @@ class Masterlist
         $definition = self::definition($type);
         $table = $definition['table'];
         $query = self::narrow(self::query($type), $type, $filters);
-        $total = DB::table($table)->whereNull('deleted_at')->count();
+        $total = self::split(DB::table($table)->whereNull('deleted_at'), $type)->count();
 
         // Searchable and sortable: the listed columns, by their position in the table (0 is "#").
         $columns = [];
@@ -83,7 +100,9 @@ class Masterlist
 
     public static function find(string $type, int $id): ?object
     {
-        return DB::table(self::definition($type)['table'])->whereNull('deleted_at')->where('id', $id)->first();
+        $table = self::definition($type)['table'];
+
+        return self::split(DB::table($table)->whereNull('deleted_at')->where('id', $id), $type)->first();
     }
 
     // The deleted record that still holds this value of a unique column.
@@ -117,7 +136,7 @@ class Masterlist
             $query = DB::table($table)->where($column, $id);
 
             // Master data that was deleted no longer counts.
-            if (in_array($table, ['truckers', 'trucks', 'drivers', 'rates', 'tax_codes'], true)) {
+            if (in_array($table, ['truckers', 'trucks', 'drivers', 'rates', 'salary_rates', 'tax_codes'], true)) {
                 $query->whereNull('deleted_at');
             }
 

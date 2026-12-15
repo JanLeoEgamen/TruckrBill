@@ -76,9 +76,10 @@ class ScheduleImport
         $depots = DB::table('depots')->whereNull('deleted_at')->get()->keyBy(fn ($d) => self::plain($d->name));
 
         $trucks = DB::table('trucks')
+            ->join('truckers', 'truckers.id', '=', 'trucks.trucker_id')
             ->leftJoin('drivers', 'drivers.id', '=', 'trucks.driver_id')
             ->whereNull('trucks.deleted_at')
-            ->get(['trucks.*', 'drivers.name as driver_name'])
+            ->get(['trucks.*', 'drivers.name as driver_name', 'truckers.fleet'])
             ->keyBy(fn ($t) => self::plain($t->plate_number));
 
         $stores = DB::table('stores')->whereNull('deleted_at')
@@ -100,9 +101,20 @@ class ScheduleImport
         }
 
         $finder = new RateFinder();
+        $salaries = new SalaryFinder();
         $seen = [];
 
-        return array_map(function (array $row) use ($depots, $trucks, $stores, $scheduled, $finder, &$seen) {
+        // The helper is typed on any one row of a truck's day: an internal trip pays a crew only with one.
+        $truckDay = fn (array $row) => implode('|', [self::date($row['delivery_date']), self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number'])]);
+        $helpers = [];
+
+        foreach ($rows as $row) {
+            if (($row['helper'] ?? '') !== '') {
+                $helpers[$truckDay($row)] ??= $row['helper'];
+            }
+        }
+
+        return array_map(function (array $row) use ($depots, $trucks, $stores, $scheduled, $finder, $salaries, $truckDay, $helpers, &$seen) {
             $date = self::date($row['delivery_date']);
             $depot = $depots->get(self::plain($row['depot']));
             $truck = $trucks->get(self::plain($row['plate_number']));
@@ -123,7 +135,25 @@ class ScheduleImport
             $repeat = isset($seen[$line]);
             $seen[$line] = true;
 
+            // Our own truck is paid from the salary matrix, an outside one from the rates.
+            $internal = $truck?->fleet === 'Internal';
+            $rate = null;
+            $pay = null;
+
+            if ($problem === null && $internal) {
+                $pay = $salaries->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
+                $rate = $pay === null ? null : CrewPay::amounts((object) [
+                    'driver_pay' => $pay['driver'], 'crew_pay' => $pay['crew'], 'helper' => $helpers[$truckDay($row)] ?? null,
+                    'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
+                ])['total'];
+            } elseif ($problem === null) {
+                $rate = $finder->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
+            }
+
             return array_merge($row, [
+                'internal' => $internal,
+                'driver_pay' => $pay['driver'] ?? null,
+                'crew_pay' => $pay['crew'] ?? null,
                 'ok' => $problem === null,
                 'problem' => $problem,
                 'repeat' => $repeat,
@@ -137,7 +167,7 @@ class ScheduleImport
                 'store_id' => $store?->id,
                 'store_label' => $store?->name,
                 'area' => $store?->city ?: $store?->province,
-                'rate' => $problem === null ? $finder->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date) : null,
+                'rate' => $rate,
                 'key' => $key,
             ]);
         }, $rows);
@@ -165,6 +195,15 @@ class ScheduleImport
                 $any = fn (string $column) => $stops->pluck($column)->first(fn ($value) => $value !== '') ?: null;
                 $number = fn (string $column) => ($value = $any($column)) === null ? null : (int) preg_replace('/\D/', '', $value);
 
+                $helper = mb_substr((string) $any('helper'), 0, 150) ?: null;
+                $internal = $first['internal'];
+                $driverPay = $internal ? $stops->max('driver_pay') : null;
+                $crewPay = $internal ? $stops->max('crew_pay') : null;
+                $rate = ! $internal ? $stops->max('rate') : (CrewPay::amounts((object) [
+                    'driver_pay' => $driverPay, 'crew_pay' => $crewPay, 'helper' => $helper,
+                    'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
+                ])['total'] ?? null);
+
                 $tripId = DB::table('trips')->insertGetId([
                     'delivery_date' => $first['date'],
                     'depot_id' => $first['depot_id'],
@@ -172,13 +211,18 @@ class ScheduleImport
                     'truck_type_id' => $first['truck_type_id'],
                     'trucker_id' => $first['trucker_id'],
                     'driver_id' => $first['driver_id'],
-                    'helper' => mb_substr((string) $any('helper'), 0, 150) ?: null,
+                    'helper' => $helper,
                     'call_time' => mb_substr((string) $any('call_time'), 0, 20) ?: null,
                     'group_number' => mb_substr((string) $first['group_number'], 0, 20),
                     'total_boxes' => $number('total_boxes'),
                     'total_pcs' => $number('pcs'),
-                    'rate' => $stops->max('rate'),
-                    'status' => 'pending',
+                    'rate' => $rate,
+                    // Our own trucks have no one to ask: the trip is ready for the depot.
+                    'status' => $internal ? 'confirmed' : 'pending',
+                    'confirmed_at' => $internal ? $now : null,
+                    'is_internal' => $internal,
+                    'driver_pay' => $driverPay,
+                    'crew_pay' => $crewPay,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);

@@ -13,7 +13,7 @@
         // The tabs, in the order they are drawn. The first one is open until settings.js reads the URL hash.
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
-            'billing' => [__('Billing'), __('Billing days')],
+            'billing' => [__('Billing'), __('Billing days, own trucks')],
             'notifications' => [__('Notifications'), __('Email, Google Chat, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -225,6 +225,66 @@
                                 :detail="__('Off: only trips delivered on the days above are billed. Others wait until someone bills them on the Bills page. On: every closed trip that was never billed is included, up to the last day.')">
                                 <x-settings.switch name="bill_include_older" id="bill-include-older" :checked="$billing['include_older']" :disabled="! $canEdit" />
                             </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Own trucks')"
+                            :description="__('Trucks of a trucker marked Internal. Their driver and crew are paid from Master Data, Salary matrix.')">
+                            <x-settings.field :label="__('After a trip is closed')" for="internal-after-close" stacked
+                                :hint="__('Applies to trips closed from now on.')">
+                                <select name="internal_after_close" id="internal-after-close" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::AFTER_CLOSE_CHOICES as $value => $label)
+                                        <option value="{{ $value }}" @selected($value === $internal['after_close'])>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Pay period')" for="internal-pay-period"
+                                :hint="__('How often the pay summary is made up.')"
+                                :detail="__('The Crew Pay page opens on the last period that is over. It only groups trips by delivery date, so after a change check that no days are paid twice.')">
+                                <select name="internal_pay_period" id="internal-pay-period" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::PAY_PERIODS as $value => $label)
+                                        <option value="{{ $value }}" @selected($value === $internal['pay_period'])>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            {{-- One of the next three shows, by the pay period (settings.js). The others are
+                                 only hidden, so Save keeps their values. --}}
+                            <x-settings.field :label="__('Week starts on')" for="internal-pay-weekday" data-pay-field="weekly"
+                                :class="$internal['pay_period'] === 'weekly' ? '' : 'hidden'"
+                                :hint="__('The first delivery day of a week.')">
+                                <select name="internal_pay_weekday" id="internal-pay-weekday" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::WEEKDAYS as $number => $weekday)
+                                        <option value="{{ $number }}" @selected($number === $internal['pay_weekday'])>{{ __($weekday) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('A period starts on')" for="internal-pay-anchor" data-pay-field="biweekly"
+                                :class="$internal['pay_period'] === 'biweekly' ? '' : 'hidden'"
+                                :hint="__('The first delivery day of any one period. The others follow every 14 days.')">
+                                <input type="date" name="internal_pay_anchor" id="internal-pay-anchor" value="{{ $internal['pay_anchor'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Month starts on day')" for="internal-pay-month-day" data-pay-field="monthly"
+                                :class="$internal['pay_period'] === 'monthly' ? '' : 'hidden'"
+                                :hint="__('1 is the calendar month. 26 runs from the 26th to the 25th.')">
+                                <select name="internal_pay_month_day" id="internal-pay-month-day" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (range(1, 28) as $day)
+                                        <option value="{{ $day }}" @selected($day === $internal['pay_month_day'])>{{ $day }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            @foreach ([
+                                ['internal_driver_allowance', 'internal-driver-allowance', __('Driver allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['driver_allowance']],
+                                ['internal_crew_allowance', 'internal-crew-allowance', __('Crew allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['crew_allowance']],
+                                ['internal_backload_deduction', 'internal-backload-deduction', __('Backload refusal deduction (%)'), __('Taken off when the driver or crew refused to take backloads.'), $internal['backload_deduction']],
+                            ] as [$name, $id, $label, $hint, $value])
+                                <x-settings.field :label="$label" :for="$id" :hint="$hint">
+                                    <input type="number" name="{{ $name }}" id="{{ $id }}" required min="0" step="any" value="{{ $value }}" @disabled(! $canEdit) class="{{ $input }}">
+                                </x-settings.field>
+                            @endforeach
                         </x-settings.section>
 
                         <x-settings.section :title="__('Taxes')"

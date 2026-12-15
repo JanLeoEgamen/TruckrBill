@@ -3,7 +3,11 @@
         {{-- The page is narrow, so the heading sits in a box of the same width. --}}
         <div class="mx-auto max-w-[44rem]">
             <x-page-header title="{{ __('Accounts of :company', ['company' => $trucker->company_name]) }}">
-                <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('All truckers') }}</x-work.button>
+                @if ($trucker->fleet === 'Internal')
+                    <x-work.button variant="secondary" :href="route('internal-truckers.index')">{{ __('All internal truckers') }}</x-work.button>
+                @else
+                    <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('All truckers') }}</x-work.button>
+                @endif
             </x-page-header>
         </div>
     </x-slot>

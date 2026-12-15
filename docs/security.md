@@ -74,6 +74,7 @@ is not listed below.
 | Master data | `view masterlists`, `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
+| Crew pay | `view crew-pay` (every driver's and helper's pay on the Crew Pay page and its Excel file; seeded to *Logistics*, *Manager*, *Finance*). Setting a trip's driver and helpers needs `manage trips` or `dispatch trips`; typing the amounts needs `manage trips`. |
 | Incidents | `view incidents` (**every** company; without it: own company only), `report incidents`, `resolve incidents` (resolve and reopen; give it together with `view incidents`, or the holder only reaches their own company's) |
 | Dashboard | `view work-queue`, `view dashboard-today`, `view dashboard-reminders`, `view dashboard-calendar`, `view dashboard-money`, `view dashboard-pipeline`, `view dashboard-trend`, `view dashboard-delivery`, `view dashboard-truckers` (the last five cover **every** company: money, pipeline, trend and the trucker comparison also need `view bills`, delivery needs `view trips`; seeded to *Manager* and *Super Admin* only) |
 

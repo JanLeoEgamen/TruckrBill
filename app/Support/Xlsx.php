@@ -64,6 +64,46 @@ class Xlsx
         }
     }
 
+    // The first sheet as it is laid out: row number => [column number (A = 1) => text], empty cells left out.
+    public static function grid(string $path): array
+    {
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            throw new RuleViolation('Cannot open ' . basename($path) . '.');
+        }
+
+        $strings = self::sharedStrings($zip);
+        $name = (string) simplexml_load_string($zip->getFromName('xl/workbook.xml'))->sheets->sheet[0]['name'];
+        $sheet = simplexml_load_string($zip->getFromName(self::sheetPath($zip, $name)));
+        $zip->close();
+
+        $grid = [];
+
+        foreach ($sheet->sheetData->row as $row) {
+            foreach ($row->c as $cell) {
+                preg_match('/^([A-Z]+)(\d+)$/', (string) $cell['r'], $at);
+                $column = 0;
+
+                foreach (str_split($at[1]) as $letter) {
+                    $column = $column * 26 + ord($letter) - ord('A') + 1;
+                }
+
+                $value = match ((string) $cell['t']) {
+                    's' => $strings[(int) $cell->v] ?? '',
+                    'inlineStr' => (string) $cell->is->t,
+                    default => (string) $cell->v,
+                };
+
+                if (trim($value) !== '') {
+                    $grid[(int) $at[2]][$column] = trim($value);
+                }
+            }
+        }
+
+        return $grid;
+    }
+
     private static function sharedStrings(ZipArchive $zip): array
     {
         $xml = $zip->getFromName('xl/sharedStrings.xml');

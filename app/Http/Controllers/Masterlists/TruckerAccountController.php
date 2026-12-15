@@ -23,7 +23,7 @@ class TruckerAccountController extends Controller implements HasMiddleware
 
     public function index($id)
     {
-        $trucker = Masterlist::find('truckers', (int) $id) ?? abort(404);
+        $trucker = $this->trucker((int) $id);
 
         $accounts = DB::table('users')->whereNull('deleted_at')->where('trucker_id', $trucker->id)
             ->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'email']);
@@ -36,7 +36,7 @@ class TruckerAccountController extends Controller implements HasMiddleware
 
     public function store(Request $request, $id)
     {
-        $trucker = Masterlist::find('truckers', (int) $id) ?? abort(404);
+        $trucker = $this->trucker((int) $id);
         $validated = $request->validate(['user_id' => ['required', 'integer']], [], ['user_id' => 'account']);
 
         $account = $this->freeAccounts()->find($validated['user_id']);
@@ -61,6 +61,12 @@ class TruckerAccountController extends Controller implements HasMiddleware
         DB::table('users')->where('id', $account->id)->update(['trucker_id' => null, 'updated_at' => now()]);
 
         return back()->with('success', $account->name . ' was unlinked.');
+    }
+
+    // An outside company or one of our own: each has its own list.
+    private function trucker(int $id): object
+    {
+        return Masterlist::find('truckers', $id) ?? Masterlist::find('internal-truckers', $id) ?? abort(404);
     }
 
     private function freeAccounts()

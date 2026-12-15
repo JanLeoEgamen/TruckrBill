@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 // Step 1 and 2: upload the schedule, look at what the app made of it, then submit and tell the truckers.
@@ -76,7 +77,11 @@ class ScheduleController extends Controller implements HasMiddleware
             return redirect()->route('schedule.create', ['preview' => $validated['token']])->withErrors(['file' => $violation->getMessage()]);
         }
 
-        foreach ($made as $truckerId => $count) {
+        // Our own trucks are already confirmed: nobody is asked.
+        $internal = DB::table('truckers')->whereIn('id', array_keys($made))->where('fleet', 'Internal')->pluck('id')->all();
+        $outside = array_diff_key($made, array_flip($internal));
+
+        foreach ($outside as $truckerId => $count) {
             Notifier::work(
                 'trip_scheduled',
                 ['trucker_id' => (int) $truckerId],
@@ -88,8 +93,8 @@ class ScheduleController extends Controller implements HasMiddleware
 
         $total = array_sum($made);
 
-        return redirect()->route('trips.index', ['status' => 'pending'])
-            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved and the truckers were told.');
+        return redirect()->route('trips.index', ['status' => $outside === [] ? 'confirmed' : 'pending'])
+            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved' . ($outside === [] ? '.' : ' and the truckers were told.'));
     }
 
     private function cacheKey(Request $request, string $token): string

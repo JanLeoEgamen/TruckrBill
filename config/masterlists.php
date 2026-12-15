@@ -5,6 +5,7 @@
 //
 //   table    its table; title / singular = the words on the page
 //   order    the column the list is sorted by
+//   split    [column, value, true = only the rows with it / false = all the others]: two pages over one table
 //   paged    true = the server sends one page at a time (a list that can reach thousands)
 //   fields   column => label, type, rules, list
 //            type: text, email, number, date, select
@@ -12,29 +13,45 @@
 //            options (select): a fixed list, or from: [table, label column]
 //            where (with from): only the rows with these values; with: a second column in the dropdown
 //            unique: true = no two records may share the value
+//            default: chosen in the add form, and stored when the field is left empty
 //   upper    columns kept in upper case, besides plate_number and code
 //   revive   a unique column: adding the value of a deleted record brings that record back
 //            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
 // No closures: `php artisan config:cache` cannot store them.
 
+// The fields of a trucking company, outside or our own.
+$trucker = [
+    'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|alpha_num|max:20', 'list' => true, 'unique' => true],
+    'company_name' => ['label' => 'Company name', 'type' => 'text', 'rules' => 'required|string|max:150', 'list' => true],
+    'contact_name' => ['label' => 'Contact person', 'type' => 'text', 'rules' => 'nullable|string|max:120', 'list' => true],
+    'contact_email' => ['label' => 'Contact email', 'type' => 'email', 'rules' => 'nullable|email|max:150'],
+    'address' => ['label' => 'Address', 'type' => 'text', 'rules' => 'nullable|string|max:255'],
+    'bos_code' => ['label' => 'BOS code', 'type' => 'text', 'rules' => 'nullable|string|max:40'],
+    'vat_code_id' => ['label' => 'VAT code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'VAT'], 'with' => 'description'],
+    'wtax_code_id' => ['label' => 'Withholding tax code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'Withholding'], 'with' => 'description'],
+    'gl_account_id' => ['label' => 'GL account', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['gl_accounts', 'account_number'], 'with' => 'name'],
+];
+
+// Which of the two pages lists it. Changing it moves the company to the other.
+$fleet = ['label' => 'Fleet', 'type' => 'select', 'rules' => 'nullable', 'options' => ['Outside', 'Internal']];
+
 return [
 
     'types' => [
 
+        // Truckers and internal truckers are one table, split by `fleet`.
         'truckers' => [
             'table' => 'truckers', 'title' => 'Truckers', 'singular' => 'Trucker', 'order' => 'company_name',
-            'fields' => [
-                'code' => ['label' => 'Code', 'type' => 'text', 'rules' => 'required|alpha_num|max:20', 'list' => true, 'unique' => true],
-                'company_name' => ['label' => 'Company name', 'type' => 'text', 'rules' => 'required|string|max:150', 'list' => true],
-                'contact_name' => ['label' => 'Contact person', 'type' => 'text', 'rules' => 'nullable|string|max:120', 'list' => true],
-                'contact_email' => ['label' => 'Contact email', 'type' => 'email', 'rules' => 'nullable|email|max:150'],
-                'address' => ['label' => 'Address', 'type' => 'text', 'rules' => 'nullable|string|max:255'],
-                'bos_code' => ['label' => 'BOS code', 'type' => 'text', 'rules' => 'nullable|string|max:40'],
-                'vat_code_id' => ['label' => 'VAT code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'VAT'], 'with' => 'description'],
-                'wtax_code_id' => ['label' => 'Withholding tax code', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['tax_codes', 'code'], 'where' => ['type' => 'Withholding'], 'with' => 'description'],
-                'gl_account_id' => ['label' => 'GL account', 'type' => 'select', 'rules' => 'nullable|integer', 'from' => ['gl_accounts', 'account_number'], 'with' => 'name'],
-            ],
+            'split' => ['fleet', 'Internal', false],
+            'fields' => $trucker + ['fleet' => $fleet + ['default' => 'Outside']],
+        ],
+
+        // Our own trucks: paid from the salary matrix, and their trips need no confirmation.
+        'internal-truckers' => [
+            'table' => 'truckers', 'title' => 'Internal truckers', 'singular' => 'Internal trucker', 'order' => 'company_name',
+            'split' => ['fleet', 'Internal', true],
+            'fields' => $trucker + ['fleet' => $fleet + ['default' => 'Internal']],
         ],
 
         'trucks' => [
@@ -83,6 +100,19 @@ return [
                 'province' => ['label' => 'Province', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true, 'filter' => true],
                 'city' => ['label' => 'City (empty = whole province)', 'column' => 'City', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
                 'amount' => ['label' => 'Price per trip', 'type' => 'number', 'rules' => 'required|numeric|min:1|max:99999999', 'list' => true],
+                'effective_date' => ['label' => 'Starts on', 'type' => 'date', 'rules' => 'required|date', 'list' => true],
+            ],
+        ],
+
+        // Driver and crew pay of our own trucks, per trip.
+        'salary-rates' => [
+            'table' => 'salary_rates', 'title' => 'Salary matrix', 'singular' => 'Salary rate', 'order' => 'destination', 'paged' => true,
+            'fields' => [
+                'depot_id' => ['label' => 'From (depot)', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
+                'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
+                'destination' => ['label' => 'To (store name, city, province or area)', 'column' => 'To', 'type' => 'text', 'rules' => 'required|string|max:100', 'list' => true],
+                'driver_pay' => ['label' => 'Driver pay per trip', 'type' => 'number', 'rules' => 'required|numeric|min:0|max:99999999', 'list' => true],
+                'crew_pay' => ['label' => 'Crew pay per trip', 'type' => 'number', 'rules' => 'required|numeric|min:0|max:99999999', 'list' => true],
                 'effective_date' => ['label' => 'Starts on', 'type' => 'date', 'rules' => 'required|date', 'list' => true],
             ],
         ],
@@ -139,11 +169,12 @@ return [
         'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it'], ['incidents', 'gl_account_id', 'incidents using it']],
         'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
+        'internal-truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'trucks' => [['trips', 'truck_id', 'trips']],
-        'truck-types' => [['trucks', 'truck_type_id', 'trucks'], ['rates', 'truck_type_id', 'rates'], ['trips', 'truck_type_id', 'trips']],
+        'truck-types' => [['trucks', 'truck_type_id', 'trucks'], ['rates', 'truck_type_id', 'rates'], ['salary_rates', 'truck_type_id', 'salary rates'], ['trips', 'truck_type_id', 'trips']],
         'drivers' => [['trucks', 'driver_id', 'trucks']],
         'stores' => [['trip_stops', 'store_id', 'deliveries']],
-        'depots' => [['rates', 'depot_id', 'rates'], ['trips', 'depot_id', 'trips']],
+        'depots' => [['rates', 'depot_id', 'rates'], ['salary_rates', 'depot_id', 'salary rates'], ['trips', 'depot_id', 'trips']],
     ],
 
 ];

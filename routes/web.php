@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
+use App\Http\Controllers\CrewPayController;
 use App\Http\Controllers\Masterlists\MasterlistController;
 use App\Http\Controllers\Masterlists\StoreSyncController;
 use App\Http\Controllers\Masterlists\TruckerAccountController;
@@ -122,6 +123,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/dispatch', [TripController::class, 'dispatchTrip'])->name('dispatch');
         Route::post('/results', [TripController::class, 'results'])->name('results');
         Route::post('/close', [TripController::class, 'close'])->name('close');
+        Route::post('/pay', [TripController::class, 'pay'])->name('pay');
         Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
     });
 
@@ -135,6 +137,10 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
+
+    // Weekly pay of our own drivers and helpers. Permission: view crew-pay.
+    Route::get('/crew-pay', [CrewPayController::class, 'index'])->name('crew-pay.index');
+    Route::get('/crew-pay/download', [CrewPayController::class, 'download'])->name('crew-pay.download');
 
     // Bills. The buttons of a bill are one route per step of App\Support\BillFlow.
     Route::get('/bills', [BillController::class, 'index'])->name('bills.index');

@@ -2,6 +2,7 @@
 
 namespace App\Support\Dashboard;
 
+use App\Models\Bill;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,7 @@ class Reminders
         }
 
         if ($manage) {
-            $noRate = DB::table('trips')->where('status', '!=', 'cancelled')->whereNull('bill_id')->whereNull('rate')->count();
+            $noRate = Bill::billable(DB::table('trips'))->where('status', '!=', 'cancelled')->whereNull('bill_id')->whereNull('rate')->count();
 
             if ($noRate) {
                 $lines[] = ['text' => trans_choice(':count trip has no rate, so it cannot be billed.|:count trips have no rate, so they cannot be billed.', $noRate), 'url' => route('trips.index', ['rate' => 'none'])];

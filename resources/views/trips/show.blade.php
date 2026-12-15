@@ -4,7 +4,13 @@
         $open = in_array($trip->status, \App\Models\Trip::OPEN, true);
         $canEditStops = in_array($trip->status, ['pending', 'confirmed'], true) && $user->canAny(['manage trips', 'dispatch trips']);
         $delivering = $trip->status === 'dispatched' && $user->can('dispatch trips');
-        $progress = ['Uploaded', 'Confirmed', 'Dispatched', 'Closed', 'Billed'];
+        // An internal trip that is paid another way is never billed.
+        $progress = $afterClose === 'bill' ? ['Uploaded', 'Confirmed', 'Dispatched', 'Closed', 'Billed'] : ['Uploaded', 'Confirmed', 'Dispatched', 'Closed'];
+        $closedHint = match ($afterClose) {
+            'summary' => __('Delivered. The driver and crew pay is counted on the Crew Pay page.'),
+            'show' => __('Delivered. The driver and crew pay is shown here.'),
+            default => __(\App\Models\Trip::HINTS['closed']),
+        };
         $at = match (true) {
             (bool) $trip->bill_id => 5,
             $trip->status === 'closed' => 4,
@@ -82,7 +88,7 @@
             </x-work.hint>
         @else
             <x-work.hint :title="$todo ? __('Your turn.') : __('What happens next.')" :turn="(bool) $todo">
-                {{ $todo ?? __(\App\Models\Trip::HINTS[$trip->status]) }}
+                {{ $todo ?? ($trip->status === 'closed' ? $closedHint : __(\App\Models\Trip::HINTS[$trip->status])) }}
             </x-work.hint>
         @endif
 
@@ -156,7 +162,7 @@
                         'ready' => __('Every store is answered. Press Close trip.'),
                         'back' => __('Backload stores (:backload) go back to the waiting stops, for another trip.'),
                         'confirm' => __('Served: :served. Backload: :backload. You cannot change these answers after closing.')
-                            . ' ' . __('The trip goes on the next weekly bill.'),
+                            . ($afterClose === 'bill' ? ' ' . __('The trip goes on the next weekly bill.') : ''),
                     ];
                     $say = fn (string $text) => strtr($text, [':served' => $served, ':backload' => $backload, ':waiting' => $waiting]);
                 @endphp
@@ -282,6 +288,10 @@
             </x-work.card>
         @endif
 
+        @if ($trip->is_internal)
+            @include('trips.partials.pay-card')
+        @endif
+
         @include('incidents.partials.trip-card')
 
         </div>
@@ -291,6 +301,7 @@
                 @if ($canChange)
                     <x-work.card :title="__('Change this trip')">
                         <div class="space-y-4">
+                            @if (! $trip->is_internal)
                             <form method="POST" action="{{ route('trips.rate', $trip->id) }}">
                                 @csrf
                                 <label for="trip-rate" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Trip rate (₱)') }}</label>
@@ -301,10 +312,11 @@
                                     <x-work.button variant="secondary">{{ __('Set rate') }}</x-work.button>
                                 </div>
                             </form>
+                            @endif
 
                             @if ($open)
                                 <form method="POST" action="{{ route('trips.reassign', $trip->id) }}"
-                                      data-confirm="{{ __('The new trucker has to confirm the trip, and the rate is worked out again.') }}"
+                                      data-confirm="{{ __('The amount is worked out again. An outside trucker has to confirm the trip.') }}"
                                       data-confirm-title="{{ __('Change the truck?') }}" data-confirm-yes="{{ __('Change truck') }}">
                                     @csrf
                                     <label for="trip-truck" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Truck') }}</label>

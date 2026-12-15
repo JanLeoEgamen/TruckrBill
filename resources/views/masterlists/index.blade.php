@@ -121,7 +121,7 @@
                                     <select name="{{ $name }}" id="{{ $mode }}-{{ $name }}" @required($required) class="work-input pr-10">
                                         <option value="">{{ __('Choose…') }}</option>
                                         @foreach ($options[$name] as $value => $label)
-                                            <option value="{{ $value }}">{{ $label }}</option>
+                                            <option value="{{ $value }}" @selected($mode === 'create' && ($field['default'] ?? null) === $value)>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                 @else

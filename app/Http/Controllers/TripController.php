@@ -6,7 +6,9 @@ use App\Http\Controllers\Concerns\ReadsCharge;
 use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Incident;
 use App\Models\Masterlist;
+use App\Models\Setting;
 use App\Models\Trip;
+use App\Support\CrewPay;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
 use App\Support\TableCache;
@@ -18,6 +20,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 // Steps 3 and 4: the trucker confirms a trip, the depot sends the truck out, marks each store and
 // closes the trip. Every action posts a normal form and comes back to the page.
@@ -32,7 +35,7 @@ class TripController extends Controller implements HasMiddleware
             new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature']),
             new Middleware('permission:confirm trips', only: ['confirm', 'decline', 'askRate']),
             new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign']),
-            new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop']),
+            new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
             new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
         ];
     }
@@ -73,6 +76,12 @@ class TripController extends Controller implements HasMiddleware
 
         return view('trips.show', [
             'trip' => $trip,
+            // Internal trips: the pay, who can be the driver, and what happens to the pay after closing.
+            'pay' => $trip->is_internal ? CrewPay::amounts($trip) : null,
+            'drivers' => $trip->is_internal && $user->canAny(['manage trips', 'dispatch trips'])
+                ? DB::table('drivers')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)->where('role', 'Driver')->orderBy('name')->pluck('name', 'id')
+                : collect(),
+            'afterClose' => $trip->is_internal ? ($trip->pay_mode ?? Setting::internalAfterClose()) : 'bill',
             'stops' => $stops,
             // For the "Report an incident" window.
             'glAccounts' => $this->glAccountOptions($user),
@@ -151,6 +160,10 @@ class TripController extends Controller implements HasMiddleware
                 throw new RuleViolation('This trip is on a bill. Change the rate on the bill.');
             }
 
+            if ($locked->is_internal) {
+                throw new RuleViolation('This is our own truck. Change the driver and crew pay instead.');
+            }
+
             Trip::update((int) $id, ['rate' => $rate, 'rate_locked' => true]);
         }, 'Rate saved.');
     }
@@ -160,20 +173,26 @@ class TripController extends Controller implements HasMiddleware
     {
         $this->trip($request, (int) $id);
         $truckId = (int) $request->validate(['truck_id' => ['required', 'integer']], [], ['truck_id' => 'truck'])['truck_id'];
-        $truck = DB::table('trucks')->whereNull('deleted_at')->where('id', $truckId)->first();
+        $truck = DB::table('trucks')->join('truckers', 'truckers.id', '=', 'trucks.trucker_id')
+            ->whereNull('trucks.deleted_at')->where('trucks.id', $truckId)->first(['trucks.*', 'truckers.fleet']);
 
         if (! $truck) {
             return back()->withErrors(['truck_id' => 'That truck does not exist any more.']);
         }
 
-        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $truck) {
+        $internal = $truck->fleet === 'Internal';
+
+        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $truck, $internal) {
             Trip::update((int) $id, [
                 'truck_id' => $truck->id, 'truck_type_id' => $truck->truck_type_id, 'trucker_id' => $truck->trucker_id, 'driver_id' => $truck->driver_id,
-                'status' => 'pending', 'reason' => null, 'requested_rate' => null, 'rate_locked' => false,
-                'confirmed_by' => null, 'confirmed_at' => null,
+                'status' => $internal ? 'confirmed' : 'pending', 'reason' => null, 'requested_rate' => null, 'rate_locked' => false,
+                'confirmed_by' => null, 'confirmed_at' => $internal ? now() : null,
+                'is_internal' => $internal, 'driver_pay' => null, 'crew_pay' => null,
+                'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
             ]);
             Trip::reprice((int) $id);
-        }, 'Truck changed. The trucker has to confirm.', fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
+        }, $internal ? 'Truck changed.' : 'Truck changed. The trucker has to confirm.',
+            $internal ? null : fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
     }
 
     // The trip will not happen: its stores go back to the waiting list.
@@ -186,6 +205,57 @@ class TripController extends Controller implements HasMiddleware
             Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
             DB::table('trip_stops')->where('trip_id', (int) $id)->update(['trip_id' => null, 'updated_at' => now()]);
         }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toWaitingStops($request));
+    }
+
+    // Internal trips: who drove and helped, the allowance, the backload deduction, and (Logistics)
+    // the amounts themselves when the salary matrix has none or a person knows better.
+    public function pay(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $canPrice = $request->user()->can('manage trips');
+
+        $data = $request->validate([
+            'driver_id' => ['nullable', 'integer', Rule::exists('drivers', 'id')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)],
+            'helper' => ['nullable', 'string', 'max:150'],
+            'allowance' => ['nullable', 'boolean'],
+            'backload_refused' => ['nullable', 'boolean'],
+            'driver_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:crew_pay'],
+            'crew_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:driver_pay'],
+        ], [], ['driver_id' => 'driver', 'driver_pay' => 'driver amount', 'crew_pay' => 'crew amount']);
+
+        return $this->attempt((int) $id, ['pending', 'confirmed', 'dispatched', 'closed'], function (object $locked) use ($request, $data, $canPrice) {
+            if (! $locked->is_internal) {
+                throw new RuleViolation('This trip is not on our own truck.');
+            }
+
+            if ($locked->bill_id) {
+                throw new RuleViolation('This trip is on a bill. Change the amount on the bill.');
+            }
+
+            $allowance = $request->boolean('allowance');
+            $refused = $request->boolean('backload_refused');
+            $has = (float) $locked->driver_allowance > 0 || (float) $locked->crew_allowance > 0;
+
+            // An amount already on the trip stays: a new setting does not reach it.
+            $changes = [
+                'driver_id' => $data['driver_id'] ?? null,
+                'helper' => trim((string) ($data['helper'] ?? '')) ?: null,
+                'driver_allowance' => $allowance ? ($has ? $locked->driver_allowance : Setting::driverAllowance()) : 0,
+                'crew_allowance' => $allowance ? ($has ? $locked->crew_allowance : Setting::crewAllowance()) : 0,
+                'deduction_rate' => $refused ? ((float) $locked->deduction_rate > 0 ? $locked->deduction_rate : Setting::backloadDeduction()) : 0,
+            ];
+
+            // The form comes filled in: only a changed amount counts as typed.
+            $typed = $canPrice && isset($data['driver_pay'], $data['crew_pay'])
+                && ($locked->driver_pay === null || (float) $data['driver_pay'] !== (float) $locked->driver_pay || (float) $data['crew_pay'] !== (float) $locked->crew_pay);
+
+            if ($typed) {
+                $changes += ['driver_pay' => $data['driver_pay'], 'crew_pay' => $data['crew_pay'], 'rate_locked' => true];
+            }
+
+            Trip::update((int) $locked->id, $changes);
+            Trip::recost((int) $locked->id);
+        }, 'Pay saved.');
     }
 
     /* -------- Stops -------- */
@@ -338,7 +408,10 @@ class TripController extends Controller implements HasMiddleware
                 DB::table('trip_stops')->insert($again);
             }
 
-            Trip::update((int) $id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now()]);
+            // Fixed now: a later change of the setting never bills a trip that was already paid.
+            $mode = DB::table('trips')->where('id', (int) $id)->value('is_internal') ? Setting::internalAfterClose() : null;
+
+            Trip::update((int) $id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now(), 'pay_mode' => $mode]);
         }, 'Trip closed.', link: fn () => $this->afterClosing($request, (int) $id));
     }
 

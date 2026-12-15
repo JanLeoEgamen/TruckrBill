@@ -416,6 +416,19 @@ const start = ({ signal } = {}) => {
         signal?.addEventListener('abort', () => previewStyle?.remove());
     }
 
+    // Only the start field of the picked pay period is shown.
+    const payPeriod = form.querySelector('#internal-pay-period');
+
+    const showPayFields = () => form.querySelectorAll('[data-pay-field]').forEach((field) => {
+        field.classList.toggle('hidden', field.dataset.payField !== payPeriod.value);
+    });
+
+    if (payPeriod) {
+        payPeriod.addEventListener('change', showPayFields);
+        // A reload can bring a typed choice back.
+        showPayFields();
+    }
+
     form.addEventListener('input', refreshChanges);
     form.addEventListener('change', refreshChanges);
     // A reload can bring typed values back: show them as edits straight away.

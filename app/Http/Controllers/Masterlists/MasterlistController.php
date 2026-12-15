@@ -12,7 +12,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
-// Truckers, trucks, drivers, stores, rates, depots and truck types. The routes carry which one in the `type` default.
+// The Master Data lists (truckers, internal truckers, trucks, drivers, stores, rates and the rest). The routes carry which one in the `type` default.
 class MasterlistController extends Controller implements HasMiddleware
 {
     public static function middleware(): array
@@ -95,7 +95,7 @@ class MasterlistController extends Controller implements HasMiddleware
     {
         $user = $request->user();
         $canEdit = $this->canEdit($user);
-        $canLink = $type === 'truckers' && $user->can('edit users');
+        $canLink = in_array($type, ['truckers', 'internal-truckers'], true) && $user->can('edit users');
 
         return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink) {
             // `align-middle`: a link and a button sit at different heights on one line without it.
@@ -127,6 +127,10 @@ class MasterlistController extends Controller implements HasMiddleware
         $names = [];
 
         foreach ($definition['fields'] as $column => $field) {
+            if (isset($field['default']) && ! $request->filled($column)) {
+                $request->merge([$column => $field['default']]);
+            }
+
             $rule = explode('|', $field['rules']);
 
             if ($field['unique'] ?? false) {
@@ -192,6 +196,13 @@ class MasterlistController extends Controller implements HasMiddleware
 
         if (isset($record->effective_date)) {
             $record->effective_date = substr($record->effective_date, 0, 10);
+        }
+
+        // An empty value reads as the default, so the form does not show "Choose…" for it.
+        foreach (Masterlist::definition($request->route('type'))['fields'] as $column => $field) {
+            if (isset($field['default'])) {
+                $record->{$column} = $record->{$column} ?: $field['default'];
+            }
         }
 
         return response()->json($record);

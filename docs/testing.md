@@ -55,6 +55,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
 | Rate rules and effective dates, upload checks and repeated rows, decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
 | Reporting an incident with photos, who is told, resolve / reopen, another company's 404, refused reports keep no file, per-action 403s, the permission migration; charges from a report (waiting, billed, carried to the next bill, who may add and see them); the report's GL account (kept, shown, preselected in *Add charge*, ignored without `adjust bills`) | `IncidentTest` |
+| Our own trucks: upload confirmed and priced from the salary matrix, helpers and extras, the pay form and its permissions, the three *after close* settings (summary page, billed, only shown), the settings, the spreadsheet import, the separate *Internal truckers* list and its permissions | `InternalTruckingTest` |
 | GL accounts: add, edit, delete, the charge dropdown, the copy kept on a charge, 403 without `edit masterlists` | `GlAccountTest` |
 | The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
@@ -103,5 +104,5 @@ npm run test:browser                  # builds the assets, then the browser test
 3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
 4. Use `Storage::fake('public')` for uploads.
 5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
-6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (35 today).
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (38 today).
 7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.
