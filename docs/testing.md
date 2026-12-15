@@ -44,6 +44,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
 | `trips-bulk.spec.js` | Selection mode (a card press ticks, *Cancel* forgets), *Select all*, the dialog and the bulk confirm, after a soft visit, and *Select all* across pages (`support/setup.php` makes the trips) |
+| `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
 | `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
 

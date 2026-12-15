@@ -123,6 +123,24 @@ class TripTest extends TestCase
         $this->assertSame('confirmed', DB::table('trips')->value('status'));
     }
 
+    public function test_answers_can_be_saved_in_part_and_closing_saves_them_in_one_press(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched']);
+        $stops = DB::table('stores')->orderBy('code')->pluck('id')->map(fn ($storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+
+        $this->post(route('trips.results', $tripId), ['results' => [$stops[0] => 'served']])->assertSessionHasNoErrors();
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('1 served · 0 backload · 1 not answered');
+
+        $this->post(route('trips.close', $tripId), ['results' => [$stops[1] => 'backload'], 'remarks' => [$stops[1] => 'Store closed']])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame(['served', 'backload'], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('result')->all());
+        $this->assertSame('Backload: Store closed', DB::table('trip_stops')->whereNull('trip_id')->value('remarks'));
+    }
 
     public function test_the_message_after_an_action_offers_the_next_page_only_to_who_may_open_it(): void
     {
@@ -146,6 +164,57 @@ class TripTest extends TestCase
         ]);
         $this->actingAs($this->userWith('view trips', 'dispatch trips'))->post(route('trips.close', $dispatched), ['results' => [$stopId => 'backload']])
             ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
+    }
+
+    public function test_waiting_stops_can_be_filtered_to_backloads_or_unassigned(): void
+    {
+        [$taguig, $tagaytay] = DB::table('stores')->orderBy('code')->pluck('id')->all();
+        $waiting = fn (int $storeId, ?string $remarks) => DB::table('trip_stops')->insert([
+            'trip_id' => null, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04', 'remarks' => $remarks,
+        ]);
+        $waiting($taguig, 'Backload: Store closed');
+        $waiting($tagaytay, null);
+        $this->actingAs($this->userWith('manage trips'));
+
+        $codes = fn (array $query) => $this->get(route('trips.unassigned', $query))->assertOk()->viewData('stops')->pluck('store_code')->all();
+
+        $this->assertSame(['100'], $codes(['kind' => 'backload']));
+        $this->assertSame(['200'], $codes(['kind' => 'unassigned']));
+        $this->assertSame(['100', '200'], $codes([]));
+        $this->assertSame(['100', '200'], $codes(['kind' => 'nonsense']));
+        $this->assertSame([], $codes(['kind' => 'backload', 'search' => 'Tagaytay']));
+    }
+
+    public function test_ticked_waiting_stops_are_put_on_one_trip_together(): void
+    {
+        $tripId = $this->trip(['rate' => null]);
+        [$taguig, $tagaytay] = DB::table('stores')->orderBy('code')->pluck('id')->all();
+        $elsewhere = (int) DB::table('depots')->insertGetId(['name' => 'Other depot']);
+        $waiting = fn (int $storeId, int $depotId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => null, 'store_id' => $storeId, 'depot_id' => $depotId, 'delivery_date' => '2026-12-01', 'remarks' => 'Backload: closed',
+        ]);
+        $first = $waiting($taguig, $this->depotId);
+        $second = $waiting($tagaytay, $this->depotId);
+        $other = $waiting($taguig, $elsewhere);
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        $this->get(route('trips.unassigned'))->assertOk()->assertSeeText('Select all (2)');
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first, $second, $other]])
+            ->assertSessionHas('success', '2 stops put on the trip. 1 was left as it is: it has moved on.')
+            ->assertSessionHas('toast_link', ['label' => 'View trip', 'url' => route('trips.show', $tripId)]);
+
+        $this->assertSame([$first, $second], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $this->assertNull(DB::table('trip_stops')->where('id', $other)->value('trip_id'));
+        $this->assertNull(DB::table('trip_stops')->where('id', $first)->value('remarks'));
+        // The trip takes the highest rate of what it now carries.
+        $this->assertEquals(DB::table('trip_stops')->where('trip_id', $tripId)->max('rate'), DB::table('trips')->where('id', $tripId)->value('rate'));
+        $this->assertNotNull(DB::table('trips')->where('id', $tripId)->value('rate'));
+
+        // Nothing left to move, nothing ticked, or a trip that has left: refused.
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first]])->assertSessionHasErrors('trip');
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId])->assertSessionHasErrors('stops');
+        DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$other]])->assertSessionHasErrors('trip');
     }
 
     public function test_ticked_pending_trips_are_confirmed_together(): void
@@ -220,6 +289,7 @@ class TripTest extends TestCase
         $this->post(route('trips.confirm-many'), ['trips' => [$tripId]])->assertForbidden();
         $this->delete(route('trips.stops.destroy', [$tripId, 1]))->assertForbidden();
         $this->post(route('stops.assign', 1))->assertForbidden();
+        $this->post(route('stops.assign-many'))->assertForbidden();
         $this->get(route('trips.unassigned'))->assertForbidden();
         $this->get(route('schedule.create'))->assertForbidden();
         $this->get(route('schedule.template'))->assertForbidden();

@@ -40,8 +40,19 @@ class Trip
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
+    // Why a stop waits for a truck: it came back from a trip, or it was taken off one (or its trip
+    // was cancelled).
+    public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
+
+    // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what
+    // tells the two kinds apart.
+    public const BACKLOAD_NOTE = 'Backload: ';
+
     // The most trips one bulk confirm takes.
     public const CONFIRM_MAX = 500;
+
+    // The most waiting stops shown, and so the most one bulk assign takes.
+    public const WAITING_MAX = 300;
 
     protected static function query(): Builder
     {
@@ -112,12 +123,16 @@ class Trip
         return self::stopQuery()->where('trip_stops.trip_id', $tripId)->orderBy('trip_stops.id')->get();
     }
 
-    // Stops waiting to be put on a truck, of one depot and / or matching a store.
-    public static function unassignedStops(?int $depotId = null, ?string $search = null): Collection
+    // Stops waiting to be put on a truck, of one depot, one kind (WAITING) and / or matching a store.
+    public static function unassignedStops(?int $depotId = null, ?string $search = null, ?string $kind = null): Collection
     {
         return self::stopQuery()
             ->whereNull('trip_stops.trip_id')
             ->when($depotId, fn (Builder $q) => $q->where('trip_stops.depot_id', $depotId))
+            ->when($kind === 'backload', fn (Builder $q) => $q->where('trip_stops.remarks', 'like', self::BACKLOAD_NOTE . '%'))
+            ->when($kind === 'unassigned', fn (Builder $q) => $q->where(fn (Builder $any) => $any
+                ->whereNull('trip_stops.remarks')
+                ->orWhere('trip_stops.remarks', 'not like', self::BACKLOAD_NOTE . '%')))
             ->when($search, function (Builder $q) use ($search) {
                 $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
                 $q->where(fn (Builder $any) => $any
@@ -126,11 +141,11 @@ class Trip
             })
             ->orderBy('trip_stops.delivery_date')
             ->orderBy('trip_stops.id')
-            ->limit(300)
+            ->limit(self::WAITING_MAX)
             ->get();
     }
 
-    // The depots that have stops waiting: id, name, how many.
+    // The depots that have stops waiting: id, name, how many, and how many of those are backloads.
     public static function unassignedByDepot(): Collection
     {
         return DB::table('trip_stops')
@@ -138,7 +153,7 @@ class Trip
             ->whereNull('trip_stops.trip_id')
             ->groupBy('depots.id', 'depots.name')
             ->orderBy('depots.name')
-            ->selectRaw('depots.id, depots.name, count(*) as total')
+            ->selectRaw('depots.id, depots.name, count(*) as total, sum(case when trip_stops.remarks like ? then 1 else 0 end) as backload', [self::BACKLOAD_NOTE . '%'])
             ->get();
     }
 
@@ -209,6 +224,23 @@ class Trip
     public static function update(int $id, array $attributes): void
     {
         DB::table('trips')->where('id', $id)->update($attributes + ['updated_at' => now()]);
+    }
+
+    // Put waiting stops on a trip; returns how many went. Call inside change(): a stop taken by
+    // someone else meanwhile, or of another depot, is left where it is.
+    public static function assignStops(object $trip, array $stopIds): int
+    {
+        $moved = DB::table('trip_stops')
+            ->whereIn('id', $stopIds)
+            ->whereNull('trip_id')
+            ->where('depot_id', $trip->depot_id)
+            ->update(['trip_id' => $trip->id, 'delivery_date' => $trip->delivery_date, 'result' => null, 'remarks' => null, 'updated_at' => now()]);
+
+        if ($moved) {
+            self::reprice((int) $trip->id);
+        }
+
+        return $moved;
     }
 
     // Price every stop again and give the trip the highest one. A rate a person set stays.

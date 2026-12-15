@@ -70,8 +70,9 @@ return [
     'trips.unassigned' => [
         'title' => 'Waiting stops',
         'steps' => [
-            ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload.', 'Search', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Removed'], null]],
+            ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload. Press Backload or Unassigned to see only those.', 'Backload', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Unassigned'], null]],
             ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
+            ['Move several at once', 'Press Select and tick the stores of one depot (or Select all). Pick the trip in the bar at the bottom, then press Assign selected.', 'Select', ['card', 'Sta. Rosa', null, ['Taguig store|Ticked', 'Imus store|Ticked'], 'Stops assigned']],
         ],
     ],
 

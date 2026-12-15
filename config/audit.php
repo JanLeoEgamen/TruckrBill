@@ -92,6 +92,7 @@ return [
         'trips.stops.store' => 'Added a stop to a trip',
         'trips.stops.destroy' => 'Removed a stop from a trip',
         'stops.assign' => 'Put a waiting stop on a trip',
+        'stops.assign-many' => 'Put several waiting stops on a trip',
         'trips.dispatch' => 'Dispatched a truck',
         'trips.results' => 'Saved delivery results',
         'trips.close' => 'Closed a trip',

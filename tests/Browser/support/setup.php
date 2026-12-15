@@ -75,6 +75,37 @@ foreach (['BRW000001', 'BRW000002'] as $number) {
     ]);
 }
 
+// Two stores waiting for a truck, and the one trip that can take them (stops-bulk.spec.js). Their
+// own depot, so that putting them on it reprices no other spec's trip.
+$bulkDepot = DB::table('depots')->insertGetId(['name' => 'BULK DEPOT']);
+DB::table('trips')->insert([
+    'delivery_date' => now()->addDays(5)->toDateString(), 'depot_id' => $bulkDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'BLK 3000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+foreach (['BLK1' => 'First Waiting Store', 'BLK2' => 'Second Waiting Store'] as $code => $name) {
+    DB::table('trip_stops')->insert([
+        'trip_id' => null, 'depot_id' => $bulkDepot, 'delivery_date' => now()->toDateString(),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// A third one at another depot: it cannot go along with the two.
+$otherDepot = DB::table('depots')->insertGetId(['name' => 'OTHER DEPOT']);
+DB::table('trips')->insert([
+    'delivery_date' => now()->addDays(6)->toDateString(), 'depot_id' => $otherDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'OTH 4000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => null, 'depot_id' => $otherDepot, 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
     'roles' => DB::table('roles')->pluck('id', 'name'),

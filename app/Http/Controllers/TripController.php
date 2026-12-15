@@ -34,7 +34,7 @@ class TripController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature']),
             new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
-            new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign']),
+            new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany']),
             new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
             new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
         ];
@@ -332,12 +332,15 @@ class TripController extends Controller implements HasMiddleware
     {
         $depot = $this->queryId($request, 'depot');
         $search = $this->queryText($request, 'search');
-        $stops = Trip::unassignedStops($depot, $search);
+        $kind = $this->queryText($request, 'kind');
+        $kind = isset(Trip::WAITING[$kind]) ? $kind : null;
+        $stops = Trip::unassignedStops($depot, $search, $kind);
 
         return view('trips.unassigned', [
             'stops' => $stops,
             'depot' => $depot,
             'search' => $search,
+            'kind' => $kind,
             'depots' => Trip::unassignedByDepot(),
             // The trips each depot can take them: one query per depot that has waiting stops.
             'tripsByDepot' => $stops->pluck('depot_id')->unique()
@@ -350,15 +353,42 @@ class TripController extends Controller implements HasMiddleware
         $tripId = (int) $request->validate(['trip_id' => ['required', 'integer']], [], ['trip_id' => 'trip'])['trip_id'];
 
         return $this->attempt($tripId, ['pending', 'confirmed'], function (object $trip) use ($id) {
-            $moved = DB::table('trip_stops')->where('id', (int) $id)->whereNull('trip_id')->where('depot_id', $trip->depot_id)
-                ->update(['trip_id' => $trip->id, 'delivery_date' => $trip->delivery_date, 'result' => null, 'remarks' => null, 'updated_at' => now()]);
-
-            if (! $moved) {
+            if (! Trip::assignStops($trip, [(int) $id])) {
                 throw new RuleViolation('That stop is no longer waiting, or belongs to another depot.');
             }
-
-            Trip::reprice((int) $trip->id);
         }, 'Stop put on the trip.', link: fn () => $this->toTrip($request, $tripId));
+    }
+
+    // The stops ticked on the waiting list, onto one trip in one press. One that is not waiting any
+    // more (or belongs to another depot) is left where it is, and the rest still go.
+    public function assignMany(Request $request)
+    {
+        $data = $request->validate(
+            ['trip_id' => ['required', 'integer'], 'stops' => ['required', 'array', 'max:' . Trip::WAITING_MAX], 'stops.*' => ['integer']],
+            ['stops.required' => 'Tick at least one stop first.'],
+            ['trip_id' => 'trip'],
+        );
+        $tripId = (int) $data['trip_id'];
+        $ids = array_unique(array_map('intval', $data['stops']));
+        $done = 0;
+
+        try {
+            Trip::change($tripId, ['pending', 'confirmed'], function (object $trip) use ($ids, &$done) {
+                $done = Trip::assignStops($trip, $ids);
+
+                if (! $done) {
+                    throw new RuleViolation('Those stops are no longer waiting, or belong to another depot.');
+                }
+            });
+        } catch (RuleViolation $violation) {
+            return back()->withErrors(['trip' => $violation->getMessage()]);
+        }
+
+        $left = count($ids) - $done;
+
+        return back()->with('success', $done . ($done === 1 ? ' stop' : ' stops') . ' put on the trip.'
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''))
+            ->with('toast_link', $this->toTrip($request, $tripId));
     }
 
     /* -------- The depot -------- */
@@ -429,7 +459,7 @@ class TripController extends Controller implements HasMiddleware
 
             $again = $stops->where('result', 'backload')->map(fn ($stop) => [
                 'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
-                'delivery_date' => $stop->delivery_date, 'remarks' => 'Backload: ' . ($stop->remarks ?: 'to be delivered again'),
+                'delivery_date' => $stop->delivery_date, 'remarks' => Trip::BACKLOAD_NOTE . ($stop->remarks ?: 'to be delivered again'),
                 'created_at' => now(), 'updated_at' => now(),
             ])->values()->all();
 

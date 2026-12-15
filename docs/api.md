@@ -106,8 +106,9 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
-| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code). |
+| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code), `kind` (`backload` = came back from a closed trip, `unassigned` = the rest; anything else = both). |
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
+| `` `POST /stops/assign` `` | `manage trips` | `trip_id`, `stops[]` (ids, at most 300). Puts those still waiting, of the trip's depot, on a *Pending* / *Confirmed* trip and reprices it once; the others are left as they are (the message counts them). None moved is an error. |
 | `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
 | `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. On our own truck the *after close* setting is copied onto the trip (`pay_mode`). |
