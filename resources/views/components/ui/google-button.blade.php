@@ -1,6 +1,8 @@
 {{-- "Continue with Google" + an "or" divider. Renders nothing until GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
      are set, so a fresh install shows no dead button. It is a plain link (a GET to Google's consent screen).
      The four logo colours are Google's brand rules, the one place hard-coded hex is allowed. --}}
+@props(['invite' => null])
+
 @if (\App\Http\Controllers\Auth\GoogleAuthController::enabled())
     <div class="mt-6">
         <div class="relative flex items-center" aria-hidden="true">
@@ -9,7 +11,7 @@
             <div class="flex-grow border-t border-gray-200 dark:border-gray-700"></div>
         </div>
 
-        <a href="{{ route('google.redirect') }}" data-neutral
+        <a href="{{ route('google.redirect', array_filter(['invite' => $invite])) }}" data-neutral
            class="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 dark:focus:ring-gray-600">
             <svg class="h-5 w-5" viewBox="0 0 48 48" aria-hidden="true">
                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>

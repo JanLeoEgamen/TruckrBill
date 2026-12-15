@@ -65,9 +65,10 @@ class ThemeShellTest extends TestCase
     {
         $html = $this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent();
 
-        // Two switches, one per top bar (the phone's and the desktop's; only one shows): the
-        // round icon next to the bell. The sidebar no longer has a labelled row.
-        $this->assertSame(2, substr_count($html, 'data-theme-toggle'));
+        // Two round icons, one per top bar (the phone's and the desktop's; only one shows), hidden on a
+        // phone, where the same switch is a row of each account menu instead (four in all). The sidebar
+        // has no labelled row.
+        $this->assertSame(4, substr_count($html, 'data-theme-toggle'));
         $this->assertStringContainsString('Switch between dark and light mode', $html);
         $this->assertStringNotContainsString('sidebar-link flex w-full items-center gap-3 rounded-lg border border-gray-200 px-3 py-2 text-left', $html);
 
@@ -117,7 +118,7 @@ class ThemeShellTest extends TestCase
         $this->assertStringContainsString('aria-label="Collapse menu"', $this->sidebar($html));
     }
 
-    public function test_the_sidebar_is_the_logo_and_the_pages_in_two_groups(): void
+    public function test_the_sidebar_is_the_logo_and_the_pages_in_three_groups(): void
     {
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
@@ -126,14 +127,18 @@ class ThemeShellTest extends TestCase
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // Twelve pages, and the logo above them that also leads home.
-        $this->assertSame(13, substr_count($sidebar, '<a '));
+        // The logo that also leads home, Dashboard, 20 pages in three groups, and one link on each group's title.
+        $this->assertSame(25, substr_count($sidebar, '<a '));
+        foreach (['operations', 'master-data', 'access'] as $group) {
+            $this->assertStringContainsString('href="' . route('overview.show', $group) . '"', $sidebar);
+        }
         $this->assertStringContainsString('sidebar-brand', $sidebar);
         $this->assertStringContainsString(Setting::appName(), $sidebar);
-        // The buttons: the circle that collapses the menu, the two group titles and the phone's "More".
-        $this->assertSame(4, substr_count($sidebar, '<button'));
+        // The buttons: the circle that collapses the menu, the chevron of each of the three groups and the phone's "More".
+        $this->assertSame(5, substr_count($sidebar, '<button'));
         $this->assertSame(1, substr_count($sidebar, 'data-nav-group="operations"'));
         $this->assertSame(1, substr_count($sidebar, 'data-nav-group="access"'));
+        $this->assertSame(1, substr_count($sidebar, 'data-nav-group="master-data"'));
         // The one highlight that slides between the links.
         $this->assertSame(1, substr_count($sidebar, 'data-nav-indicator'));
         $this->assertSame(1, substr_count($sidebar, 'aria-current="page"'));
@@ -143,10 +148,30 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Twelve pages: four stay, eight are marked as extra.
-        $this->assertSame(8, substr_count($sidebar, 'sidebar-link nav-extra'));
+        // Twenty-one pages: four stay, seventeen are marked as extra (a group's title is no page of the bar).
+        $this->assertSame(17, substr_count($sidebar, 'sidebar-link nav-extra'));
         $this->assertStringContainsString('data-nav-more', $sidebar);
         $this->assertStringContainsString('data-nav-sheet', $sidebar);
+    }
+
+    public function test_a_tablet_keeps_eight_pages_in_its_bar_and_the_rest_behind_more(): void
+    {
+        $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
+
+        // Twenty-one pages: eight stay on a tablet, thirteen are marked for its sheet, and its More button is shown.
+        $this->assertSame(13, substr_count($sidebar, 'nav-extra-md'));
+        $this->assertStringContainsString('data-tablet-more', $sidebar);
+    }
+
+    public function test_a_menu_that_fits_a_tablet_has_no_tablet_more_button(): void
+    {
+        // Dashboard, Roles, Users, System Configuration, Tax Codes and Audit Trail: too many for a phone's bar, all of them on a tablet.
+        $user = $this->userWith('view users', 'view roles', 'view settings', 'view audit-logs');
+        $sidebar = $this->sidebar($this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent());
+
+        $this->assertStringContainsString('data-nav-more', $sidebar);
+        $this->assertStringNotContainsString('data-tablet-more', $sidebar);
+        $this->assertStringNotContainsString('nav-extra-md', $sidebar);
     }
 
     public function test_a_short_menu_has_no_more_button(): void
@@ -163,8 +188,8 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->userWith('view users'))->get(route('dashboard'))->assertOk()->getContent());
 
-        // The logo, Dashboard and Users.
-        $this->assertSame(3, substr_count($sidebar, '<a '));
+        // The logo, Dashboard, the title of the Access group and Users.
+        $this->assertSame(4, substr_count($sidebar, '<a '));
         $this->assertStringContainsString('href="' . route('users.index') . '"', $sidebar);
         $this->assertStringNotContainsString('href="' . route('roles.index') . '"', $sidebar);
     }

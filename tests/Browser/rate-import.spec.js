@@ -1,9 +1,9 @@
 /**
  * Master Data -> Import (rates, salary matrix, trucks): download the current list, check the file, confirm.
- * The page module and the wizard only run in a browser; the other lists are reached by their tab, so the
+ * The page module and the wizard only run in a browser; the other lists are reached from the sidebar's Master Data group, so the
  * module starts again.
  */
-import { expect, signIn, test } from './support/test.js';
+import { expect, sidebar, signIn, test } from './support/test.js';
 
 test('downloaded lists are checked and imported', async ({ page }, testInfo) => {
     await signIn(page, 'test@example.com');
@@ -51,11 +51,9 @@ test('downloaded lists are checked and imported', async ({ page }, testInfo) => 
 
     await checkAndConfirm(rates, '1 rate unchanged');
 
-    await page.locator('[data-tabs="master-data"] a[href$="/salary-rates"]').click();
-    await page.waitForURL((url) => url.pathname === '/salary-rates');
+    await sidebar(page, '/salary-rates');
     await checkAndConfirm(await downloadCurrent('salary rates'), '1 salary rate unchanged');
 
-    await page.locator('[data-tabs="master-data"] a[href$="/trucks"]').click();
-    await page.waitForURL((url) => url.pathname === '/trucks');
+    await sidebar(page, '/trucks');
     await checkAndConfirm(await downloadCurrent('trucks', 'Browser Trucking'), 'trucks unchanged');
 });

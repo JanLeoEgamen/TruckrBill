@@ -297,12 +297,98 @@ class UserInvitationTest extends TestCase
             ->assertSee('value="customer@example.com"', false)
             ->assertSee(route('google.redirect'));
 
+        // Google is offered for every role; the invite rides along in the link.
         $this->get(route('register', ['invite' => $cashier]))->assertOk()
             ->assertSee($cashier)
-            ->assertDontSee(route('google.redirect'));
+            ->assertSee(route('google.redirect', ['invite' => $cashier]), false);
 
-        $this->get(route('register', ['invite' => 'wrong']))->assertOk()->assertSee('no longer valid');
+        // A dead invite gets the warning and no Google button (it would sign up a Customer).
+        $this->get(route('register', ['invite' => 'wrong']))->assertOk()
+            ->assertSee('no longer valid')
+            ->assertDontSee(route('google.redirect'));
         $this->get(route('register', ['invite' => ['x']]))->assertOk();
+    }
+
+    // Make Socialite hand back this Google profile.
+    private function google(string $email): void
+    {
+        $profile = ['sub' => 'g-9', 'email' => $email, 'name' => 'Ana Reyes', 'given_name' => 'Ana', 'family_name' => 'Reyes', 'email_verified' => true];
+        $provider = \Mockery::mock(\Laravel\Socialite\Contracts\Provider::class);
+        $provider->shouldReceive('user')->andReturn(
+            (new \Laravel\Socialite\Two\User)->setRaw($profile)->map(['id' => 'g-9', 'name' => 'Ana Reyes', 'email' => $email])
+        );
+        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+    }
+
+    public function test_an_invited_person_signs_up_with_google_and_gets_the_role_of_the_invite(): void
+    {
+        config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
+        $roleId = $this->role('Cashier', 'view audit-logs');
+        $token = $this->invite($this->superAdmin(), $roleId, 'ana@example.com');
+
+        $this->google('Ana@Example.com');
+
+        $this->withSession(['google_invite' => $token])->get(route('google.callback'))->assertRedirect();
+
+        $user = User::where('email', 'ana@example.com')->firstOrFail();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame(['Cashier'], $user->getRoleNames()->all());
+        $this->assertSame('g-9', $user->google_id);
+        $this->assertSame(0, DB::table('invitations')->count());
+    }
+
+    public function test_the_redirect_keeps_the_invite_in_the_session_and_a_plain_one_clears_it(): void
+    {
+        config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
+
+        $this->get(route('google.redirect', ['invite' => 'tok']))->assertRedirect();
+        $this->assertSame('tok', session('google_invite'));
+
+        $this->get(route('google.redirect'))->assertRedirect();
+        $this->assertNull(session('google_invite'));
+    }
+
+    public function test_google_refuses_an_invite_for_another_address_and_leaves_it_unused(): void
+    {
+        config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
+        $token = $this->invite($this->superAdmin(), $this->role('Cashier', 'view audit-logs'), 'ana@example.com');
+        $this->google('someone-else@example.com');
+
+        $this->withSession(['google_invite' => $token])->get(route('google.callback'))
+            ->assertRedirect(route('register', ['invite' => $token]))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertNull(User::where('email', 'someone-else@example.com')->first());
+        $this->assertSame(1, DB::table('invitations')->count());
+    }
+
+    public function test_google_never_turns_a_dead_invite_into_a_customer(): void
+    {
+        config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
+        $this->seedPermissions();
+        $this->google('ana@example.com');
+
+        $this->withSession(['google_invite' => 'not-a-real-token'])->get(route('google.callback'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertNull(User::where('email', 'ana@example.com')->first());
+    }
+
+    public function test_the_invite_is_asked_again_when_google_comes_back(): void
+    {
+        config(['services.google.client_id' => 'id', 'services.google.client_secret' => 'secret']);
+        $admin = $this->superAdmin();
+        $token = $this->invite($admin, $this->role('Cashier', 'view audit-logs'), 'ana@example.com');
+        $admin->delete();
+        $this->google('ana@example.com');
+
+        $this->withSession(['google_invite' => $token])->get(route('google.callback'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertNull(User::where('email', 'ana@example.com')->first());
     }
 
     public function test_the_email_renders_the_inviter_role_and_link(): void

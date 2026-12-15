@@ -6,45 +6,26 @@
     groups and remembers both). The page you are on is filled with the theme colour.
 
     Below lg the SAME <aside> is a floating bar at the bottom of the screen: no groups and no logo (the
-    phone's top bar has it), with a notch and a circle at the current page (ui/nav-indicator.js). A
-    tablet shows every page as an icon. A phone (below sm) has no room for that: it shows the first four
-    with a short name, and a "More" button that opens the rest (ui/sidebar.js). Five pages or fewer all
-    stay in the bar. All of these looks are in resources/css/app.css.
+    phone's top bar has it), with a notch and a circle at the current page (ui/nav-indicator.js). Every
+    page in it is an icon with a short name, and "More" opens the rest (ui/sidebar.js): a phone (below sm)
+    keeps the first four (five pages or fewer all stay), a tablet the first eight (nine or fewer all stay).
+    All of these looks are in resources/css/app.css.
 
-    A new module adds one line to $groups. Their order is the order of importance on a phone.
+    A new module adds one line in App\Support\Navigation. Their order is the order of importance on a phone.
 --}}
 @php
-    $groups = [
-        ['key' => null, 'links' => [
-            ['route' => 'dashboard', 'active' => 'dashboard', 'permission' => null, 'icon' => 'dashboard', 'label' => __('Dashboard'), 'short' => __('Home')],
-        ]],
-        ['key' => 'operations', 'label' => __('Operations'), 'icon' => 'operations', 'links' => [
-            ['route' => 'trips.index', 'active' => 'trips.*', 'permission' => ['view trips', 'confirm trips'], 'icon' => 'trips', 'label' => __('Trips'), 'short' => __('Trips')],
-            ['route' => 'schedule.create', 'active' => 'schedule.*', 'permission' => 'upload trips', 'icon' => 'upload', 'label' => __('Upload Schedule'), 'short' => __('Upload')],
-            ['route' => 'bills.index', 'active' => 'bills.*', 'permission' => ['view bills', 'confirm bills'], 'icon' => 'bills', 'label' => __('Bills'), 'short' => __('Bills')],
-            ['route' => 'crew-pay.index', 'active' => 'crew-pay.*', 'permission' => 'view crew-pay', 'icon' => 'crew-pay', 'label' => __('Crew Pay'), 'short' => __('Pay')],
-            ['route' => 'incidents.index', 'active' => 'incidents.*', 'permission' => ['view incidents', 'report incidents', 'resolve incidents'], 'icon' => 'incidents', 'label' => __('Incidents'), 'short' => __('Issues')],
-            ['route' => 'truckers.index', 'active' => ['truckers.*', 'internal-truckers.*', 'trucks.*', 'drivers.*', 'stores.*', 'rates.*', 'depots.*', 'truck-types.*', 'gl-accounts.*', 'salary-rates.*'], 'permission' => 'view masterlists', 'icon' => 'masterlists', 'label' => __('Master Data'), 'short' => __('Data')],
-        ]],
-        ['key' => 'access', 'label' => __('Access'), 'icon' => 'access', 'links' => [
-            ['route' => 'roles.index', 'active' => 'roles.*', 'permission' => 'view roles', 'icon' => 'roles', 'label' => __('Roles'), 'short' => __('Roles')],
-            ['route' => 'users.index', 'active' => 'users.*', 'permission' => 'view users', 'icon' => 'users', 'label' => __('Users'), 'short' => __('Users')],
-            ['route' => 'settings.index', 'active' => 'settings.*', 'permission' => 'view settings', 'icon' => 'settings', 'label' => __('System Configuration'), 'short' => __('Settings')],
-            ['route' => 'tax-codes.index', 'active' => 'tax-codes.*', 'permission' => 'view settings', 'icon' => 'tax-codes', 'label' => __('Tax Codes'), 'short' => __('Tax')],
-            ['route' => 'audit-logs.index', 'active' => 'audit-logs.*', 'permission' => 'view audit-logs', 'icon' => 'audit-logs', 'label' => __('Audit Trail'), 'short' => __('Audit')],
-        ]],
-    ];
+    // The groups and their pages, only what this person may open (App\Support\Navigation; the group
+    // overview pages draw their cards from the same list).
+    $groups = \App\Support\Navigation::for(auth()->user());
 
-    // Only what this person may open.
-    foreach ($groups as &$group) {
-        $group['links'] = array_filter($group['links'], fn (array $link) => $link['permission'] === null || auth()->user()->canAny((array) $link['permission']));
-    }
+    // The group whose overview page is open, if one is.
+    $overview = request()->routeIs('overview.show') ? request()->route('group') : null;
 
-    unset($group);
-
-    // The pages a phone keeps behind "More".
+    // The pages a phone keeps behind "More", and the (fewer) ones a tablet does: its bar is wider, but
+    // twenty icons in it were still about 20 px each, with the circle sitting on its neighbours.
     $routes = collect($groups)->flatMap(fn (array $group) => $group['links'])->pluck('route');
     $extra = $routes->count() > 5 ? $routes->slice(4)->all() : [];
+    $extraTablet = $routes->count() > 9 ? $routes->slice(8)->all() : [];
 @endphp
 
 <header class="shell-bar fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-3 px-4 lg:hidden">
@@ -53,9 +34,13 @@
         {{-- A very narrow phone has room for the logo only. --}}
         <span class="truncate font-semibold tracking-tight text-gray-900 max-[359px]:hidden dark:text-white">{{ \App\Models\Setting::appName() }}</span>
     </a>
-    {{-- Theme switch, notification bell and account menu: one component, also used by the
-         desktop bar in layouts/app.blade.php (only one of the two is visible). --}}
-    <div class="ml-auto">
+    {{-- Page search (a round icon that opens a layer over this bar), then the "?" guide, notification
+         bell and account menu (the dark / light switch is in that menu on a phone). The account bar is one
+         component, also used by the desktop bar in layouts/app.blade.php (only one of the two is visible). --}}
+    <div class="ml-auto flex items-center gap-2">
+        @can('view quick-links')
+            <x-ui.quick-links id="phone" />
+        @endcan
         <x-ui.account-bar id="phone" />
     </div>
 </header>
@@ -93,18 +78,26 @@
             @foreach ($groups as $group)
                 @php
                     $links = $group['links'];
-                    $holdsPage = collect($links)->contains(fn (array $link) => request()->routeIs(...(array) $link['active']));
+                    $holdsPage = $overview === $group['key'] || collect($links)->contains(fn (array $link) => request()->routeIs(...(array) $link['active']));
                 @endphp
 
                 @continue(! $links)
 
                 @if ($group['key'])
                     <div class="nav-group" data-nav-group="{{ $group['key'] }}" @if ($holdsPage) data-has-active @endif>
-                        <button type="button" class="nav-group-title" aria-expanded="true" aria-controls="nav-group-{{ $group['key'] }}" aria-label="{{ $group['label'] }}">
-                            <x-ui.nav-icon :name="$group['icon']" />
-                            <span class="nav-group-name">{{ $group['label'] }}</span>
-                            <svg class="nav-chevron h-4 w-4 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 9-7 7-7-7" /></svg>
-                        </button>
+                        {{-- The title is two controls: the name leads to the group's overview page, the chevron folds the group. --}}
+                        <div class="nav-group-title">
+                            <a href="{{ route('overview.show', $group['key']) }}" class="nav-group-link"
+                               data-label="{{ $group['label'] }}" aria-label="{{ $group['label'] }}" title="{{ $group['label'] }}"
+                               @if ($overview === $group['key']) aria-current="page" @endif>
+                                <x-ui.nav-icon :name="$group['icon']" />
+                                <span class="nav-group-name">{{ $group['label'] }}</span>
+                            </a>
+                            <button type="button" class="nav-group-fold" aria-expanded="true" aria-controls="nav-group-{{ $group['key'] }}"
+                                    aria-label="{{ __('Show or hide :group', ['group' => $group['label']]) }}">
+                                <svg class="nav-chevron h-4 w-4 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 9-7 7-7-7" /></svg>
+                            </button>
+                        </div>
                         <div id="nav-group-{{ $group['key'] }}" class="nav-group-items">
                             <div class="nav-group-inner" data-title="{{ $group['label'] }}">
                 @endif
@@ -115,7 +108,7 @@
                        aria-label="{{ $link['label'] }}"
                        title="{{ $link['label'] }}"
                        @if (request()->routeIs(...(array) $link['active'])) aria-current="page" @endif
-                       class="sidebar-link {{ in_array($link['route'], $extra, true) ? 'nav-extra' : '' }} flex items-center gap-3 rounded-xl text-sm font-medium transition {{ request()->routeIs(...(array) $link['active']) ? 'bg-accent text-accent-on shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white' }}">
+                       class="sidebar-link {{ in_array($link['route'], $extra, true) ? 'nav-extra' : '' }} {{ in_array($link['route'], $extraTablet, true) ? 'nav-extra-md' : '' }} flex items-center gap-3 rounded-xl text-sm font-medium transition {{ request()->routeIs(...(array) $link['active']) ? 'bg-accent text-accent-on shadow-sm' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white' }}">
                         <x-ui.nav-icon :name="$link['icon']" />
                         <span class="sidebar-label">{{ $link['label'] }}</span>
                         <span class="nav-short" aria-hidden="true">{{ $link['short'] }}</span>
@@ -130,7 +123,7 @@
             @endforeach
 
             @if ($extra)
-                <button type="button" data-nav-more class="nav-more" aria-expanded="false" aria-controls="nav-sheet" aria-label="{{ __('More pages') }}">
+                <button type="button" data-nav-more @if ($extraTablet) data-tablet-more @endif class="nav-more" aria-expanded="false" aria-controls="nav-sheet" aria-label="{{ __('More pages') }}">
                     <x-ui.nav-icon name="more" />
                     <span class="nav-short" aria-hidden="true">{{ __('More') }}</span>
                 </button>
@@ -158,7 +151,7 @@
             document.querySelectorAll('#app-sidebar [data-nav-group]').forEach(function (group) {
                 if (closed.indexOf(group.getAttribute('data-nav-group')) !== -1 && !group.hasAttribute('data-has-active')) {
                     group.setAttribute('data-closed', '');
-                    group.querySelector('.nav-group-title').setAttribute('aria-expanded', 'false');
+                    group.querySelector('.nav-group-fold').setAttribute('aria-expanded', 'false');
                 }
             });
         })();

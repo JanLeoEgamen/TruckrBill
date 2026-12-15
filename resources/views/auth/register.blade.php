@@ -58,9 +58,11 @@
         </p>
     </form>
 
-    {{-- A Google sign-up only ever gets Customer, so it is not offered to someone invited with another role. --}}
-    @unless ($invite && $invite->role_name !== \App\Models\Role::CUSTOMER)
-        <x-ui.google-button />
+    {{-- An invited person signs up with Google too: the invite rides along and gives the role, but only
+         for the Google account of the invited address (GoogleAuthController). A dead invite gets no button:
+         a plain Google sign-up would be a Customer, not what was promised. --}}
+    @unless ($deadInvite)
+        <x-ui.google-button :invite="$inviteToken" />
     @endunless
 
     <x-slot name="footer">

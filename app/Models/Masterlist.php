@@ -52,6 +52,12 @@ class Masterlist
             : $query->where(fn (Builder $others) => $others->whereNull($column)->orWhere($column, '!=', $value));
     }
 
+    // The live rows of a list as a bare query, for counting them (the group overview).
+    public static function liveRows(string $type): Builder
+    {
+        return self::split(DB::table(self::definition($type)['table'])->whereNull('deleted_at'), $type);
+    }
+
     // Only the rows with these values: column => value, for the fields marked `filter`.
     protected static function narrow(Builder $query, string $type, array $filters): Builder
     {

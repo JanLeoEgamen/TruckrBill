@@ -69,7 +69,7 @@ export const moveNavIndicator = ({ animate = true } = {}) => {
 
     const length = aside.offsetWidth;
     const thickness = aside.offsetHeight;
-    const active = nav.querySelector('a[aria-current="page"]');
+    const active = nav.querySelector('a.sidebar-link[aria-current="page"]');
     const more = nav.querySelector('[data-nav-more]');
     // On a small phone the page may be behind "More": the notch goes to that button.
     const behindMore = !!active && !active.offsetWidth && !!more?.offsetWidth;

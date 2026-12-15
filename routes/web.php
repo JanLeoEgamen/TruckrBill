@@ -15,6 +15,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
@@ -47,6 +48,11 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     // The Profile card's "synced with Google Chat" indicator: one Google lookup, asked after the page loads.
     Route::get('/profile/google-chat/status', [ProfileController::class, 'googleChatStatus'])
         ->middleware('throttle:20,1')->name('profile.google-chat.status');
+
+    // The page behind a sidebar group's title (operations, master-data, access): cards for the pages of
+    // the group this person may open. No permission of its own; a group with nothing for them is a 404.
+    Route::get('/overview/{group}', [OverviewController::class, 'show'])
+        ->where('group', '[a-z-]+')->name('overview.show');
 
     // The signed-in user's own notifications. No permission (like the profile): every
     // query is scoped to the user. The feed is what the bell polls.

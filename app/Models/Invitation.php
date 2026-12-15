@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AccessGuard;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -57,6 +58,19 @@ class Invitation
             ->where('token_hash', hash('sha256', $token))
             ->where('expires_at', '>', now())
             ->first();
+    }
+
+    // The invite behind a token that may be used right now, or null: unknown, used, expired, or
+    // its sender may no longer give that role (asked again now, not only when it was sent).
+    // The form sign-up and "Continue with Google" both come through here.
+    public static function usable(mixed $token): ?object
+    {
+        $invite = is_string($token) && $token !== '' ? self::findByToken($token) : null;
+        $inviter = $invite ? User::find($invite->invited_by) : null;
+
+        return $inviter && $inviter->can('create users') && AccessGuard::for($inviter)->coversRole((int) $invite->role_id)
+            ? $invite
+            : null;
     }
 
     // Invites nobody has used yet, expired ones too, newest first. One whose address got an
