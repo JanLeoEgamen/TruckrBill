@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 575 tests)
+php artisan test                      # all (baseline 2026-12-15: 594 tests)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -36,6 +36,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; on a phone the top bar's icon opens it over the bar and Escape closes it; the list holds only the pages the person may open |
 | `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
+| `pwa.spec.js` | the manifest is linked and every icon it names loads; the service worker takes control and, with the network off, shows the offline page, storing only `/offline` and `/build/*`; the *Install app* row of the account menu appears only after `beforeinstallprompt` and runs the prompt |
 | `table-height.spec.js` | an empty table is five rows tall, whatever the page size |
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
 | `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
@@ -88,6 +89,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | System configuration (defaults, permissions, validation, three tabs, a missing field changes nothing, watchers, switches) | `SettingTest` |
 | App name and logo (defaults, trimmed, escaped, empty / blank / 61-char refused, only `edit settings`, raster-only logo, old file deleted after the new one is saved) | `BrandingTest` |
 | Group overview pages (a card per page the person may open, 404 for a group with nothing for them or an unknown one, the group title is the current page, the stat cards and charts: counts, a trucker's own company only, empty charts left out, one query per table) | `OverviewTest`, browser: `group-overview.spec.js` |
+| Installable app (the manifest follows the app name, theme colour and logo, a square 192 px+ logo is the icon and a small one is not, the icons exist, the offline page is public and script-free, every `<head>` links the manifest, the account menu has the install row, `sw.js` stores only the offline page and the build files) | `PwaTest`, browser: `pwa.spec.js` |
 | Colour theme (every theme complete and 4.5:1 for button text light and dark, gradient themes, hero shade, saved theme printed in every `<head>`, an unknown value reads as the default) and the theme shell (switch, before-paint script, account menu) | `ThemeTest`, `ThemeShellTest` |
 | Legal pages and Support page (public, built-in text, saved Markdown rendered with raw HTML escaped and unsafe links dropped, contact block only when set, `tel:` digits only, "Last updated" moves only on a real edit) | `LegalPagesTest`, `SupportPageTest` |
 | Landing page and its links; error pages (each listed status shows its own title and the theme, 418 / 507 fall back, no stack trace) | `WelcomeTest`, `ErrorPagesTest` |

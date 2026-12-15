@@ -17,6 +17,7 @@ use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PwaController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StopDocumentController;
@@ -28,6 +29,11 @@ use Illuminate\Support\Facades\Route;
 
 // The public landing page.
 Route::get('/', WelcomeController::class)->name('welcome');
+
+// Installing the app on a phone or desktop: the manifest and the page shown with no network (public/sw.js
+// is the service worker, a plain file at the root so that it can control the whole site).
+Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+Route::get('/offline', [PwaController::class, 'offline'])->name('pwa.offline');
 
 // The help and support page: public (visitors who cannot sign in need it too); its text and
 // contact details are settings.

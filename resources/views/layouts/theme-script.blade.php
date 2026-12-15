@@ -13,6 +13,14 @@
     else the built-in one.
 --}}
 <link rel="icon" href="{{ \App\Models\Setting::appLogoUrl() ?? asset('images/logo.svg') }}">
+{{-- Installing the app (PwaController, public/sw.js, resources/js/ui/pwa.js): the manifest, the colour of the browser's
+     bar and of the installed window, and the iOS home screen icon (iOS ignores the manifest's icons). --}}
+<link rel="manifest" href="{{ route('pwa.manifest', [], false) }}">
+<meta name="theme-color" content="{{ \App\Support\Theme::accentColor() }}">
+<link rel="apple-touch-icon" href="{{ asset('images/pwa/apple-touch-icon.png') }}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{ \App\Models\Setting::appName() }}">
 <style id="theme-vars">{!! \App\Support\Theme::css() !!}</style>
 <script>
     (function () {
