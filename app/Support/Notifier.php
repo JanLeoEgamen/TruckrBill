@@ -73,7 +73,10 @@ class Notifier
     // accounts) or ['permission' => name] (the staff who hold it). Watchers get a copy.
     public static function work(string $type, array $to, string $title, string $body, string $url, ?int $recordId = null): void
     {
-        rescue(fn () => Bus::dispatch(new DeliverNotification('work', compact('type', 'to', 'title', 'body', 'url', 'recordId'), auth()->id())));
+        // Built out here: an arrow function does not capture the variables compact() names.
+        $data = compact('type', 'to', 'title', 'body', 'url', 'recordId');
+
+        rescue(fn () => Bus::dispatch(new DeliverNotification('work', $data, auth()->id())));
     }
 
     // Run by the queue worker. Whoever caused the event is not told about it.
