@@ -101,7 +101,7 @@ return [
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
             ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
-            ['When something is wrong', 'Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back']],
+            ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
         ],
     ],
 

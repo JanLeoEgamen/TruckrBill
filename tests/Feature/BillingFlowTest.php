@@ -212,20 +212,32 @@ class BillingFlowTest extends TestCase
     {
         $billId = $this->billedTrip(4000);
         $logistics = $this->person('Logistics');
-        $manager = $this->person('Manager');
+        $trucker = $this->person('Trucker', $this->truckerId);
         $tripId = DB::table('trips')->value('id');
 
-        DB::table('bills')->where('id', $billId)->update(['status' => 'for_manager']);
-
         // A reason is required.
-        $this->actingAs($manager)->post(route('bills.request-adjustment', $billId))->assertSessionHasErrors('reason');
-        $this->step($manager, $billId, 'request-adjustment', 'returned', ['reason' => 'Rate is wrong']);
+        $this->actingAs($trucker)->post(route('bills.request-adjustment', $billId))->assertSessionHasErrors('reason');
+        $this->step($trucker, $billId, 'request-adjustment', 'returned', ['reason' => 'Rate is wrong']);
 
         $this->actingAs($logistics)->get(route('bills.show', $billId))->assertOk()->assertSee('Save adjustment');
         $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasNoErrors();
         $this->assertEquals(3920, DB::table('bills')->value('total'));
 
         $this->step($logistics, $billId, 'resubmit', 'waiting_trucker', ['reason' => 'Rate fixed']);
+    }
+
+    public function test_only_the_trucker_step_can_request_an_adjustment(): void
+    {
+        $billId = $this->billedTrip(1000);
+
+        foreach (['for_logistics' => 'Logistics', 'for_manager' => 'Manager', 'for_check' => 'Finance'] as $status => $role) {
+            DB::table('bills')->where('id', $billId)->update(['status' => $status]);
+
+            $this->actingAs($this->person($role))->get(route('bills.show', $billId))
+                ->assertOk()->assertDontSee(route('bills.request-adjustment', $billId));
+            $this->post(route('bills.request-adjustment', $billId), ['reason' => 'Rate is wrong'])->assertSessionHasErrors('bill');
+            $this->assertSame($status, DB::table('bills')->value('status'));
+        }
     }
 
     public function test_disapprove_archives_the_bill_and_frees_its_trips(): void

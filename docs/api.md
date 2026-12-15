@@ -130,7 +130,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `POST /bills/{id}/process` `` | `process bills` | `rfp_number` → For release. |
 | `` `POST /bills/{id}/release` `` | `process bills` | → For closing. |
 | `` `POST /bills/{id}/receive` `` | `confirm bills` | → Closed. |
-| `` `POST /bills/{id}/request-adjustment` `` | the reviewer of the current status | `reason` → Returned. |
+| `` `POST /bills/{id}/request-adjustment` `` | `confirm bills` | `reason`. Only while *Waiting for trucker* → Returned. |
 | `` `POST /bills/{id}/disapprove` `` | staff reviewer / `adjust bills` | `reason` → Archived; its trips are released. |
 | `` `POST /bills/{id}/resubmit` `` | `adjust bills` | `reason`. Returned → Waiting for trucker. |
 | `` `POST /bills/{id}/return-invoice` `` | `process bills` | `reason`. For process → Awaiting SI. |

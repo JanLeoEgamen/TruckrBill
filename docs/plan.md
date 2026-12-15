@@ -33,7 +33,7 @@ Truckers and depot staff use the same pages on a phone: lists are cards with lar
 
 When someone says no:
 
-- **Request adjustment** (any reviewer): the bill is *Returned*; Logistics fixes it and resubmits it under the same number; all approvals start again.
+- **Request adjustment** (the trucker only, when confirming the bill; decided 2026-12-14): the bill is *Returned*; Logistics fixes it and resubmits it under the same number; all approvals start again.
 - **Disapprove** (staff): the bill is *Archived* and its trips are released, so they can be billed again.
 - Wrong invoice: back to *Awaiting SI*. Payment not received: back to *For release*.
 

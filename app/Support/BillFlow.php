@@ -65,9 +65,10 @@ class BillFlow
         'resubmit' => ['label' => 'Resubmit', 'from' => ['returned' => 'adjust bills'], 'to' => 'waiting_trucker', 'reason' => 'What did you change?', 'intro' => 'The bill goes back to the trucker, and every approval starts again.'],
         'return-invoice' => ['label' => 'Return invoice', 'from' => ['for_process' => 'process bills'], 'to' => 'awaiting_si', 'reason' => 'What is wrong with the invoice?', 'style' => 'danger', 'intro' => 'The trucker is asked to send the invoice again.'],
         'not-received' => ['label' => 'Payment not received', 'from' => ['for_closing' => 'confirm bills'], 'to' => 'for_release', 'reason' => 'What is wrong?', 'style' => 'danger', 'intro' => 'Finance is asked to look at the payment again.'],
+        // The trucker's answer while confirming, and only then: staff approve or disapprove.
         'request-adjustment' => [
             'label' => 'Request adjustment',
-            'from' => ['waiting_trucker' => 'confirm bills', 'for_logistics' => 'approve-first bills', 'for_manager' => 'approve-final bills', 'for_check' => 'process bills'],
+            'from' => ['waiting_trucker' => 'confirm bills'],
             'to' => 'returned', 'reason' => 'What needs to change?', 'style' => 'secondary',
             'intro' => 'Logistics fixes the bill and sends it again. Every approval starts over.',
         ],
