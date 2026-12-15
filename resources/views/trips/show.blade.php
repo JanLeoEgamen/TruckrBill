@@ -33,6 +33,10 @@
             $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
             default => null,
         };
+        // The store whose rate the trip takes is marked, when the stores differ and nobody typed the rate.
+        $topRate = ! $delivering && ! $trip->rate_locked && $trip->rate !== null && $stops->pluck('rate')->filter()->unique()->count() > 1
+            ? (float) $stops->max('rate')
+            : null;
     @endphp
 
     <x-slot name="header">
@@ -184,23 +188,73 @@
                 <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest of its stores. The store rates are not added up.') }}</p>
             @endif
 
-            <ol data-stagger data-stops class="divide-y divide-gray-100 dark:divide-gray-700">
+            {{-- Drawn as a route: the depot, then a dashed line down through the stores. Outside the list,
+                 which holds only the stores. --}}
+            @if ($stops->isNotEmpty())
+                <div class="relative grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 pb-6 pt-3">
+                    <span aria-hidden="true" class="absolute bottom-1 left-4 top-12 -ml-px border-l-2 border-dashed border-gray-300 dark:border-gray-600"></span>
+                    <span aria-hidden="true" class="flex h-8 w-8 items-center justify-center">
+                        <span class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-indigo-600 dark:border-indigo-300">
+                            <span class="h-2.5 w-2.5 rounded-full bg-indigo-600 dark:bg-indigo-300"></span>
+                        </span>
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('From') }}</p>
+                        <p class="font-medium text-gray-900 dark:text-white">{{ $trip->depot_name }}</p>
+                    </div>
+                </div>
+            @endif
+
+            {{-- A marker, the store, then its rate and result on the right (under the store on a phone). --}}
+            <ol data-stagger data-stops>
                 @forelse ($stops as $stop)
-                    <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center self-start rounded-full bg-indigo-100 text-sm font-bold tabular-nums text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ $loop->iteration }}</span>
-                        <div class="min-w-0 flex-1">
+                    <li class="relative grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto] {{ $loop->last ? 'pb-1' : 'pb-6' }}">
+                        @if (! $loop->last)
+                            <span aria-hidden="true" class="absolute bottom-1 left-4 top-9 -ml-px border-l-2 border-dashed border-gray-300 dark:border-gray-600"></span>
+                        @endif
+                        {{-- The last store is highlighted: where the route ends. --}}
+                        <span class="flex h-8 w-8 items-center justify-center rounded-full border-2 text-sm font-bold tabular-nums {{ $loop->last ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-600 text-indigo-800 dark:border-indigo-300 dark:text-indigo-200' }}">{{ $loop->iteration }}</span>
+                        <div class="min-w-0">
                             <p class="font-medium text-gray-900 dark:text-white">{{ $stop->store_name }}</p>
                             <p class="text-sm text-gray-500 dark:text-gray-400">
-                                {{ collect([$stop->address ?: $stop->city, $stop->province, $stop->sale_type])->filter()->implode(' · ') }}
+                                {{ collect([$stop->address ?: $stop->city, $stop->province])->filter()->implode(' · ') }}
                             </p>
-                            <p class="text-xs tabular-nums {{ $stop->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400' }}">
-                                {{ __('Code') }} {{ $stop->store_code }} · {{ $stop->rate === null ? __('No rate') : __('Rate') . ' ' . $money($stop->rate) }}
+                            <p class="mt-1.5 flex flex-wrap items-center gap-2 text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                                @if ($stop->sale_type)
+                                    <span class="rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300">{{ $stop->sale_type }}</span>
+                                @endif
+                                <span>{{ __('Code') }} {{ $stop->store_code }}</span>
                             </p>
+                        </div>
+
+                        {{-- With a Remove button they sit side by side, so the row stays low. --}}
+                        <div class="col-start-2 mt-2 flex flex-wrap items-center justify-between gap-2 sm:col-start-3 sm:row-start-1 sm:mt-0 {{ $canEditStops && ! $stop->result ? 'sm:flex-row-reverse sm:justify-start sm:gap-4' : 'sm:flex-col sm:items-end' }}">
+                            <div class="sm:text-right">
+                                <p class="font-semibold tabular-nums {{ $stop->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                                    {{ $stop->rate === null ? __('No rate') : $money($stop->rate) }}
+                                </p>
+                                @if ($topRate !== null && (float) $stop->rate === $topRate)
+                                    <p class="text-xs font-medium text-indigo-700 dark:text-indigo-300">{{ __('Sets the trip rate') }}</p>
+                                @endif
+                            </div>
+
+                            @if (! $delivering && $stop->result)
+                                <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
+                            @elseif (! $delivering && $canEditStops)
+                                <form method="POST" action="{{ route('trips.stops.destroy', [$trip->id, $stop->id]) }}"
+                                      data-confirm="{{ __(':store is taken off this trip and waits for another truck.', ['store' => $stop->store_name]) }}"
+                                      data-confirm-title="{{ __('Remove this stop?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
+                                </form>
+                            @endif
                         </div>
 
                         @if ($delivering)
                             {{-- On its own row under the store, indented past the number. --}}
-                            <fieldset class="flex w-full flex-wrap items-center gap-2 text-sm sm:pl-11">
+                            {{-- A phone needs the full width: there it covers the route line. --}}
+                            <fieldset class="relative col-span-full mt-3 flex min-w-0 flex-wrap items-center gap-2 bg-white text-sm dark:bg-gray-800 sm:col-start-2">
                                 <legend class="sr-only">{{ __('Result for :store', ['store' => $stop->store_name]) }}</legend>
                                 {{-- Two large buttons, each saying what it means: the depot presses these on a phone. The
                                      circle turns into a check on the chosen one, so a colour alone never says which it is. --}}
@@ -222,20 +276,10 @@
                                 @endforeach
                                 <input type="text" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}" maxlength="500" placeholder="{{ __('Note (optional)') }}" aria-label="{{ __('Note for :store', ['store' => $stop->store_name]) }}" class="work-input sm:!w-auto sm:flex-1">
                             </fieldset>
-                        @elseif ($stop->result)
-                            <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
-                        @elseif ($canEditStops)
-                            <form method="POST" action="{{ route('trips.stops.destroy', [$trip->id, $stop->id]) }}"
-                                  data-confirm="{{ __(':store is taken off this trip and waits for another truck.', ['store' => $stop->store_name]) }}"
-                                  data-confirm-title="{{ __('Remove this stop?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
-                                @csrf
-                                @method('DELETE')
-                                <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
-                            </form>
                         @endif
 
-                        {{-- Always there, so trip.js can redraw it. Indented past the number, like the answers. --}}
-                        <div class="w-full empty:hidden sm:pl-11" data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect())])</div>
+                        {{-- Always there, so trip.js can redraw it. --}}
+                        <div class="col-start-2 mt-2 empty:hidden sm:col-end-4" data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect())])</div>
                     </li>
                 @empty
                     <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ $canEditStops ? __('No stops yet. Add one with its store code.') : __('No stops.') }}</li>
