@@ -1,5 +1,5 @@
 // The road on the signed-out pages (components/road): our truck loads at a depot, passes a checkpoint,
-// unloads at a store and starts over.
+// unloads at a store and starts over. Between stops it now and then speeds off and comes back.
 // Decoration only. Those pages are always full page loads, so nothing here needs to be torn down.
 
 const SPEED = 150; // pixels a second: how fast the road runs under the truck
@@ -71,6 +71,46 @@ const run = async (road) => {
         prop.getAnimations().forEach((animation) => animation.cancel());
     };
 
+    // The truck puts its foot down: it squats back, shoots off the right edge, and comes round again
+    // from the left to its place. The headlight and wind lines have to leave the panel too (the 160).
+    const boost = async () => {
+        const ahead = road.offsetWidth - truck.offsetLeft + 160;
+        const behind = truck.offsetLeft + truck.offsetWidth + 160;
+
+        truck.classList.add('is-boosting');
+
+        const gone = truck.animate(
+            [
+                { transform: 'translateX(0)', easing: 'ease-out' },
+                { transform: 'translateX(-14px)', offset: 0.25, easing: 'cubic-bezier(0.5, 0, 1, 0.5)' },
+                { transform: `translateX(${ahead}px)` },
+            ],
+            { duration: 1400, fill: 'forwards' },
+        );
+
+        await gone.finished;
+        await wait(700);
+
+        const back = truck.animate(
+            [{ transform: `translateX(${-behind}px)` }, { transform: 'translateX(0)' }],
+            { duration: 1600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        );
+        gone.cancel();
+
+        await back.finished;
+        truck.classList.remove('is-boosting');
+    };
+
+    // The open road between two stops, where it sometimes races ahead.
+    const cruise = async (ms) => {
+        await wait(ms);
+
+        if (road.offsetWidth && Math.random() < 0.5) {
+            await boost();
+            await wait(1000);
+        }
+    };
+
     await wait(1800); // the truck drives in first
 
     for (;;) {
@@ -81,11 +121,11 @@ const run = async (road) => {
         }
 
         await visit('load');
-        await wait(2000);
+        await cruise(2000);
         await visit('checkpoint');
-        await wait(2000);
+        await cruise(2000);
         await visit('unload');
-        await wait(3000);
+        await cruise(3000);
     }
 };
 

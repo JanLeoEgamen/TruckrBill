@@ -2703,6 +2703,16 @@ details[open] > :not(summary) {
 .road-wind i:nth-child(2) { top: 45%; width: 4rem; animation-delay: 0.3s; }
 .road-wind i:nth-child(3) { top: 68%; animation-delay: 0.6s; }
 
+/* Speeding off and coming back (ui/road.js): the wheels and the wind go faster. */
+.road-truck.is-boosting .road-wheel {
+    animation-duration: 0.25s;
+}
+
+.road-truck.is-boosting .road-wind i {
+    height: 3px;
+    animation-duration: 0.35s;
+}
+
 @keyframes road-wind {
     from { opacity: 0; transform: translateX(0.5rem); }
     40% { opacity: 1; }
