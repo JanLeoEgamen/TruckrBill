@@ -292,33 +292,25 @@ class TripController extends Controller implements HasMiddleware
         return Storage::disk('local')->response($trip->signature_path);
     }
 
-    // Served or Backload, one answer per store.
+    // Served or Backload, one answer per store. Saving only some is fine: closing asks for all.
     public function results(Request $request, $id)
     {
         $this->trip($request, (int) $id);
-        $validated = $request->validate([
-            'results' => ['required', 'array'],
-            'results.*' => ['required', 'in:served,backload'],
-            'remarks' => ['nullable', 'array'],
-            'remarks.*' => ['nullable', 'string', 'max:500'],
-        ]);
+        $answers = $this->deliveryAnswers($request);
 
-        return $this->attempt((int) $id, ['dispatched'], function () use ($id, $validated) {
-            foreach ($validated['results'] as $stopId => $result) {
-                DB::table('trip_stops')->where('id', (int) $stopId)->where('trip_id', (int) $id)->update([
-                    'result' => $result, 'remarks' => $validated['remarks'][$stopId] ?? null, 'updated_at' => now(),
-                ]);
-            }
-        }, 'Delivery results saved.');
+        return $this->attempt((int) $id, ['dispatched'], fn () => $this->saveAnswers((int) $id, $answers), 'Delivery results saved.');
     }
 
     // Every store has a result: the trip is done and waits for the weekly billing. A backload
     // goes back to the waiting list as a new stop; the trip keeps its own record of it.
+    // The page sends the answers along, so one press saves them and closes.
     public function close(Request $request, $id)
     {
         $this->trip($request, (int) $id);
+        $answers = $this->deliveryAnswers($request);
 
-        return $this->attempt((int) $id, ['dispatched'], function () use ($request, $id) {
+        return $this->attempt((int) $id, ['dispatched'], function () use ($request, $id, $answers) {
+            $this->saveAnswers((int) $id, $answers);
             $stops = DB::table('trip_stops')->where('trip_id', (int) $id)->get();
 
             if ($stops->contains(fn ($stop) => $stop->result === null)) {
@@ -340,6 +332,37 @@ class TripController extends Controller implements HasMiddleware
     }
 
     /* -------- Helpers -------- */
+
+    private function deliveryAnswers(Request $request): array
+    {
+        return $request->validate([
+            'results' => ['nullable', 'array'],
+            'results.*' => ['required', 'in:served,backload'],
+            'remarks' => ['nullable', 'array'],
+            'remarks.*' => ['nullable', 'string', 'max:500'],
+        ]);
+    }
+
+    // Call inside the trip's lock. A stop of another trip is never touched.
+    private function saveAnswers(int $tripId, array $answers): void
+    {
+        $results = $answers['results'] ?? [];
+        $remarks = $answers['remarks'] ?? [];
+
+        foreach (array_keys($results + $remarks) as $stopId) {
+            $changes = ['updated_at' => now()];
+
+            if (isset($results[$stopId])) {
+                $changes['result'] = $results[$stopId];
+            }
+
+            if (array_key_exists($stopId, $remarks)) {
+                $changes['remarks'] = $remarks[$stopId];
+            }
+
+            DB::table('trip_stops')->where('id', (int) $stopId)->where('trip_id', $tripId)->update($changes);
+        }
+    }
 
     private function trip(Request $request, int $id): object
     {

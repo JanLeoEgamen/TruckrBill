@@ -108,8 +108,8 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code). |
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
 | `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
-| `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. |
-| `` `POST /trips/{id}/close` `` | `dispatch trips` | Every stop needs a result. A backload becomes a new waiting stop. |
+| `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
+| `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. |
 
 ## Bills
 

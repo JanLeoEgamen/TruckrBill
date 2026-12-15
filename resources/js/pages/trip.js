@@ -4,8 +4,8 @@
  * The signature pad of the Dispatch card: the drawing is sent as a PNG data URL in the form's hidden
  * `signature` field, and the server checks that it really is a PNG.
  *
- * The delivery results while the truck is out: "Mark the rest served", how many stores are marked, and Close trip
- * stays off while there are results that have not been saved.
+ * The delivery results while the truck is out: "Mark the rest served", the count of each answer, and Close trip,
+ * which stays off until every store has an answer (it saves the answers itself).
  */
 import { showToast } from '../ui/toast';
 
@@ -67,32 +67,42 @@ const signaturePad = (form) => {
 const deliveryResults = (bar) => {
     const page = bar.closest('#page-root');
     const radios = [...page.querySelectorAll('input[type="radio"][form="results-form"]')];
-    const count = bar.querySelector('[data-marked]');
+    const counts = bar.querySelector('[data-counts]');
+    const all = bar.querySelector('[data-all-served]');
+    const allBox = bar.querySelector('[data-all-box]');
     const close = page.querySelector('[data-close-trip]');
     const note = page.querySelector('[data-close-note]');
     const total = new Set(radios.map((radio) => radio.name)).size;
 
     const changed = () => {
-        const done = radios.filter((radio) => radio.checked).length;
+        const chosen = radios.filter((radio) => radio.checked);
+        const served = chosen.filter((radio) => radio.value === 'served').length;
+        const backload = chosen.length - served;
+        const waiting = total - chosen.length;
+        const say = (text) => text.replace(':served', served).replace(':backload', backload).replace(':waiting', waiting);
 
-        count.textContent = count.dataset.text.replace(':done', done).replace(':total', total);
-        close.disabled = true;
-        note.textContent = note.dataset.unsaved;
-        note.hidden = false;
+        counts.textContent = say(counts.dataset.text);
+        allBox.hidden = waiting === 0;
+        close.disabled = waiting > 0;
+        close.dataset.confirm = say(close.dataset.template);
+        note.textContent = say(waiting ? note.dataset.waiting : note.dataset.ready + (backload ? ' ' + note.dataset.back : ''));
     };
 
-    page.querySelectorAll('input[form="results-form"]').forEach((input) => input.addEventListener('input', changed));
+    radios.forEach((radio) => radio.addEventListener('change', changed));
 
-    bar.querySelector('[data-all-served]').addEventListener('click', () => {
+    // Enter in a note would press the first button of the form, which closes the trip.
+    page.querySelectorAll('input[type="text"][form="results-form"]').forEach((input) => input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+        }
+    }));
+
+    all.addEventListener('click', () => {
         // Only stores with no answer yet: a Backload already marked stays.
         const marked = new Set(radios.filter((radio) => radio.checked).map((radio) => radio.name));
-        const waiting = radios.filter((radio) => radio.value === 'served' && !marked.has(radio.name));
 
-        if (!waiting.length) {
-            return;
-        }
-
-        waiting.forEach((radio) => { radio.checked = true; });
+        radios.filter((radio) => radio.value === 'served' && !marked.has(radio.name))
+            .forEach((radio) => { radio.checked = true; });
         changed();
     });
 };

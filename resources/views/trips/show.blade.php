@@ -24,7 +24,7 @@
             $trip->status === 'rate_requested' && $user->can('manage trips') => __('Accept the new rate or keep the current one. The trucker then confirms the trip.'),
             $trip->status === 'confirmed' && $user->can('dispatch trips') => __('When the truck is loaded, let the driver sign under Dispatch.'),
             $trip->status === 'declined' && $user->can('manage trips') => __('Give the trip to another truck, or cancel it, under Change this trip.'),
-            $delivering => __('When the truck is back, mark each store Served or Backload, then close the trip.'),
+            $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
             default => null,
         };
     @endphp
@@ -145,12 +145,37 @@
                     @csrf
                 </form>
 
-                <div data-results class="mb-2 flex flex-wrap items-center justify-between gap-3">
-                    <p data-marked data-text="{{ __(':done of :total stores marked') }}" aria-live="polite" class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ __(':done of :total stores marked', ['done' => $stops->whereNotNull('result')->count(), 'total' => $stops->count()]) }}
-                    </p>
-                    <x-work.button type="button" variant="secondary" data-all-served>{{ __('Mark the rest served') }}</x-work.button>
+                @php
+                    $served = $stops->where('result', 'served')->count();
+                    $backload = $stops->where('result', 'backload')->count();
+                    $waiting = $stops->count() - $served - $backload;
+                    // trip.js words these the same way while the answers are being given.
+                    $texts = [
+                        'counts' => __(':served served · :backload backload · :waiting not answered'),
+                        'waiting' => __('Answer every store in step 1 first. Still to answer: :waiting.'),
+                        'ready' => __('Every store is answered. Press Close trip.'),
+                        'back' => __('Backload stores (:backload) go back to the waiting stops, for another trip.'),
+                        'confirm' => __('Served: :served. Backload: :backload. You cannot change these answers after closing.')
+                            . ' ' . __('The trip goes on the next weekly bill.'),
+                    ];
+                    $say = fn (string $text) => strtr($text, [':served' => $served, ':backload' => $backload, ':waiting' => $waiting]);
+                @endphp
+
+                <div data-results class="mb-2 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                    <div>
+                        <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
+                            <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 1') }}</span>
+                            {{ __('What happened at each store?') }}
+                        </h4>
+                        <p data-counts data-text="{{ $texts['counts'] }}" aria-live="polite" class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $say($texts['counts']) }}</p>
+                    </div>
+                    {{-- The wrapper is hidden, not the button: its own display class would win over `hidden`. --}}
+                    <span data-all-box @if ($waiting === 0) hidden @endif>
+                        <x-work.button type="button" variant="secondary" data-all-served>{{ __('Mark the rest served') }}</x-work.button>
+                    </span>
                 </div>
+            @elseif ($stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
+                <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest of its stores. The store rates are not added up.') }}</p>
             @endif
 
             <ol data-stagger class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -163,7 +188,7 @@
                                 {{ collect([$stop->address ?: $stop->city, $stop->province, $stop->sale_type])->filter()->implode(' · ') }}
                             </p>
                             <p class="text-xs tabular-nums {{ $stop->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400' }}">
-                                {{ $stop->store_code }} · {{ $stop->rate === null ? __('No rate') : $money($stop->rate) }}
+                                {{ __('Code') }} {{ $stop->store_code }} · {{ $stop->rate === null ? __('No rate') : __('Rate') . ' ' . $money($stop->rate) }}
                             </p>
                         </div>
 
@@ -171,14 +196,25 @@
                             {{-- On its own row under the store, indented past the number. --}}
                             <fieldset class="flex w-full flex-wrap items-center gap-2 text-sm sm:pl-11">
                                 <legend class="sr-only">{{ __('Result for :store', ['store' => $stop->store_name]) }}</legend>
-                                {{-- Two large buttons: the depot presses these on a phone. --}}
-                                @foreach (['served' => [__('Served'), 'peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white'], 'backload' => [__('Backload'), 'peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-gray-900']] as $value => [$label, $chosen])
+                                {{-- Two large buttons, each saying what it means: the depot presses these on a phone. The
+                                     circle turns into a check on the chosen one, so a colour alone never says which it is. --}}
+                                @foreach ([
+                                    'served' => [__('Served'), __('Store received it'), 'peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white'],
+                                    'backload' => [__('Backload'), __('Goods came back'), 'peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-gray-900'],
+                                ] as $value => [$label, $meaning, $chosen])
                                     <label class="relative flex-1 cursor-pointer sm:flex-none">
-                                        <input type="radio" form="results-form" name="results[{{ $stop->id }}]" value="{{ $value }}" @checked($stop->result === $value) required class="peer sr-only">
-                                        <span class="flex min-h-11 items-center justify-center rounded-full border border-gray-300 px-5 font-semibold text-gray-700 transition duration-200 hover:border-gray-400 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 peer-active:scale-95 dark:border-gray-600 dark:text-gray-200 {{ $chosen }}">{{ $label }}</span>
+                                        <input type="radio" form="results-form" name="results[{{ $stop->id }}]" value="{{ $value }}" @checked($stop->result === $value) class="peer sr-only">
+                                        <span class="flex min-h-12 items-center gap-2 rounded-xl border border-gray-300 px-3 py-1.5 text-gray-700 sm:px-4 transition duration-200 hover:border-gray-400 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 peer-active:scale-95 peer-checked:[&>i]:hidden peer-checked:[&>svg]:block dark:border-gray-600 dark:text-gray-200 {{ $chosen }}">
+                                            <i aria-hidden="true" class="h-5 w-5 shrink-0 rounded-full border-2 border-current opacity-40"></i>
+                                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="hidden h-5 w-5 shrink-0"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.86-9.81a.75.75 0 00-1.22-.88l-3.24 4.53-1.62-1.62a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.09l3.75-5.25z" clip-rule="evenodd"/></svg>
+                                            <span class="leading-tight">
+                                                <span class="block font-semibold">{{ $label }}</span>
+                                                <span class="block text-xs opacity-80">{{ $meaning }}</span>
+                                            </span>
+                                        </span>
                                     </label>
                                 @endforeach
-                                <input type="text" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}" maxlength="500" placeholder="{{ __('Remarks') }}" aria-label="{{ __('Remarks') }}" class="work-input sm:!w-auto sm:flex-1">
+                                <input type="text" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}" maxlength="500" placeholder="{{ __('Note (optional)') }}" aria-label="{{ __('Note for :store', ['store' => $stop->store_name]) }}" class="work-input sm:!w-auto sm:flex-1">
                             </fieldset>
                         @elseif ($stop->result)
                             <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
@@ -206,20 +242,21 @@
             @endif
 
             @if ($delivering)
-                @php($unmarked = $stops->contains(fn ($s) => $s->result === null))
                 <div class="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
-                    <p data-close-note class="mb-3 text-sm text-gray-500 dark:text-gray-400" @if (! $unmarked) hidden @endif
-                       data-unsaved="{{ __('Press Save results first, then Close trip.') }}">
-                        {{ __('Mark every store and press Save results. Then you can close the trip.') }}
+                    <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
+                        <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
+                        {{ __('Close the trip') }}
+                    </h4>
+                    <p data-close-note data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
+                       class="mb-3 mt-1 text-sm text-gray-500 dark:text-gray-400">
+                        {{ $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}
                     </p>
-                    <div class="flex flex-wrap gap-2">
-                        <x-work.button form="results-form" variant="secondary">{{ __('Save results') }}</x-work.button>
-                        <form method="POST" action="{{ route('trips.close', $trip->id) }}"
-                              data-confirm="{{ __('The trip goes on the next weekly bill. A backload store goes back to the waiting stops.') }}"
-                              data-confirm-title="{{ __('Close this trip?') }}" data-confirm-yes="{{ __('Close trip') }}">
-                            @csrf
-                            <x-work.button data-close-trip :disabled="$unmarked">{{ __('Close trip') }}</x-work.button>
-                        </form>
+                    {{-- Both buttons send the answers: Close trip saves them and closes in one press. --}}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0"
+                                       :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
+                                       :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
+                        <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>
                     </div>
                 </div>
             @endif
