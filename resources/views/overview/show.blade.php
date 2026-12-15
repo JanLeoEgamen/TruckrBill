@@ -18,25 +18,39 @@
         <p class="mb-5 max-w-2xl text-sm text-gray-500 dark:text-gray-400">{{ $group['about'] }}</p>
 
         {{-- One card for each number; a zero is drawn pale so the eye finds what is not. --}}
-        @if ($stats->isNotEmpty())
-            <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-                @foreach ($stats as $figure)
-                    <a href="{{ $figure['url'] }}" data-metric
-                       class="lift block rounded-2xl bg-white px-4 py-3.5 shadow-card hover:shadow-card-lift focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 dark:bg-gray-800">
-                        <span class="block truncate text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ $figure['page'] }}</span>
-                        <span class="mt-1 block text-2xl font-semibold tabular-nums leading-tight {{ $figure['value'] ? 'text-gray-900 dark:text-white' : 'text-gray-300 dark:text-gray-600' }}">{{ number_format($figure['value']) }}</span>
-                        <span class="block truncate text-xs text-gray-500 dark:text-gray-400">{{ $figure['label'] }}</span>
-                    </a>
-                @endforeach
-            </div>
-        @endif
+        @php
+            // A lone chart with only a few numbers would leave the right half of the page empty: put the numbers
+            // in a column beside it, on the same 3-column grid as the page cards below (the chart takes two).
+            $beside = count($metrics['charts']) === 1 && $stats->isNotEmpty() && $stats->count() <= 4;
+        @endphp
 
-        @if ($metrics['charts'])
-            <div class="mb-6 grid gap-4 lg:grid-cols-2">
-                @foreach ($metrics['charts'] as $chart)
-                    @include('overview.partials.chart', ['chart' => $chart])
-                @endforeach
+        @if ($beside)
+            <div class="mb-6 grid gap-4 xl:grid-cols-3">
+                <div class="xl:col-span-2">
+                    @include('overview.partials.chart', ['chart' => $metrics['charts'][0], 'fill' => true])
+                </div>
+                <div class="grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-1">
+                    @foreach ($stats as $figure)
+                        @include('overview.partials.stat', ['figure' => $figure, 'fill' => true])
+                    @endforeach
+                </div>
             </div>
+        @else
+            @if ($stats->isNotEmpty())
+                <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+                    @foreach ($stats as $figure)
+                        @include('overview.partials.stat', ['figure' => $figure])
+                    @endforeach
+                </div>
+            @endif
+
+            @if ($metrics['charts'])
+                <div class="mb-6 grid gap-4 {{ count($metrics['charts']) > 1 ? 'lg:grid-cols-2' : '' }}">
+                    @foreach ($metrics['charts'] as $chart)
+                        @include('overview.partials.chart', ['chart' => $chart])
+                    @endforeach
+                </div>
+            @endif
         @endif
 
         <h3 class="{{ $heading }}">{{ __('Pages') }}</h3>

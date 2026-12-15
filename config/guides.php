@@ -108,7 +108,7 @@ return [
         'title' => 'Upload schedule',
         'steps' => [
             ['Prepare the file', 'Start from the CSV template. Each row is one store for one truck on one day.', 'CSV template', ['card', 'How to prepare the file', null, ['Columns|date, depot, plate, store'], null]],
-            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out in the file, then choose it again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
+            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out right in the table (or tick rows to change or remove several at once), then press Save changes: the rows are checked again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
             ['Save for later', 'Not ready to submit? Save as draft keeps the file as it is. Open it from the Saved drafts list on this page and carry on.', 'Save as draft', ['card', 'Saved drafts', null, ['schedule.csv|120 rows'], 'Draft saved']],
             ['Submit', 'When nothing is left to fix, press Submit. The trips are made and the truckers are told.', 'Submit and tell truckers', ['card', 'Ready to send', null, ['Trips|4'], 'Schedule sent']],
         ],

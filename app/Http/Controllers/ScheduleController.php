@@ -38,6 +38,8 @@ class ScheduleController extends Controller implements HasMiddleware
             'rows' => $rows ? ScheduleImport::check($rows) : [],
             'draft' => $draft,
             'drafts' => $rows ? [] : ScheduleDraft::listFor($userId),
+            // The depot boxes of the editable preview suggest these.
+            'depots' => $rows ? DB::table('depots')->whereNull('deleted_at')->orderBy('name')->pluck('name')->all() : [],
         ]);
     }
 
@@ -68,6 +70,68 @@ class ScheduleController extends Controller implements HasMiddleware
         Cache::put($this->cacheKey($request, $token) . '.name', $request->file('file')->getClientOriginalName(), now()->addHour());
 
         return redirect()->route('schedule.create', ['preview' => $token]);
+    }
+
+    // Fix the preview in place: the rows the person changed, and the ones they took out, replace what the cache
+    // holds. Nothing is saved as a trip; the page is drawn again and the check runs on the new values.
+    public function updateRows(Request $request)
+    {
+        $validated = $request->validate([
+            'token' => ['required', 'string', 'max:40'],
+            'draft' => ['nullable', 'integer'],
+            'rows' => ['nullable', 'array', 'max:' . ScheduleImport::MAX_ROWS],
+            'rows.*' => ['array'],
+            'rows.*.delivery_date' => ['nullable', 'string', 'max:30'],
+            'rows.*.depot' => ['nullable', 'string', 'max:100'],
+            'rows.*.plate_number' => ['nullable', 'string', 'max:30'],
+            'rows.*.group_number' => ['nullable', 'string', 'max:20'],
+            'rows.*.store_code' => ['nullable', 'string', 'max:30'],
+            'remove' => ['nullable', 'array', 'max:' . ScheduleImport::MAX_ROWS],
+            'remove.*' => ['integer'],
+        ]);
+
+        $key = $this->cacheKey($request, $validated['token']);
+        $rows = Cache::get($key);
+
+        if (! $rows) {
+            return redirect()->route('schedule.create')->withErrors(['file' => 'The preview expired. Upload the file again.']);
+        }
+
+        $back = fn () => redirect()->route('schedule.create', array_filter(['preview' => $validated['token'], 'draft' => $validated['draft'] ?? null]));
+        $changes = $validated['rows'] ?? [];
+        $remove = $validated['remove'] ?? [];
+        $edited = ScheduleImport::edit($rows, $changes, $remove);
+
+        if ($edited === []) {
+            return $back()->withErrors(['file' => 'A schedule needs at least one row. Upload another file to start over.']);
+        }
+
+        // Counted as stops, the way the page shows them: copies of one stop are one row.
+        $before = collect(ScheduleImport::check($rows))->where('repeat', false)->count();
+        $checked = collect(ScheduleImport::check($edited))->where('repeat', false);
+        $removed = $before - $checked->count();
+        $fixing = $checked->where('ok', false)->count();
+
+        Cache::put($key, $edited, now()->addHour());
+
+        // The file's name (for a draft) lives as long as the rows do.
+        if ($name = Cache::get($key . '.name')) {
+            Cache::put($key . '.name', $name, now()->addHour());
+        }
+
+        $said = [];
+
+        if ($changes !== []) {
+            $said[] = count($changes) . (count($changes) === 1 ? ' row' : ' rows') . ' updated.';
+        }
+
+        if ($removed > 0) {
+            $said[] = $removed . ($removed === 1 ? ' row' : ' rows') . ' removed.';
+        }
+
+        $said[] = $fixing > 0 ? $fixing . ($fixing === 1 ? ' row still needs' : ' rows still need') . ' fixing.' : 'Everything checks out.';
+
+        return $back()->with('success', implode(' ', $said));
     }
 
     public function store(Request $request)

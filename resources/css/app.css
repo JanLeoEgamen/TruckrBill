@@ -851,6 +851,19 @@ html.dark .nav-shape path {
         padding: 0.75rem 0.5rem;
     }
 
+    /* The icon rail is short and the panel is as tall as the window: spread the groups down it, so
+       there is no empty white block at the bottom. On a window too short for them they keep their size
+       and the rail scrolls (flex-shrink: 0). */
+    html.truckrbill-sidebar-collapsed #app-sidebar nav {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    html.truckrbill-sidebar-collapsed #app-sidebar nav > * {
+        flex-shrink: 0;
+    }
+
     html.truckrbill-sidebar-collapsed #app-sidebar .sidebar-link,
     html.truckrbill-sidebar-collapsed #app-sidebar .nav-group-link {
         justify-content: center;
@@ -1486,6 +1499,57 @@ button[aria-busy='true']::after {
 
 @keyframes file-reveal {
     from { opacity: 0; transform: translateY(8px) scale(0.9); }
+}
+
+/* "This is what to press next" (data-nudge on a button): it hops and sends out a ring now and then, so a
+   person who has just picked a file, or checked a schedule, sees where to click. Only transform and
+   box-shadow move. It stops by itself once the pointer or focus is on it, it is pressed or the form is
+   being sent. A button that also appears with the file (.file-reveal) pops in first.
+   `data-nudge-on-file` (ui/work.js) puts data-nudge on a button once a file is in its form. */
+[data-nudge] {
+    animation:
+        nudge-hop 1.8s 0.8s ease-in-out infinite,
+        nudge-ring 1.8s 0.8s ease-out infinite;
+}
+
+.file-reveal[data-nudge] {
+    animation:
+        file-reveal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+        nudge-hop 1.8s 0.8s ease-in-out infinite,
+        nudge-ring 1.8s 0.8s ease-out infinite;
+}
+
+/* !important: the stop must win over the lite and file-reveal rules, whatever their specificity. */
+[data-nudge]:is(:hover, :focus-visible, :active, :disabled, [aria-busy='true']),
+form[data-sending] [data-nudge] {
+    animation: none !important;
+}
+
+@keyframes nudge-hop {
+    0%, 55%, 100% { transform: translateY(0); }
+    12% { transform: translateY(-7px); }
+    24% { transform: translateY(0); }
+    34% { transform: translateY(-4px); }
+    44% { transform: translateY(0); }
+}
+
+@keyframes nudge-ring {
+    0% { box-shadow: 0 0 0 0 rgb(var(--brand-500) / 0.55); }
+    60%, 100% { box-shadow: 0 0 0 14px rgb(var(--brand-500) / 0); }
+}
+
+/* A weak phone gets no endless loop: the hint plays three times and stops. */
+html[data-perf='lite'] [data-nudge] {
+    animation:
+        nudge-hop 1.8s 0.8s ease-in-out 3,
+        nudge-ring 1.8s 0.8s ease-out 3;
+}
+
+html[data-perf='lite'] .file-reveal[data-nudge] {
+    animation:
+        file-reveal 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+        nudge-hop 1.8s 0.8s ease-in-out 3,
+        nudge-ring 1.8s 0.8s ease-out 3;
 }
 
 /* Tailwind's `inline-flex` would beat the hidden attribute. */

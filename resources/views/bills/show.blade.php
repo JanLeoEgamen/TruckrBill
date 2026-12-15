@@ -52,7 +52,7 @@
                         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                             @foreach ($steps as $step => $definition)
                                 @if ($step === 'invoice')
-                                    <x-work.dialog name="step-invoice" variant="primary" upload :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
+                                    <x-work.dialog name="step-invoice" variant="primary" upload nudge-on-file :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
                                         <x-work.steps :items="[
                                             __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
                                             __('Take a photo of every page, or save it as a PDF.'),

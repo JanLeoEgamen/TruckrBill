@@ -13,9 +13,12 @@ class ScheduleImport
 {
     public const COLUMNS = ['delivery_date', 'depot', 'plate_number', 'call_time', 'group_number', 'total_boxes', 'pcs', 'store_code', 'store_name', 'store_address', 'location', 'driver', 'helper'];
 
+    // What a person may change on the preview (edit()): the columns a problem comes from.
+    public const EDITABLE = ['delivery_date', 'depot', 'plate_number', 'group_number', 'store_code'];
+
     private const REQUIRED = ['delivery_date', 'depot', 'plate_number', 'store_code'];
 
-    private const MAX_ROWS = 2000;
+    public const MAX_ROWS = 2000;
 
     public static function read(string $path): array
     {
@@ -131,7 +134,7 @@ class ScheduleImport
             };
 
             // The same truck, day and store again, with or without a problem: one line to fix, not one per copy.
-            $line = implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+            $line = self::stopKey($row);
             $repeat = isset($seen[$line]);
             $seen[$line] = true;
 
@@ -171,6 +174,60 @@ class ScheduleImport
                 'key' => $key,
             ]);
         }, $rows);
+    }
+
+    // The stop a row is: day, depot, truck, group and store. Rows with the same one are copies of ONE stop.
+    public static function stopKey(array $row): string
+    {
+        $date = self::date((string) $row['delivery_date']);
+
+        return implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+    }
+
+    // The preview after a person's edits. `$changes` is [line => [column => new text]] (only EDITABLE columns
+    // count) and `$remove` a list of lines. A stop listed on several rows is ONE stop, so an edit or a removal
+    // on the row that is shown reaches its copies too; otherwise a copy would turn up as a new row of its own.
+    // Pure: the rows are not checked here (check() does that when the page is drawn).
+    public static function edit(array $rows, array $changes, array $remove = []): array
+    {
+        $stops = [];
+
+        foreach ($rows as $row) {
+            $stops[$row['line']] = self::stopKey($row);
+        }
+
+        $change = [];
+        $gone = [];
+
+        foreach ($changes as $line => $columns) {
+            if (isset($stops[(int) $line])) {
+                $change[$stops[(int) $line]] = array_intersect_key($columns, array_flip(self::EDITABLE));
+            }
+        }
+
+        foreach ($remove as $line) {
+            if (isset($stops[(int) $line])) {
+                $gone[$stops[(int) $line]] = true;
+            }
+        }
+
+        $kept = [];
+
+        foreach ($rows as $row) {
+            $stop = $stops[$row['line']];
+
+            if (isset($gone[$stop])) {
+                continue;
+            }
+
+            foreach ($change[$stop] ?? [] as $column => $value) {
+                $row[$column] = trim((string) $value);
+            }
+
+            $kept[] = $row;
+        }
+
+        return $kept;
     }
 
     // Save every trip of a file with no problem rows. Returns [trucker_id => number of trips].

@@ -165,6 +165,16 @@ class BillingFlowTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('invoices'));
     }
 
+    public function test_the_invoice_dialog_hints_at_its_send_button_once_a_file_is_picked(): void
+    {
+        $billId = $this->billedTrip(1000);
+        DB::table('bills')->where('id', $billId)->update(['status' => 'awaiting_si']);
+
+        // ui/work.js turns the hint on when a file is in; the markup only says which button it is for.
+        $this->actingAs($this->person('Trucker', $this->truckerId))->get(route('bills.show', $billId))
+            ->assertOk()->assertSee('data-nudge-on-file', false);
+    }
+
     public function test_monday_to_wednesday_deliveries_are_billed_the_following_wednesday(): void
     {
         $this->assertSame(['2026-12-03', '2026-12-06'], $this->period());

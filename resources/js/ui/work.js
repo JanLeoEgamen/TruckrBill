@@ -146,6 +146,14 @@ const tile = (input, file) => {
     return item;
 };
 
+// A button marked `data-nudge-on-file` hops and rings (app.css, [data-nudge]) once any file field of its form has a
+// file: the file is in, this is what to press next. Takes the hint off again when the file is removed.
+const nudgeAfterFile = (form) => {
+    const filled = !!form && [...form.querySelectorAll('input[type=file]')].some((field) => field.files.length > 0);
+
+    form?.querySelectorAll('[data-nudge-on-file]').forEach((button) => button.toggleAttribute('data-nudge', filled));
+};
+
 const hold = (input, wanted, note = '') => {
     const zone = dropzoneOf(input);
     const group = zone.closest('[data-drop-group]');
@@ -170,6 +178,7 @@ const hold = (input, wanted, note = '') => {
 
         return tiles.get(file);
     }));
+    nudgeAfterFile(input.form);
 };
 
 document.addEventListener('change', (event) => {
@@ -232,6 +241,8 @@ document.addEventListener('change', (event) => {
             }
         });
     }
+
+    nudgeAfterFile(form);
 });
 
 const fileSize = (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`);

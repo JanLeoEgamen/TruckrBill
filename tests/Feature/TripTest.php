@@ -197,6 +197,80 @@ class TripTest extends TestCase
         $this->assertSame(\App\Models\ScheduleDraft::MAX_PER_USER, DB::table('schedule_drafts')->count());
     }
 
+    public function test_a_row_with_a_problem_can_be_fixed_on_the_preview_and_then_submitted(): void
+    {
+        $user = $this->userWith('upload trips');
+        $this->actingAs($user);
+        $token = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,NOPE 999,100\n12/21/2026,STA ROSA,ABC 1234,100\n");
+
+        // The wrong box is marked, and nothing can be submitted yet.
+        $this->get(route('schedule.create', ['preview' => $token]))->assertOk()
+            ->assertSee('value="NOPE 999"', false)->assertSee('aria-invalid="true"', false)->assertSee('Plate not in masterlist');
+
+        $this->post(route('schedule.rows.update'), ['token' => $token, 'rows' => [2 => ['plate_number' => 'ABC 1234']]])
+            ->assertRedirect(route('schedule.create', ['preview' => $token]))
+            ->assertSessionHas('success', '1 row updated. Everything checks out.');
+
+        $this->get(route('schedule.create', ['preview' => $token]))->assertOk()->assertDontSee('NOPE 999');
+        $this->assertSame(0, DB::table('trips')->count(), 'editing the preview saves no trip');
+
+        $this->post(route('schedule.store'), ['token' => $token])->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('trips')->count());
+    }
+
+    public function test_a_stop_listed_on_several_rows_is_edited_and_removed_as_one(): void
+    {
+        $rows = array_map(fn (int $line) => [
+            'delivery_date' => '12/20/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'group_number' => '', 'store_code' => '100', 'driver' => 'Joe', 'line' => $line,
+        ], [2, 3, 4]);
+        $rows[] = ['delivery_date' => '12/21/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'group_number' => '', 'store_code' => '100', 'driver' => '', 'line' => 5];
+
+        // Only the shown row (line 2) is sent, yet its copies on lines 3 and 4 move with it; other columns are not editable.
+        $moved = ScheduleImport::edit($rows, [2 => ['group_number' => ' 2 ', 'driver' => 'Someone else']]);
+        $this->assertSame(['2', '2', '2', ''], array_column($moved, 'group_number'));
+        $this->assertSame(['Joe', 'Joe', 'Joe', ''], array_column($moved, 'driver'));
+        $this->assertCount(0, array_filter(ScheduleImport::check($moved), fn (array $row) => $row['repeat'] && $row['group_number'] !== '2'));
+
+        // Taking the stop out takes its copies out; a line that is not in the file is ignored.
+        $this->assertSame([5], array_column(ScheduleImport::edit($rows, [], [2, 99]), 'line'));
+    }
+
+    public function test_the_button_to_press_next_hops_only_when_there_is_nothing_left_to_fix(): void
+    {
+        $this->actingAs($this->userWith('upload trips'));
+
+        // Choosing the file: "Check the file" is the next thing to press.
+        $this->get(route('schedule.create'))->assertOk()->assertSee('data-nudge', false);
+
+        // A file with a bad row: Submit is off, so it does not call attention to itself.
+        $bad = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,NOPE 999,100\n");
+        $page = $this->get(route('schedule.create', ['preview' => $bad]))->assertOk()->assertSee('Submit and tell truckers');
+        $this->assertStringNotContainsString('data-nudge', $page->getContent());
+
+        // A clean file: Submit is the next step.
+        $good = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n");
+        $this->get(route('schedule.create', ['preview' => $good]))->assertOk()->assertSee('data-nudge="true"', false);
+    }
+
+    public function test_the_preview_edit_refuses_an_empty_schedule_an_expired_preview_and_other_peoples_previews(): void
+    {
+        $mine = $this->userWith('upload trips');
+        $this->actingAs($mine);
+        $token = $this->previewToken("delivery_date,depot,plate_number,store_code\n12/20/2026,STA ROSA,ABC 1234,100\n");
+
+        // Everything removed: nothing is changed and the person is told why.
+        $this->post(route('schedule.rows.update'), ['token' => $token, 'remove' => [2]])->assertSessionHasErrors('file');
+        $this->get(route('schedule.create', ['preview' => $token]))->assertOk()->assertSee('value="ABC 1234"', false);
+
+        $this->post(route('schedule.rows.update'), ['token' => $token, 'rows' => [2 => ['depot' => str_repeat('x', 101)]]])->assertSessionHasErrors('rows.2.depot');
+
+        // Someone else's token is an expired one.
+        $this->actingAs($this->userWith('upload trips'))
+            ->post(route('schedule.rows.update'), ['token' => $token, 'rows' => [2 => ['plate_number' => 'XYZ 999']]])
+            ->assertRedirect(route('schedule.create'))->assertSessionHasErrors('file');
+        $this->actingAs($mine)->get(route('schedule.create', ['preview' => $token]))->assertSee('value="ABC 1234"', false);
+    }
+
     public function test_a_file_without_the_needed_columns_is_refused(): void
     {
         $this->actingAs($this->userWith('upload trips'))
@@ -415,6 +489,7 @@ class TripTest extends TestCase
         $this->get(route('schedule.template'))->assertForbidden();
         $this->post(route('schedule.preview'))->assertForbidden();
         $this->post(route('schedule.store'))->assertForbidden();
+        $this->post(route('schedule.rows.update'))->assertForbidden();
         $this->post(route('schedule.drafts.store'))->assertForbidden();
         $this->get(route('schedule.drafts.open', 1))->assertForbidden();
         $this->delete(route('schedule.drafts.destroy', 1))->assertForbidden();

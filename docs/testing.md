@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 589 tests, FlexibleDateTest included)
+php artisan test                      # all (baseline 2026-12-15: 594 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -45,6 +45,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
 | `trips-bulk.spec.js` | Selection mode (a card press ticks, *Cancel* forgets), *Select all*, the dialog and the bulk confirm, after a soft visit, and *Select all* across pages (`support/setup.php` makes the trips) |
+| `schedule-edit.spec.js` | Upload schedule: a bad row fixed in the table (soft visit), *Apply to ticked*, *Discard changes*, *Save as draft* refused while edits are unsaved, *Remove ticked* / *Undo* / save |
 | `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
 | `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
@@ -56,7 +57,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Area | Tests |
 |---|---|
 | Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
-| Rate rules and effective dates, upload checks and repeated rows, a trip added by hand (priced, repeated codes, wrong store, same truck twice), schedule drafts (save with problems, open, update, submit uses it up, private to the owner, limit of 20), decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
+| Rate rules and effective dates, upload checks and repeated rows, a trip added by hand (priced, repeated codes, wrong store, same truck twice), schedule drafts (save with problems, open, update, submit uses it up, private to the owner, limit of 20), fixing the preview in place (a bad plate fixed then submitted, copies of one stop edited and removed together, an empty schedule / expired or foreign preview refused), decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
 | Stop files: add, open, remove, type / size / count limits, per-action 403s, another company and another trip, a billed trip (browser: `stop-documents.spec.js`, unsaved answers stay) | `StopDocumentTest` |
 | Reporting an incident with photos, who is told, resolve / reopen, another company's 404, refused reports keep no file, per-action 403s, the permission migration; charges from a report (waiting, billed, carried to the next bill, who may add and see them); the report's GL account (kept, shown, preselected in *Add charge*, ignored without `adjust bills`) | `IncidentTest` |
 | Our own trucks: upload confirmed and priced from the salary matrix, helpers and extras, the pay form and its permissions, the three *after close* settings (summary page, billed, only shown), the settings, the spreadsheet import, the separate *Internal truckers* list and its permissions | `InternalTruckingTest` |

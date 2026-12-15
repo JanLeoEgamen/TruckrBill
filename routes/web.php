@@ -120,6 +120,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/schedule/template', [ScheduleController::class, 'template'])->name('schedule.template');
     Route::post('/schedule/preview', [ScheduleController::class, 'preview'])->name('schedule.preview');
     Route::post('/schedule', [ScheduleController::class, 'store'])->name('schedule.store');
+    Route::post('/schedule/rows', [ScheduleController::class, 'updateRows'])->name('schedule.rows.update');
     // Drafts: a checked file kept for later. Each person only sees their own.
     Route::post('/schedule/drafts', [ScheduleController::class, 'saveDraft'])->name('schedule.drafts.store');
     Route::get('/schedule/drafts/{id}', [ScheduleController::class, 'openDraft'])->whereNumber('id')->name('schedule.drafts.open');
