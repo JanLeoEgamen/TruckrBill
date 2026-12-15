@@ -108,6 +108,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
     Route::get('/trips/unassigned', [TripController::class, 'unassigned'])->name('trips.unassigned');
     Route::post('/stops/{id}/assign', [TripController::class, 'assign'])->whereNumber('id')->name('stops.assign');
+    Route::post('/trips/confirm', [TripController::class, 'confirmMany'])->name('trips.confirm-many');
     Route::prefix('/trips/{id}')->whereNumber('id')->name('trips.')->group(function () {
         Route::get('/', [TripController::class, 'show'])->name('show');
         Route::get('/signature', [TripController::class, 'signature'])->name('signature');

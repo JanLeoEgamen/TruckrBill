@@ -147,6 +147,67 @@ class TripTest extends TestCase
         $this->actingAs($this->userWith('view trips', 'dispatch trips'))->post(route('trips.close', $dispatched), ['results' => [$stopId => 'backload']])
             ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
     }
+
+    public function test_ticked_pending_trips_are_confirmed_together(): void
+    {
+        $first = $this->trip();
+        $second = $this->trip(['delivery_date' => '2026-12-05', 'rate' => null]);
+        $declined = $this->trip(['delivery_date' => '2026-12-06', 'status' => 'declined']);
+        $untouched = $this->trip(['delivery_date' => '2026-12-07']);
+        $user = $this->userWith('view trips', 'confirm trips');
+        $this->actingAs($user);
+
+        $this->get(route('trips.index'))->assertOk()->assertSee('Select all (3)');
+        $this->post(route('trips.confirm-many'), ['trips' => [$first, $second, $declined]])
+            ->assertSessionHas('success', '2 trips confirmed. 1 was left as it is: it has moved on.');
+
+        $this->assertSame(['confirmed', 'confirmed', 'declined', 'pending'], DB::table('trips')->orderBy('id')->pluck('status')->all());
+        $this->assertSame((int) $user->id, (int) DB::table('trips')->where('id', $first)->value('confirmed_by'));
+
+        // Pressed again, or with nothing ticked: nothing changes and it says so.
+        $this->post(route('trips.confirm-many'), ['trips' => [$first]])->assertSessionHasErrors('trip');
+        $this->post(route('trips.confirm-many'))->assertSessionHasErrors('trips');
+        $this->assertSame('pending', DB::table('trips')->where('id', $untouched)->value('status'));
+    }
+
+    public function test_bulk_confirm_never_reaches_another_companys_trip(): void
+    {
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+        $own = $this->trip();
+        $theirs = $this->trip(['trucker_id' => $other]);
+        $account = $this->userWith('confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+
+        $this->actingAs($account)->post(route('trips.confirm-many'), ['trips' => [$own, $theirs]])->assertSessionHasNoErrors();
+
+        $this->assertSame('confirmed', DB::table('trips')->where('id', $own)->value('status'));
+        $this->assertSame('pending', DB::table('trips')->where('id', $theirs)->value('status'));
+    }
+
+    public function test_select_all_reaches_pending_trips_on_other_pages(): void
+    {
+        foreach (range(1, 25) as $day) {
+            $this->trip(['delivery_date' => sprintf('2026-11-%02d', $day)]);
+        }
+
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+        $this->trip(['trucker_id' => $other]);
+        $account = $this->userWith('confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+        $this->actingAs($account);
+
+        // 20 on the page, the other 5 ride along; the other company's is in neither.
+        $page = $this->get(route('trips.index'))->assertOk()->assertSee('Select all (25)')->assertSee('5 on other pages');
+        $ids = $page->viewData('trips')->getCollection()->pluck('id')->merge($page->viewData('elsewhere')->pluck('id'))->all();
+
+        $this->assertCount(25, array_unique($ids));
+        $this->post(route('trips.confirm-many'), ['trips' => $ids])->assertSessionHas('success', '25 trips confirmed.');
+        $this->assertSame(1, DB::table('trips')->where('status', 'pending')->count());
+
+        // The list's filters narrow what "all" means.
+        $this->assertCount(0, $this->get(route('trips.index', ['search' => 'nothing']))->viewData('elsewhere'));
+    }
+
     public function test_every_trip_action_needs_its_permission(): void
     {
         $tripId = $this->trip();
@@ -156,6 +217,7 @@ class TripTest extends TestCase
             $this->post(route('trips.' . $action, $tripId))->assertForbidden();
         }
 
+        $this->post(route('trips.confirm-many'), ['trips' => [$tripId]])->assertForbidden();
         $this->delete(route('trips.stops.destroy', [$tripId, 1]))->assertForbidden();
         $this->post(route('stops.assign', 1))->assertForbidden();
         $this->get(route('trips.unassigned'))->assertForbidden();

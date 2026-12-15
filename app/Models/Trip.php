@@ -40,6 +40,9 @@ class Trip
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
+    // The most trips one bulk confirm takes.
+    public const CONFIRM_MAX = 500;
+
     protected static function query(): Builder
     {
         return DB::table('trips')
@@ -174,6 +177,33 @@ class Trip
 
             $change($trip);
         });
+    }
+
+    // The Pending trips that match the list's filters but are not on the page: their ids (and rates,
+    // for the total in the question), so what is confirmed is exactly what was counted.
+    public static function otherPending(?int $truckerId, array $filters, array $shown): Collection
+    {
+        $query = DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
+
+        return self::filtered($query, $truckerId, $filters)
+            ->where('trips.status', 'pending')
+            ->whereNotIn('trips.id', $shown)
+            ->orderByDesc('trips.delivery_date')
+            ->limit(self::CONFIRM_MAX - count($shown))
+            ->get(['trips.id', 'trips.rate']);
+    }
+
+    // Confirm many at once; returns how many were. ONE update that re-checks the status itself, so it
+    // is safe against a second click without locking first. $truckerId narrows as in paginate().
+    public static function confirmMany(array $ids, ?int $truckerId, int $userId): int
+    {
+        return DB::table('trips')
+            ->whereIn('id', $ids)
+            ->where('status', 'pending')
+            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
+            ->update(['status' => 'confirmed', 'confirmed_by' => $userId, 'confirmed_at' => now(), 'reason' => null, 'updated_at' => now()]);
     }
 
     public static function update(int $id, array $attributes): void

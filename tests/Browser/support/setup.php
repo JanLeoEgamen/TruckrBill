@@ -48,6 +48,25 @@ $trip = DB::table('trips')->insertGetId([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// Two more waiting trips, one without a rate, confirmed together (trips-bulk.spec.js).
+foreach ([2 => 4400, 3 => null] as $days => $rate) {
+    DB::table('trips')->insert([
+        'delivery_date' => now()->addDays($days)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+        'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => $rate,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// More than a page of waiting trips, older than the rest, for "Select all" (trips-bulk.spec.js).
+$paged = DB::table('trucks')->insertGetId(['plate_number' => 'PGE 2000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+foreach (range(1, 22) as $days) {
+    DB::table('trips')->insert([
+        'delivery_date' => now()->subDays($days + 7)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+        'truck_id' => $paged, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'pending', 'rate' => 1000,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
 // Two bills waiting for their RFP number (bill-rfp.spec.js).
 foreach (['BRW000001', 'BRW000002'] as $number) {
     DB::table('bills')->insert([

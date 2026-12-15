@@ -33,7 +33,7 @@ class TripController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature']),
-            new Middleware('permission:confirm trips', only: ['confirm', 'decline', 'askRate']),
+            new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
             new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign']),
             new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
             new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
@@ -55,9 +55,17 @@ class TripController extends Controller implements HasMiddleware
             'rate' => $this->queryText($request, 'rate') === 'none' ? 'none' : null,
         ];
 
+        $trips = Trip::paginate($scope, $filters);
+        $counts = Trip::countsByStatus($scope, $filters);
+        $canPick = $request->user()->can('confirm trips') && in_array($filters['status'], [null, 'pending'], true);
+        $shown = $canPick ? $trips->getCollection()->where('status', 'pending')->pluck('id')->all() : [];
+
         return view('trips.index', [
-            'trips' => Trip::paginate($scope, $filters),
-            'counts' => Trip::countsByStatus($scope, $filters),
+            'trips' => $trips,
+            'counts' => $counts,
+            'canPick' => $canPick,
+            // Pending trips "Select all" ticks beyond this page. Asked only when there are some.
+            'elsewhere' => $canPick && ($counts['pending'] ?? 0) > count($shown) ? Trip::otherPending($scope, $filters, $shown) : collect(),
             'filters' => $filters,
             'depots' => TableCache::remember(['depots'], 'options.depots', fn () => Masterlist::options('depots', 'name')),
             'truckers' => $scope === null
@@ -103,6 +111,27 @@ class TripController extends Controller implements HasMiddleware
         return $this->attempt((int) $id, ['pending'], function () use ($request, $id) {
             Trip::update((int) $id, ['status' => 'confirmed', 'confirmed_by' => $request->user()->id, 'confirmed_at' => now(), 'reason' => null]);
         }, 'Trip confirmed.', link: fn () => $this->toTrips($request));
+    }
+
+    // The trips ticked on the list, in one press. One that is not Pending any more (or belongs to
+    // another company) is left as it is, and the rest still go through.
+    public function confirmMany(Request $request)
+    {
+        $ids = array_unique(array_map('intval', $request->validate(
+            ['trips' => ['required', 'array', 'max:' . Trip::CONFIRM_MAX], 'trips.*' => ['integer']],
+            ['trips.required' => 'Tick at least one trip first.'],
+        )['trips']));
+
+        $done = Trip::confirmMany($ids, $this->truckerScope($request->user(), 'view trips'), (int) $request->user()->id);
+
+        if ($done === 0) {
+            return back()->withErrors(['trip' => 'Nothing was confirmed: those trips have moved on. Reload the page to see where they are now.']);
+        }
+
+        $left = count($ids) - $done;
+
+        return back()->with('success', $done . ($done === 1 ? ' trip confirmed.' : ' trips confirmed.')
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''));
     }
 
     public function decline(Request $request, $id)

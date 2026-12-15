@@ -82,6 +82,7 @@ return [
         'schedule.preview' => 'Checked a schedule file',
         'schedule.store' => 'Uploaded a schedule',
         'trips.confirm' => 'Confirmed a trip',
+        'trips.confirm-many' => 'Confirmed several trips',
         'trips.decline' => 'Declined a trip',
         'trips.ask-rate' => 'Asked for another trip rate',
         'trips.answer-rate' => 'Answered a rate request',

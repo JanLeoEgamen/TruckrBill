@@ -23,6 +23,8 @@
             'rate' => $filters['rate'] ? __('Without a rate') : null,
         ]);
         $applied = [];
+        // Trips that can be ticked and confirmed together: those on this page, plus the other pages'.
+        $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->count() + $elsewhere->count() : 0;
 
         foreach ($words as $key => $text) {
             $applied[] = [$text, route('trips.index', \Illuminate\Support\Arr::except($query, $key))];
@@ -43,6 +45,11 @@
                     @endforeach
                 </nav>
             </x-slot:tabs>
+            <x-slot:actions>
+                @if ($selectable)
+                    <x-work.select-toggle />
+                @endif
+            </x-slot:actions>
             <x-work.field :label="__('Delivered from')">
                 <input type="date" name="from" value="{{ $filters['from'] }}" class="work-input">
             </x-work.field>
@@ -104,10 +111,18 @@
                     <ul data-stagger class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                         @foreach ($day as $trip)
                             {{-- The whole card opens the trip: the plate's link is stretched over it. --}}
-                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift dark:bg-gray-800">
-                                <div class="flex items-center justify-between gap-3">
+                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 dark:bg-gray-800" @if (! ($canPick && $trip->status === 'pending')) data-unpickable @endif>
+                                <div class="flex items-center gap-3">
+                                    @if ($canPick && $trip->status === 'pending')
+                                        {{-- Outside the bulk form (a card has a form of its own): `form` ties the box to it. --}}
+                                        <label data-pick-only class="relative z-10 -m-3 flex hidden shrink-0 cursor-pointer p-3">
+                                            <input type="checkbox" name="trips[]" value="{{ $trip->id }}" form="bulk-confirm" data-pick data-rate="{{ $trip->rate }}"
+                                                   aria-label="{{ __('Choose :plate on :date', ['plate' => $trip->plate_number, 'date' => $when->format('M j')]) }}"
+                                                   class="h-5 w-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-700">
+                                        </label>
+                                    @endif
                                     <a href="{{ route('trips.show', $trip->id) }}" class="text-lg font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-indigo-300 dark:text-white">{{ $trip->plate_number }}</a>
-                                    <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                                    <span class="ml-auto"><x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" /></span>
                                 </div>
                                 <p class="mt-1 truncate text-sm text-gray-700 dark:text-gray-300">{{ $trip->company_name }}</p>
                                 <p class="truncate text-sm text-gray-500 dark:text-gray-400">
@@ -119,14 +134,14 @@
                                         {{ $trip->rate === null ? __('No rate') : '₱' . number_format((float) $trip->rate, 2) }}
                                     </span>
                                     @if ($trip->status === 'pending' && auth()->user()->can('confirm trips'))
-                                        <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="relative z-10"
+                                        <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="relative z-10" data-browse-only
                                               data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $when->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : '₱' . number_format((float) $trip->rate, 2)]) }}"
                                               data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
                                             @csrf
                                             <x-work.button>{{ __('Confirm') }}</x-work.button>
                                         </form>
                                     @else
-                                        <svg class="h-5 w-5 self-center text-gray-400 transition duration-200 group-hover:translate-x-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                                        <svg data-browse-only class="h-5 w-5 self-center text-gray-400 transition duration-200 group-hover:translate-x-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                                     @endif
                                 </div>
                             </li>
@@ -135,7 +150,35 @@
                 </section>
             @endforeach
 
+            @if ($selectable)
+                {{-- Shown while selecting (pages/trips.js). Sits and looks like the save bar of System Configuration. --}}
+                <form id="bulk-confirm" method="POST" action="{{ route('trips.confirm-many') }}" data-unsaved="off"
+                      data-confirm="{{ __('Confirm the chosen trips?') }}" data-confirm-title="{{ __('Confirm trips?') }}" data-confirm-yes="{{ __('Confirm trips') }}" data-pick-only
+                      class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 flex hidden items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur sm:gap-3 lg:bottom-4 dark:border-gray-700 dark:bg-gray-800/95">
+                    @csrf
+                    {{-- The other pages' trips: off (not sent) until "Select all". --}}
+                    @foreach ($elsewhere as $other)
+                        <input type="hidden" name="trips[]" value="{{ $other->id }}" data-pick-other data-rate="{{ $other->rate }}" disabled>
+                    @endforeach
+                    <label class="mr-auto flex min-h-11 cursor-pointer items-center gap-3 text-sm text-gray-700 dark:text-gray-300">
+                        <input type="checkbox" data-pick-all class="h-5 w-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-700">
+                        <span>
+                            {{ __('Select all (:count)', ['count' => $selectable]) }}
+                            @if ($elsewhere->isNotEmpty())
+                                <span class="block text-xs text-gray-500 dark:text-gray-400">{{ __(':count on other pages', ['count' => $elsewhere->count()]) }}</span>
+                            @endif
+                        </span>
+                    </label>
+                    <x-work.button type="button" variant="secondary" class="shrink-0 !px-3 sm:!px-5" data-pick-cancel>{{ __('Cancel') }}</x-work.button>
+                    <x-work.button class="shrink-0 !px-4 sm:!px-5" data-pick-send disabled><span>{{ __('Confirm') }}<span class="hidden sm:inline"> {{ __('selected') }}</span> (<span data-pick-count>0</span>)</span></x-work.button>
+                </form>
+            @endif
+
             {{ $trips->links('pagination.numbered') }}
         @endif
     </div>
+
+    @push('scripts')
+        <x-page-module name="trips" />
+    @endpush
 </x-app-layout>
