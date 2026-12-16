@@ -2,7 +2,8 @@
  * One trip.
  *
  * The signature pad of the Dispatch card: the drawing is sent as a PNG data URL in the form's hidden
- * `signature` field, and the server checks that it really is a PNG.
+ * `signature` field, and the server checks that it really is a PNG. "Full screen" opens a pad that fills the
+ * screen; what is drawn there is fitted back into the card's box.
  *
  * The delivery results while the truck is out: "Mark the rest served", the count of each answer, and Close trip,
  * which stays off until every store has an answer (it saves the answers itself).
@@ -202,58 +203,148 @@ const stopDocuments = (list) => {
     });
 };
 
+// Room kept around a signature that is fitted into another box.
+const EDGE = 12;
+
+// The lines moved to the middle of another canvas at the same shape, at most `most` times their size.
+const fit = (lines, canvas, most) => {
+    const points = lines.flat();
+
+    if (!points.length) {
+        return lines;
+    }
+
+    const [left, top, right, bottom] = points.reduce(
+        ([l, t, r, b], [x, y]) => [Math.min(l, x), Math.min(t, y), Math.max(r, x), Math.max(b, y)],
+        [Infinity, Infinity, -Infinity, -Infinity],
+    );
+    const scale = Math.min(most, (canvas.width - 2 * EDGE) / Math.max(1, right - left), (canvas.height - 2 * EDGE) / Math.max(1, bottom - top));
+    const x = (canvas.width - (right - left) * scale) / 2;
+    const y = (canvas.height - (bottom - top) * scale) / 2;
+
+    return lines.map((line) => line.map(([px, py]) => [x + (px - left) * scale, y + (py - top) * scale]));
+};
+
+/**
+ * The signature is kept as lines, not only as pixels: the small box of the card and the full screen one have
+ * other shapes, and the drawing is fitted into whichever is showing. The small one is what is sent.
+ */
 const signaturePad = (form) => {
-    const canvas = form.querySelector('canvas');
+    const small = form.querySelector('[data-signature-pad]');
+    const large = form.querySelector('[data-signature-large]');
+    const full = form.querySelector('[data-signature-full]');
     const field = form.querySelector('input[name="signature"]');
-    const clear = form.querySelector('[data-signature-clear]');
-    const pen = canvas.getContext('2d');
-    let drawing = false;
-    let signed = false;
+    let lines = [];
+    let line = null;
+    let shown = small;
 
-    pen.lineWidth = 2.5;
-    pen.lineCap = 'round';
-    pen.strokeStyle = '#111827';
+    // Setting a canvas's size wipes its pen too, so the pen is set up each time.
+    const penOf = (canvas) => {
+        const pen = canvas.getContext('2d');
 
-    // The canvas is drawn at 600x180 but shown at the width of the screen.
-    const point = (event) => {
-        const box = canvas.getBoundingClientRect();
+        pen.lineWidth = canvas === small ? 2.5 : 3 * window.devicePixelRatio;
+        pen.lineCap = 'round';
+        pen.lineJoin = 'round';
+        pen.strokeStyle = '#111827';
 
-        return [(event.clientX - box.left) * (canvas.width / box.width), (event.clientY - box.top) * (canvas.height / box.height)];
+        return pen;
     };
 
-    canvas.addEventListener('pointerdown', (event) => {
-        drawing = true;
-        canvas.setPointerCapture(event.pointerId);
-        pen.beginPath();
-        pen.moveTo(...point(event));
+    const paint = () => {
+        const pen = penOf(shown);
+
+        pen.clearRect(0, 0, shown.width, shown.height);
+        lines.forEach((points) => {
+            pen.beginPath();
+            points.forEach((point, index) => (index ? pen.lineTo(...point) : pen.moveTo(...point)));
+            pen.stroke();
+        });
+    };
+
+    // A canvas is shown at another size than it is drawn at.
+    const point = (event) => {
+        const box = shown.getBoundingClientRect();
+
+        return [(event.clientX - box.left) * (shown.width / box.width), (event.clientY - box.top) * (shown.height / box.height)];
+    };
+
+    [small, large].forEach((canvas) => {
+        canvas.addEventListener('pointerdown', (event) => {
+            // A second finger or a resting palm does not join the line.
+            if (!event.isPrimary) {
+                return;
+            }
+
+            canvas.setPointerCapture(event.pointerId);
+            line = [point(event)];
+            lines.push(line);
+        });
+
+        canvas.addEventListener('pointermove', (event) => {
+            if (!line || !event.isPrimary) {
+                return;
+            }
+
+            const pen = penOf(canvas);
+            const next = point(event);
+
+            pen.beginPath();
+            pen.moveTo(...line[line.length - 1]);
+            pen.lineTo(...next);
+            pen.stroke();
+            line.push(next);
+        });
+
+        ['pointerup', 'pointercancel'].forEach((name) => canvas.addEventListener(name, () => { line = null; }));
     });
 
-    canvas.addEventListener('pointermove', (event) => {
-        if (!drawing) {
+    // The full screen canvas has one drawn pixel for one screen pixel, whatever way the phone is held.
+    new ResizeObserver(() => {
+        const width = Math.round(large.clientWidth * window.devicePixelRatio);
+        const height = Math.round(large.clientHeight * window.devicePixelRatio);
+
+        // No size while the dialog is closed.
+        if (!full.open || !width || !height || (large.width === width && large.height === height && shown === large)) {
             return;
         }
 
-        pen.lineTo(...point(event));
-        pen.stroke();
-        signed = true;
+        const most = shown === small ? Math.min(width / small.width, height / small.height) : 1;
+
+        large.width = width;
+        large.height = height;
+        shown = large;
+        line = null;
+        lines = fit(lines, large, most);
+        paint();
+    }).observe(large);
+
+    form.querySelector('[data-signature-expand]').addEventListener('click', () => full.showModal());
+    form.querySelector('[data-signature-done]').addEventListener('click', () => full.close());
+
+    // Done, Esc and the phone's Back all end here.
+    full.addEventListener('close', () => {
+        shown = small;
+        line = null;
+        lines = fit(lines, small, 1);
+        paint();
     });
 
-    ['pointerup', 'pointercancel'].forEach((name) => canvas.addEventListener(name, () => { drawing = false; }));
-
-    clear.addEventListener('click', () => {
-        pen.clearRect(0, 0, canvas.width, canvas.height);
-        signed = false;
-    });
+    form.querySelectorAll('[data-signature-clear]').forEach((button) => button.addEventListener('click', () => {
+        lines = [];
+        line = null;
+        paint();
+    }));
 
     form.addEventListener('submit', (event) => {
-        if (!signed) {
+        // A tap alone is not a signature.
+        if (!lines.some((points) => points.length > 1)) {
             event.preventDefault();
             showToast(form.dataset.unsigned, 'warning');
 
             return;
         }
 
-        field.value = canvas.toDataURL('image/png');
+        field.value = small.toDataURL('image/png');
     });
 };
 

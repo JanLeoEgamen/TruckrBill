@@ -49,6 +49,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
 | `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
+| `signature.spec.js` | the driver's signature on a confirmed trip: drawn in the full screen pad on a phone size, it lands in the card's box, survives turning the phone and reopening, Esc closes like *Done*, and clearing in full screen clears the card |
 
 **Not covered:** scroll restore and the full-load fallbacks of soft navigation, phone width and dark mode, the colour themes in a browser, Google sign-in (mocked at the PHP level only).
 
