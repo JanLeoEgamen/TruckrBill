@@ -142,6 +142,7 @@ return [
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
             ['Add or remove a charge', 'Under Amount, Add charge puts an extra such as toll on the bill, or deducts one. No tax is worked out on it. The x beside a charge removes it.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Toll fee', 'Amount|₱500.00'], 'Added'], 'adjust bills'],
+            ['Print or download', 'Under Amount, Print opens the bill on paper. PDF and Excel save a copy with the trips, the taxes and the total.', 'PDF', ['card', 'Amount', null, ['Total|₱9,520.00'], 'File saved']],
             ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check. RFP numbers on the Bills page takes many bills at once.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
             ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
         ],

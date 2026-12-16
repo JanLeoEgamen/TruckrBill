@@ -10,6 +10,7 @@
 | Auth | Laravel Breeze (session) |
 | Permissions | spatie/laravel-permission ^8 |
 | Google sign-in | laravel/socialite ^5 (optional, needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) |
+| Documents | dompdf/dompdf ^3 (billing statement PDF), phpoffice/phpspreadsheet (Excel); both need `composer install` on the server, and `gd` for the logo on the PDF |
 | Tables | yajra/laravel-datatables-oracle (server feed) + datatables.net (browser) |
 | Frontend | Blade, Alpine.js 3, Tailwind 3, Vite 6, axios |
 | DB / cache / queue / session | SQLite for tests and quick local runs, MySQL / MariaDB when deployed; `file` driver for cache and sessions (no network trip), `database` for the queue |
@@ -64,6 +65,7 @@ Route (routes/web.php, group: auth + profile.complete)
 - State changes go through `Trip::change()` / `Bill::change()`: lock the row, re-check the status, then write. Refusals throw `RuleViolation`.
 - People are told through `Notifier::work()` (one generic event with a recipient rule: a trucker company or a permission), called after the transaction.
 - `BosExport` builds the 20 column BOS upload sheet; `Xlsx` reads and writes `.xlsx` without a library.
+- `BillStatement` is a bill on paper: one `data()` feeds the print page and the PDF (`bills/statement.blade.php`, PDF made by dompdf) and the Excel file (PhpSpreadsheet). A new amount or line on a bill goes into it, or the paper disagrees with the screen.
 
 ## Adding a module
 

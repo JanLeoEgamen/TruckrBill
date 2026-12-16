@@ -74,7 +74,9 @@ When someone says no:
 | 5. Finance | Check, invoice upload, BOS file, RFP number, release, payment confirmation | Bill, Bills queues |
 | 6. Dashboard | What is waiting for you | Dashboard |
 
-Later: second trip uploader as its own screen, bill PDF, reports, reminder emails, import of past trips.
+A bill can be printed or saved as PDF or Excel (2026-12-16): its trips, then VATable or VAT-exempt amount, VAT, charges, withholding, total and adjustment.
+
+Later: second trip uploader as its own screen, reports, reminder emails, import of past trips.
 
 ## 6. To confirm with the team
 

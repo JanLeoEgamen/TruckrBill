@@ -10,6 +10,9 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 ## [Unreleased]
 
+- fix: the billing statement lists each store of a trip on its own line instead of joining them with commas (store names have commas of their own). — `BillStatement`, `bills/statement`, `BillingFlowTest`
+- feat: **The billing statement has signature boxes** and a TOTAL row under the trips: *Confirmed by* (the trucker), *Checked by* (1st approver), *Approved by* (2nd approver), each with name and time, on print, PDF and Excel. — `BillStatement`, `bills/statement`, `BillingFlowTest`; api, testing
+- feat: **Print a bill, or save it as PDF or Excel.** The bill page's Amount card has *Print*, *PDF* and *Excel*: the trips, then the summary with the taxes (VATable / VAT-exempt amount, VAT, charges, withholding, total, adjustment). New dependency `dompdf/dompdf` (run `composer install` on deploy). — `BillStatement`, `bills/statement`, `bills/show`, `BillController`, `Bill::trips` (truck type), routes, `config/guides.php`, `BillingFlowTest`; api, security, architecture, frontend, testing, plan, known-issues
 - docs: **Two outdated known issues corrected.** F20 no longer says the email *From* name comes from `.env` (it is the app's name, `AppServiceProvider`), and F21 no longer says in-page links, form posts and notification links do a full load (they are soft). Their remaining gaps stay listed. — known-issues.md
 
 - feat: **The driver can sign in full screen.** A *Full screen* button on the Dispatch card opens a pad that fills the screen (wider when the phone is turned sideways); *Done* fits the signature back into the box, and *Clear signature* works in both. What is sent to the server is unchanged. A finger resting beside the signing one no longer joins the line. — `resources/js/pages/trip.js`, `trips/show.blade.php`, `tests/Browser/signature.spec.js`, frontend.md, testing.md

@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-15: 594 tests, FlexibleDateTest included)
+php artisan test                      # all (baseline 2026-12-16: 597 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -57,6 +57,7 @@ npm run test:browser                  # builds the assets, then the browser test
 
 | Area | Tests |
 |---|---|
+| Billing statement: print page, PDF and Excel with VAT, withholding, charges and total; 403 without a bill permission, 404 for another company | `BillingFlowTest` |
 | Schedule to payment through every status, with the amounts (VAT, withholding), the BOS rows, request adjustment, disapprove, charges (totals, no tax, any status, below zero, the BOS line), the billing days (default, changed, older trips, the schedule's run day) and no-rate rules, step permissions, a trucker kept to their own company, RFP numbers typed in bulk | `BillingFlowTest` |
 | Rate rules and effective dates, upload checks and repeated rows, a trip added by hand (priced, repeated codes, wrong store, same truck twice), schedule drafts (save with problems, open, update, submit uses it up, private to the owner, limit of 20), fixing the preview in place (a bad plate fixed then submitted, copies of one stop edited and removed together, an empty schedule / expired or foreign preview refused), decline / reassign, rate request, signature check, per-action 403s | `TripTest` |
 | Stop files: add, open, remove, type / size / count limits, per-action 403s, another company and another trip, a billed trip (browser: `stop-documents.spec.js`, unsaved answers stay) | `StopDocumentTest` |

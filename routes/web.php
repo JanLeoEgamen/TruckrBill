@@ -183,6 +183,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/bills/rfp', [BillController::class, 'saveRfp'])->name('bills.rfp.store');
     Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
         Route::get('/', [BillController::class, 'show'])->name('show');
+        Route::get('/print', [BillController::class, 'printStatement'])->name('print');
+        Route::get('/pdf', [BillController::class, 'pdf'])->name('pdf');
+        Route::get('/excel', [BillController::class, 'excel'])->name('excel');
         Route::get('/invoice-file/{file?}', [BillController::class, 'invoice'])->whereNumber('file')->name('invoice-file');
         Route::get('/documents/{document}', [BillController::class, 'document'])->whereNumber('document')->name('documents.show');
         Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');

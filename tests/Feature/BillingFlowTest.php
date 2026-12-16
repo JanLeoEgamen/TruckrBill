@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BillFlow;
+use App\Support\BillStatement;
 use App\Support\BosExport;
 use Database\Seeders\BusinessRoleSeeder;
 use Illuminate\Console\Scheduling\Schedule;
@@ -14,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\Support\MakesTruckingData;
 use Tests\TestCase;
 
@@ -442,6 +444,81 @@ class BillingFlowTest extends TestCase
     private function period(): array
     {
         return array_map(fn ($date) => $date->toDateString(), Bill::period());
+    }
+
+    public function test_a_bill_is_printed_and_saved_as_pdf_and_excel_with_its_taxes(): void
+    {
+        $id = $this->billedTrip(4400);
+        DB::table('bill_charges')->insert(['bill_id' => $id, 'description' => '=Toll', 'amount' => 100, 'created_at' => now()]);
+        Bill::recalculate($id, false);
+        $trucker = $this->person('Trucker', $this->truckerId);
+
+        foreach (DB::table('stores')->orderBy('code')->pluck('id') as $store) {
+            DB::table('trip_stops')->insert(['trip_id' => DB::table('trips')->value('id'), 'store_id' => $store, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04']);
+        }
+
+        $this->actingAs($trucker)->get(route('bills.show', $id))->assertOk()
+            ->assertSee(route('bills.print', $id), false)->assertSee(route('bills.pdf', $id), false)->assertSee(route('bills.excel', $id), false);
+
+        // 4,400 + 528 VAT + 100 charge = 5,028; 88 withholding is shown, not taken off.
+        $this->get(route('bills.print', $id))->assertOk()->assertSeeInOrder([
+            'TST000001', 'Sample Trucking', 'ABC 1234', '₱4,400.00',
+            'VATable Amount', '₱4,400.00', 'VAT-Exempt Amount', '₱0.00', 'VAT (12%, VATINP-S)', '₱528.00',
+            'Charge: =Toll', '₱100.00', 'Withholding (2%, WC160)', '₱88.00', 'Total', '₱5,028.00', 'Adjustment',
+        ]);
+
+        $pdf = $this->get(route('bills.pdf', $id))->assertOk()->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="Billing_TST000001.pdf"');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+
+        $excel = $this->get(route('bills.excel', $id))->assertOk()->assertDownload('Billing_TST000001.xlsx');
+        $sheet = IOFactory::load($excel->getFile()->getPathname())->getActiveSheet();
+        $rows = collect($sheet->toArray(null, false, false))->keyBy(0);
+        // One store to a line.
+        $this->assertContains("Taguig Store\nTagaytay Store", array_column($sheet->toArray(null, false, false), 4));
+        $this->assertEquals(528, $rows['VAT (12%, VATINP-S)'][6]);
+        $this->assertEquals(88, $rows['Withholding (2%, WC160)'][6]);
+        $this->assertEquals(5028, $rows['Total'][6]);
+        // A name starting with "=" stays text.
+        $this->assertEquals(100, $rows['Charge: =Toll'][6]);
+    }
+
+    public function test_the_statement_is_signed_by_who_confirmed_and_approved_it(): void
+    {
+        $id = $this->billedTrip(4400);
+        $trucker = $this->person('Trucker', $this->truckerId);
+        $logistics = $this->person('Logistics');
+        $manager = $this->person('Manager');
+        $signed = fn () => array_map(fn (array $by) => trim($by['name'] . ' ' . $by['at']), BillStatement::data(Bill::find($id))['signatures']);
+        $stamp = fn (User $user) => $user->name . ' Dec 9, 2026 09:00 AM';
+
+        $this->step($trucker, $id, 'confirm', 'for_logistics');
+        $this->step($logistics, $id, 'approve', 'for_manager');
+        $this->assertSame(['Confirmed by' => $stamp($trucker), 'Checked by' => $stamp($logistics), 'Approved by' => ''], $signed());
+
+        $this->step($manager, $id, 'final-approve', 'for_check');
+        $this->actingAs($trucker)->get(route('bills.print', $id))->assertOk()->assertSeeTextInOrder([
+            'TOTAL', 'CONFIRMED BY', $stamp($trucker), 'CHECKED BY', $stamp($logistics), 'APPROVED BY', $stamp($manager),
+        ]);
+
+        // Sent back and resubmitted: every approval starts again, and so do the names.
+        DB::table('bills')->where('id', $id)->update(['status' => 'waiting_trucker']);
+        $this->step($trucker, $id, 'request-adjustment', 'returned', ['reason' => 'Rate is low']);
+        $this->step($logistics, $id, 'resubmit', 'waiting_trucker', ['reason' => 'Fixed']);
+        $this->assertSame(['Confirmed by' => '', 'Checked by' => '', 'Approved by' => ''], $signed());
+    }
+
+    public function test_only_who_may_open_a_bill_can_print_or_download_it(): void
+    {
+        $id = $this->billedTrip(4400);
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+        $outsider = $this->person('Trucker', $other);
+        $nobody = User::factory()->create();
+
+        foreach (['bills.print', 'bills.pdf', 'bills.excel'] as $route) {
+            $this->actingAs($outsider)->get(route($route, $id))->assertNotFound();
+            $this->actingAs($nobody)->get(route($route, $id))->assertForbidden();
+        }
     }
 
     private function person(string $role, ?int $truckerId = null): User

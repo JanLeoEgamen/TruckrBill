@@ -154,6 +154,9 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 |---|---|---|
 | `` `GET /bills` `` | `view bills` or `confirm bills` | List with a count per status. Optional `status`, `search`, `trucker` (id, staff only), `since` / `until` (dates of the billed trips). |
 | `` `GET /bills/{id}` `` | `view bills` or `confirm bills`, or a staff bill permission | Trips, amounts, history, the buttons this person has. |
+| `` `GET /bills/{id}/print` `` | same as the bill | The billing statement as a page that opens the print window: trips, then VATable / VAT-exempt amount, VAT, charges, withholding, total and adjustment, with the bill's own tax codes and rates. Under them *Confirmed by* (the trucker), *Checked by* (1st approval) and *Approved by* (2nd approval): name and time from the bill's history, empty until pressed and again after a return or resubmit. |
+| `` `GET /bills/{id}/pdf` `` | same as the bill | The same statement as an A4 PDF download (`Billing_<number>.pdf`). |
+| `` `GET /bills/{id}/excel` `` | same as the bill | The same statement as an Excel download (`Billing_<number>.xlsx`), amounts as numbers. |
 | `` `GET /bills/{id}/invoice-file/{file?}` `` | same as the bill | One file of the uploaded sales invoice (private disk): `file` is its position, 0 when left out. |
 | `` `GET /bills/{id}/documents/{document}` `` | `view bills` or `confirm bills` | A store's file of a trip on this bill (inline). **404** for another company's bill or a file of a trip not on it. No trip permission needed. |
 | `` `GET /bills/{id}/documents/{document}` `` | same as the bill | One file a store gave on a trip of this bill (private disk, shown inline). |

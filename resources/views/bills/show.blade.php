@@ -195,6 +195,16 @@
                         <div class="mt-2 flex justify-between gap-3 border-t border-indigo-200 pt-2 text-xs text-gray-600 dark:border-indigo-400/30 dark:text-gray-300"><dt>{{ __('Withholding tax :rate%', ['rate' => (float) $bill->wtax_rate]) }}</dt><dd class="tabular-nums">{{ $money($bill->wtax_amount) }}</dd></div>
                     </dl>
 
+                    {{-- The bill on paper. Downloads and a new tab: never fetched by the soft navigation. --}}
+                    <div class="mt-3">
+                        <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Print or download') }}</p>
+                        <div class="grid grid-cols-3 gap-2">
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.print', $bill->id)" target="_blank" rel="noopener" data-soft-nav="off">{{ __('Print') }}</x-work.button>
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.pdf', $bill->id)" data-soft-nav="off">{{ __('PDF') }}</x-work.button>
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.excel', $bill->id)" data-soft-nav="off">{{ __('Excel') }}</x-work.button>
+                        </div>
+                    </div>
+
                     @if ((float) $bill->adjustment_amount !== 0.0)
                         <dl class="mt-3 text-sm text-gray-600 dark:text-gray-300">
                             <div class="flex justify-between gap-3"><dt>{{ __('Adjustment') }}</dt><dd class="tabular-nums">{{ $money($bill->adjustment_amount) }}</dd></div>

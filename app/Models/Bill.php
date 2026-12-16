@@ -132,10 +132,11 @@ class Bill
         return DB::table('trips')
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
             ->join('depots', 'depots.id', '=', 'trips.depot_id')
+            ->leftJoin('truck_types', 'truck_types.id', '=', 'trips.truck_type_id')
             ->where('trips.bill_id', $billId)
             ->orderBy('trips.delivery_date')
             ->orderBy('trips.id')
-            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center'])
+            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center', 'truck_types.name as truck_type'])
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
             ->get();
     }
