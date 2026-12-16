@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\RateHistory;
 use App\Models\TaxCode;
 use App\Support\RuleViolation;
 use App\Support\Xlsx;
@@ -336,10 +337,14 @@ class ImportMasterData extends Command
             }
         }
 
-        $id = $query->value('id');
+        $row = $query->first($table === 'rates' ? ['id', 'amount'] : ['id']);
 
-        if ($id) {
-            DB::table($table)->where('id', $id)->update($values + ['updated_at' => now()]);
+        if ($row) {
+            DB::table($table)->where('id', $row->id)->update($values + ['updated_at' => now()]);
+
+            if ($table === 'rates') {
+                RateHistory::record([$row->id => $row->amount], [$row->id => $values['amount']]);
+            }
         } else {
             DB::table($table)->insert($match + $values + ['created_at' => now(), 'updated_at' => now()]);
         }

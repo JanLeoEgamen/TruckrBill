@@ -46,6 +46,9 @@ export const initImportWizard = ({ name, send, showErrors, reload }) => {
     let step = 1;
     let sending = false;
 
+    // The button to press next hops (app.css, [data-nudge]): "Check file" once a file is in, "Confirm import" after the review.
+    const hintNext = () => submit.toggleAttribute('data-nudge', step === 3 || (step === 2 && file.files.length > 0));
+
     const goTo = (wanted) => {
         step = Math.min(Math.max(wanted, 1), 3);
 
@@ -72,6 +75,7 @@ export const initImportWizard = ({ name, send, showErrors, reload }) => {
         next.classList.toggle('hidden', step !== 1);
         submit.classList.toggle('hidden', step === 1);
         submit.textContent = step === 3 ? submit.dataset.confirmLabel : submit.dataset.checkLabel;
+        hintNext();
     };
 
     document.querySelector('#' + name)?.addEventListener('click', () => {
@@ -83,6 +87,7 @@ export const initImportWizard = ({ name, send, showErrors, reload }) => {
     });
 
     next.addEventListener('click', () => goTo(step + 1));
+    file.addEventListener('change', hintNext);
     back.addEventListener('click', () => {
         showErrors(errors, {});
         goTo(step - 1);

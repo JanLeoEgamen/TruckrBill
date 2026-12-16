@@ -52,7 +52,7 @@
                         <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                             @foreach ($steps as $step => $definition)
                                 @if ($step === 'invoice')
-                                    <x-work.dialog name="step-invoice" variant="primary" upload :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
+                                    <x-work.dialog name="step-invoice" variant="primary" upload nudge-on-file :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
                                         <x-work.steps :items="[
                                             __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
                                             __('Take a photo of every page, or save it as a PDF.'),
@@ -194,6 +194,16 @@
                         <div class="flex items-baseline justify-between gap-3 text-gray-900 dark:text-white"><dt class="text-base font-semibold">{{ __('Total') }}</dt><dd class="text-2xl font-bold tabular-nums">{{ $money($bill->total) }}</dd></div>
                         <div class="mt-2 flex justify-between gap-3 border-t border-indigo-200 pt-2 text-xs text-gray-600 dark:border-indigo-400/30 dark:text-gray-300"><dt>{{ __('Withholding tax :rate%', ['rate' => (float) $bill->wtax_rate]) }}</dt><dd class="tabular-nums">{{ $money($bill->wtax_amount) }}</dd></div>
                     </dl>
+
+                    {{-- The bill on paper. Downloads and a new tab: never fetched by the soft navigation. --}}
+                    <div class="mt-3">
+                        <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Print or download') }}</p>
+                        <div class="grid grid-cols-3 gap-2">
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.print', $bill->id)" target="_blank" rel="noopener" data-soft-nav="off">{{ __('Print') }}</x-work.button>
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.pdf', $bill->id)" data-soft-nav="off">{{ __('PDF') }}</x-work.button>
+                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.excel', $bill->id)" data-soft-nav="off">{{ __('Excel') }}</x-work.button>
+                        </div>
+                    </div>
 
                     @if ((float) $bill->adjustment_amount !== 0.0)
                         <dl class="mt-3 text-sm text-gray-600 dark:text-gray-300">

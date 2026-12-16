@@ -8,6 +8,7 @@ use App\Models\Bill;
 use App\Models\Masterlist;
 use App\Models\StopDocument;
 use App\Support\BillFlow;
+use App\Support\BillStatement;
 use App\Support\BosExport;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
@@ -32,7 +33,7 @@ class BillController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice', 'document']),
+            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice', 'document', 'printStatement', 'pdf', 'excel']),
             new Middleware('permission:generate bills', only: ['generate']),
             new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment', 'addCharge', 'removeCharge']),
             new Middleware('permission:process bills', only: ['bosExport', 'rfp', 'saveRfp']),
@@ -97,6 +98,31 @@ class BillController extends Controller implements HasMiddleware
             'steps' => $steps,
             'editable' => $bill->status === 'returned' && $user->can('adjust bills'),
         ]);
+    }
+
+    // The bill on paper, for whoever may open it: to print, or as a PDF or Excel file.
+    public function printStatement(Request $request, $id)
+    {
+        $bill = $this->bill($request, (int) $id);
+
+        return view('bills.statement', BillStatement::data($bill) + ['screen' => true, 'logo' => BillStatement::logo()]);
+    }
+
+    public function pdf(Request $request, $id)
+    {
+        $bill = $this->bill($request, (int) $id);
+
+        return response(BillStatement::pdf($bill), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . BillStatement::filename($bill, 'pdf') . '"',
+        ]);
+    }
+
+    public function excel(Request $request, $id)
+    {
+        $bill = $this->bill($request, (int) $id);
+
+        return response()->download(BillStatement::excel($bill), BillStatement::filename($bill, 'xlsx'))->deleteFileAfterSend();
     }
 
     // The same run the weekly schedule does, by hand, for any dates.

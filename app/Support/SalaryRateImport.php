@@ -49,7 +49,7 @@ class SalaryRateImport extends SheetImport
             'How to import the salary matrix',
             '1. Open the "Salary matrix" sheet. One row is what the driver and crew get for one trip: from a depot, by a truck type, to a destination.',
             '2. From (depot) and Truck type are dropdowns. To is a store name, city, province or area.',
-            '3. Fill in Driver pay per trip, Crew pay per trip (0 if there is none) and Starts on (like 2026-01-31).',
+            '3. Fill in Driver pay per trip, Crew pay per trip (0 if there is none) and Starts on (month first, like 01/31/2026).',
             '4. Save as .xlsx. In the app press Import, choose the file, Check file, Confirm import.',
             '',
             'Good to know',

@@ -17,6 +17,7 @@ use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PwaController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StopDocumentController;
@@ -28,6 +29,11 @@ use Illuminate\Support\Facades\Route;
 
 // The public landing page.
 Route::get('/', WelcomeController::class)->name('welcome');
+
+// Installing the app on a phone or desktop: the manifest and the page shown with no network (public/sw.js
+// is the service worker, a plain file at the root so that it can control the whole site).
+Route::get('/manifest.webmanifest', [PwaController::class, 'manifest'])->name('pwa.manifest');
+Route::get('/offline', [PwaController::class, 'offline'])->name('pwa.offline');
 
 // The help and support page: public (visitors who cannot sign in need it too); its text and
 // contact details are settings.
@@ -45,9 +51,6 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    // The Profile card's "synced with Google Chat" indicator: one Google lookup, asked after the page loads.
-    Route::get('/profile/google-chat/status', [ProfileController::class, 'googleChatStatus'])
-        ->middleware('throttle:20,1')->name('profile.google-chat.status');
 
     // The page behind a sidebar group's title (operations, master-data, access): cards for the pages of
     // the group this person may open. No permission of its own; a group with nothing for them is a 404.
@@ -93,6 +96,10 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::put("/{$type}/{id}", [MasterlistController::class, 'update'])->defaults('type', $type)->whereNumber('id')->name("{$type}.update");
         Route::delete("/{$type}/{id}", [MasterlistController::class, 'destroy'])->defaults('type', $type)->whereNumber('id')->name("{$type}.destroy");
 
+        if ($definition['history'] ?? false) {
+            Route::get("/{$type}/{id}/history", [MasterlistController::class, 'history'])->defaults('type', $type)->whereNumber('id')->name("{$type}.history");
+        }
+
         // From an Excel file: the template to fill in, and the upload.
         if (isset($definition['import'])) {
             Route::get("/{$type}/import/template", [MasterlistImportController::class, 'template'])->defaults('type', $type)->name("{$type}.import.template");
@@ -117,6 +124,14 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/schedule/template', [ScheduleController::class, 'template'])->name('schedule.template');
     Route::post('/schedule/preview', [ScheduleController::class, 'preview'])->name('schedule.preview');
     Route::post('/schedule', [ScheduleController::class, 'store'])->name('schedule.store');
+    Route::post('/schedule/rows', [ScheduleController::class, 'updateRows'])->name('schedule.rows.update');
+    // Drafts: a checked file kept for later. Each person only sees their own.
+    Route::post('/schedule/drafts', [ScheduleController::class, 'saveDraft'])->name('schedule.drafts.store');
+    Route::get('/schedule/drafts/{id}', [ScheduleController::class, 'openDraft'])->whereNumber('id')->name('schedule.drafts.open');
+    Route::delete('/schedule/drafts/{id}', [ScheduleController::class, 'destroyDraft'])->whereNumber('id')->name('schedule.drafts.destroy');
+    // The same permission adds a single trip by hand.
+    Route::get('/trips/new', [ScheduleController::class, 'createTrip'])->name('trips.create');
+    Route::post('/trips', [ScheduleController::class, 'storeTrip'])->name('trips.store');
 
     // Trips: permissions are checked in the controller; a trucker account only reaches its own.
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
@@ -172,6 +187,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/bills/rfp', [BillController::class, 'saveRfp'])->name('bills.rfp.store');
     Route::prefix('/bills/{id}')->whereNumber('id')->name('bills.')->group(function () {
         Route::get('/', [BillController::class, 'show'])->name('show');
+        Route::get('/print', [BillController::class, 'printStatement'])->name('print');
+        Route::get('/pdf', [BillController::class, 'pdf'])->name('pdf');
+        Route::get('/excel', [BillController::class, 'excel'])->name('excel');
         Route::get('/invoice-file/{file?}', [BillController::class, 'invoice'])->whereNumber('file')->name('invoice-file');
         Route::get('/documents/{document}', [BillController::class, 'document'])->whereNumber('document')->name('documents.show');
         Route::post('/trips/{trip}/rate', [BillController::class, 'tripRate'])->whereNumber('trip')->name('trips.rate');

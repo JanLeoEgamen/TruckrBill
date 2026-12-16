@@ -47,6 +47,13 @@ class Theme
         return self::exists($slug) ? $slug : self::default();
     }
 
+    // The saved theme's solid colour as "#rrggbb" (what a browser paints its address bar and the installed app's
+    // title bar with: <meta name="theme-color"> and the manifest). Never throws, like current().
+    public static function accentColor(): string
+    {
+        return self::hex((string) (self::all()[self::current()]['accent'] ?? '#047857'));
+    }
+
     // [slug => label] for the dropdown.
     public static function options(): array
     {

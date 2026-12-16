@@ -54,6 +54,16 @@ return [
             ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it, decline it or ask for a new rate.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
             ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
             ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
+            ['Add just one trip', 'Add trip is for a single truck on a single day: pick the date, depot and truck, then type the store codes.', 'Add trip', ['form', 'Add trip', null, ['Truck|ABC 1234', 'Stores|10000675'], 'Trip added'], 'upload trips'],
+        ],
+    ],
+
+    'trips.create' => [
+        'title' => 'Add trip',
+        'steps' => [
+            ['Pick the day and the truck', 'Choose the delivery date, the depot and the truck. The trucking company and the driver come from the truck.', 'Add trip', ['form', 'Add trip', null, ['Delivery date|Friday', 'Truck|ABC 1234'], null]],
+            ['Type the stores', 'Write one store code per line. Each store is a stop, and the trip takes the highest rate of them.', 'Add trip', ['card', 'Stores', null, ['Stop|10000675', 'Stop|10000712'], null]],
+            ['Save it', 'Add trip makes the trip and opens it. The trucker is told to confirm it, unless it is one of our own trucks.', 'Add trip', ['card', 'Trip', 'Pending', ['Rate|₱4,400.00'], 'Trip added']],
         ],
     ],
 
@@ -98,7 +108,8 @@ return [
         'title' => 'Upload schedule',
         'steps' => [
             ['Prepare the file', 'Start from the CSV template. Each row is one store for one truck on one day.', 'CSV template', ['card', 'How to prepare the file', null, ['Columns|date, depot, plate, store'], null]],
-            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out in the file, then choose it again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
+            ['Check the rows', 'Choose your file and the app marks every row. Fix what it points out right in the table (or tick rows to change or remove several at once), then press Save changes: the rows are checked again.', 'To fix', ['list', 'Rows', 'top', ['Row 2|Ready', 'Row 3|Unknown store'], null]],
+            ['Save for later', 'Not ready to submit? Save as draft keeps the file as it is. Open it from the Saved drafts list on this page and carry on.', 'Save as draft', ['card', 'Saved drafts', null, ['schedule.csv|120 rows'], 'Draft saved']],
             ['Submit', 'When nothing is left to fix, press Submit. The trips are made and the truckers are told.', 'Submit and tell truckers', ['card', 'Ready to send', null, ['Trips|4'], 'Schedule sent']],
         ],
     ],
@@ -131,6 +142,7 @@ return [
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
             ['Add or remove a charge', 'Under Amount, Add charge puts an extra such as toll on the bill, or deducts one. No tax is worked out on it. The x beside a charge removes it.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Toll fee', 'Amount|₱500.00'], 'Added'], 'adjust bills'],
+            ['Print or download', 'Under Amount, Print opens the bill on paper. PDF and Excel save a copy with the trips, the taxes and the total.', 'PDF', ['card', 'Amount', null, ['Total|₱9,520.00'], 'File saved']],
             ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check. RFP numbers on the Bills page takes many bills at once.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
             ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
         ],
@@ -156,6 +168,8 @@ return [
 
     'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
         ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists'],
+        ['See a price over time', 'Each place is listed once, at the price in effect. History on its row has every other date, upcoming ones too, with who added and corrected each.', 'History', ['card', 'Price history', null, ['₱4,600.00|From January 1', '₱4,400.00|In effect'], null]],
+        ['Fix or remove one date', 'In History, edit or delete any one date. Deleting the price in effect brings back the one before it.', 'History', ['card', 'Price history', null, ['₱4,400.00|In effect'], 'Deleted'], 'edit masterlists'],
         ['Add many at once', 'Import takes an Excel file: download the current rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import rates', null, ['To add|12', 'Prices to change|5'], null], 'edit masterlists']),
 
     'salary-rates.index' => $masterlist('Salary matrix', 'Add salary rate', 'Cavite, ELF', '₱750.00',
@@ -211,7 +225,7 @@ return [
         'title' => 'System Configuration',
         'steps' => [
             ['Make it yours', 'Branding sets the app name, the logo and the colour theme. The change shows on every page after you save.', 'Branding', ['tabs', 'Notifications|Public pages', null, ['App name|Acme', 'Theme|Emerald'], null]],
-            ['Set notices', 'Notifications says how updates are delivered and who else gets a copy. Public pages holds the help, privacy and terms texts.', 'Notifications', ['tabs', 'Branding|Public pages', null, ['Email|On', 'Google Chat|Off'], null]],
+            ['Set notices', 'Notifications says how updates are delivered and who else gets a copy. Public pages holds the help, privacy and terms texts.', 'Notifications', ['tabs', 'Branding|Public pages', null, ['Email|On', 'Watchers|2'], null]],
             ['Undo a mistake', 'A setting you changed is marked Edited and shows its old value. Press Undo to put just that one back before you save.', 'Undo', ['card', 'App name', 'Edited', ['Was|Acme', 'Now|Acme Freight'], 'Restored'], 'edit settings'],
             ['Save', 'One button saves the changes of every tab together. If something is wrong, the page opens the tab with the problem and tells you what to fix.', 'Save Configuration', ['card', 'Unsaved changes', '2', ['Theme|Edited', 'Email|Edited'], 'Saved'], 'edit settings'],
         ],
@@ -241,7 +255,6 @@ return [
             ['Read your updates', 'Everything that concerns you lands here, newest first. Unread ones are marked so you can spot them. Press one to open what it is about.', 'Open', ['list', 'Latest', 'row', ['Your access was updated|Unread', 'Welcome|'], null]],
             ['Use the bell', 'The bell in the top corner shows how many are unread and the latest few, on every page, so you do not have to come back here.', 'Notifications', ['card', '🔔 Latest', '2', ['Your access was updated|now', 'Welcome|5m'], null]],
             ['Also by email', 'The same updates are sent to your account email address, so you still hear about them when you are not on the site.', 'Notifications', ['card', 'New email', null, ['Your access was updated|now'], null], null, 'email'],
-            ['Also in Google Chat', 'Updates can reach you as Google Chat messages once your account is synced. See the Google Chat card on your Profile to set it up.', 'Open', ['card', 'Google Chat', null, ['Your access was updated|now'], null], null, 'chat'],
             ['Clear the badge', 'Mark everything as read in one go, and the number on the bell goes away.', 'Mark all as read', ['card', 'Notifications', '2', ['Unread|2'], 'All caught up']],
         ],
     ],
@@ -251,7 +264,6 @@ return [
         'steps' => [
             ['Keep your details right', 'Update your name and email. Staff and the notifications use these, so keep them current.', 'Save', ['form', 'Profile Information', null, ['First Name|Maria', 'Last Name|Santos'], 'Saved']],
             ['Change your password', 'Type your current password, then the new one twice. Use a long one you do not use anywhere else.', 'Save', ['form', 'Update Password', null, ['Current Password|••••••••', 'New Password|••••••••••'], 'Saved']],
-            ['Get updates in Google Chat', 'The Google Chat card shows whether you are synced. If not, install the app from the card, and it sends you a welcome message once it works.', 'Install', ['card', 'Google Chat', 'Not synced yet', ['Messages|Off'], 'Synced'], null, 'chat.card'],
             ['Leave only if you mean it', 'Delete Account removes your account for good, and asks you to confirm with your password first.', 'Delete Account', ['card', 'Delete Account', null, ['Confirmation|required'], null]],
         ],
     ],

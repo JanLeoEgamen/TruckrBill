@@ -7,6 +7,7 @@
     'intro' => null,     // one or two sentences: what happens when it is sent
     'variant' => 'secondary',
     'upload' => false,
+    'nudgeOnFile' => false, // the send button hops once a file is picked (a file that is the point of the form)
     'dismiss' => null,   // the words on the button that closes it (default: Cancel)
 ])
 
@@ -44,7 +45,7 @@
 
         <div class="flex flex-wrap justify-end gap-3 border-t border-gray-100 px-6 py-4 dark:border-gray-700">
             <x-work.button type="button" variant="secondary" x-on:click="show = false">{{ $dismiss ?? __('Cancel') }}</x-work.button>
-            <x-work.button :variant="$variant === 'danger' ? 'danger-solid' : 'primary'">{{ $submit ?? $title }}</x-work.button>
+            <x-work.button :variant="$variant === 'danger' ? 'danger-solid' : 'primary'" :data-nudge-on-file="$nudgeOnFile ? 'true' : null">{{ $submit ?? $title }}</x-work.button>
         </div>
     </form>
 </x-ui.modal>

@@ -215,24 +215,14 @@ abstract class ExcelImport
         return trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $text) ?? $text);
     }
 
-    // A date cell is a number when Excel recognised it, else "2026-01-31" or "1/31/2026".
+    // A date cell is a number when Excel recognised it, else text read by FlexibleDate ("01/31/2026", "2026-01-31", "Jan 31, 2026").
     protected static function date(mixed $value): ?string
     {
         if (is_int($value) || is_float($value)) {
             return $value > 30000 && $value < 100000 ? ExcelDate::excelToDateTimeObject($value)->format('Y-m-d') : null;
         }
 
-        $text = self::text($value);
-
-        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $text, $part)) {
-            [, $year, $month, $day] = $part;
-        } elseif (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $text, $part)) {
-            [, $month, $day, $year] = $part;
-        } else {
-            return null;
-        }
-
-        return checkdate((int) $month, (int) $day, (int) $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
+        return FlexibleDate::parse(self::text($value));
     }
 
     /* -------- Answering -------- */

@@ -4,7 +4,7 @@
       rows     horizontal bars, one per line, each a link when it has a url
       columns  vertical bars along a baseline (the days of a week), values above, names below
 --}}
-<x-work.card data-chart="{{ $chart['type'] }}">
+<x-work.card data-chart="{{ $chart['type'] }}" class="h-full">
     <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ $chart['title'] }}</h3>
     @if ($chart['note'])
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $chart['note'] }}</p>

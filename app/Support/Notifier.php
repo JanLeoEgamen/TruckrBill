@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Jobs\DeliverNotification;
-use App\Jobs\SendGoogleChatMessages;
 use App\Jobs\SendNotificationEmails;
 use App\Models\Setting;
 use App\Models\User;
@@ -111,11 +110,11 @@ class Notifier
                 'record_id' => $data['recordId'],
             ];
 
-            $mails[] = self::mailRow($person, $data['title'], $data['body'], $url, $data['recordId'], $data['type']);
+            $mails[] = self::mailRow($person, $data['title'], $data['body'], $url);
         }
 
         UserNotification::insertMany($rows);
-        self::copies($mails);
+        self::email($mails);
     }
 
     /* -------- Delivery -------- */
@@ -177,17 +176,17 @@ class Notifier
                 'record_id' => $subject->id,
             ];
 
-            $mails[] = self::mailRow($person, $title, $body, $url, (int) $subject->id, $event);
+            $mails[] = self::mailRow($person, $title, $body, $url);
         }
 
         UserNotification::insertMany($rows);
-        self::copies($mails);
+        self::email($mails);
     }
 
-    /* -------- Email and Google Chat -------- */
+    /* -------- Email -------- */
 
-    // What the email / Chat jobs need for one person: the same words as the bell.
-    protected static function mailRow(User $person, string $title, ?string $body, ?string $url, ?int $recordId = null, ?string $type = null): array
+    // What the email job needs for one person: the same words as the bell.
+    protected static function mailRow(User $person, string $title, ?string $body, ?string $url): array
     {
         return [
             'user_id' => (int) $person->id,
@@ -195,51 +194,7 @@ class Notifier
             'title' => $title,
             'body' => $body,
             'url' => $url,
-            // Not for the email: the Google Chat message picks its icon from the type.
-            'record_id' => $recordId,
-            'type' => $type,
         ];
-    }
-
-    // The copies of what the bell shows, on the other channels: email, then Google Chat. Each is
-    // its own job inside its own rescue(), so one channel failing cannot stop the other.
-    //
-    // `$emailOn` / `$chatOn` are functions that say whether the channel is on for THIS event; left
-    // out they read the switches of System Configuration. They are functions, not booleans, so the
-    // switch is read inside the rescue() of each channel (a setting that cannot be read must not
-    // fail the delivery job, whose retry would write the bell rows twice).
-    protected static function copies(array $mails, ?callable $emailOn = null, ?callable $chatOn = null): void
-    {
-        self::email($mails, $emailOn);
-        self::chat($mails, $chatOn);
-    }
-
-    // The Google Chat copy (System Configuration -> Notifications, off by default): ONE job for
-    // everybody told, like email. Same rules as email(): AFTER the in-app rows were saved and
-    // inside rescue(), because a throw here would make DeliverNotification retry and write the
-    // bell rows twice.
-    protected static function chat(array $mails, ?callable $enabled = null): void
-    {
-        if ($mails === []) {
-            return;
-        }
-
-        rescue(function () use ($mails, $enabled) {
-            if (($enabled ? $enabled() : Setting::googleChatNotifications()) && GoogleChat::configured()) {
-                Bus::dispatch(new SendGoogleChatMessages(array_map(fn (array $mail) => [
-                    'user_id' => $mail['user_id'],
-                    'title' => $mail['title'],
-                    'body' => $mail['body'],
-                    'url' => $mail['url'],
-                    'record_id' => $mail['record_id'] ?? null,
-                    'type' => $mail['type'] ?? null,
-                    'chat_body' => $mail['chat_body'] ?? null,
-                    'points' => $mail['points'] ?? [],
-                    'points_title' => $mail['points_title'] ?? null,
-                    'button' => $mail['button'] ?? null,
-                ], $mails)));
-            }
-        });
     }
 
     // The email copy (System Configuration -> Notifications, off by default). It runs

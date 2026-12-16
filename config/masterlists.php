@@ -16,6 +16,8 @@
 //            default: chosen in the add form, and stored when the field is left empty
 //   upper    columns kept in upper case, besides plate_number and code
 //   revive   a unique column: adding the value of a deleted record brings that record back
+//   history  true = price history (App\Models\RateHistory, rates only): the list shows one row per place
+//            (the price in effect) with a History button for the other dates, and every change is kept
 //   import   the App\Support\ExcelImport of the list: it gets an Import (from Excel) button
 //            filter: true = a dropdown in the list's Filter (a text field offers the values in use)
 //
@@ -100,7 +102,8 @@ return [
         ],
 
         'rates' => [
-            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true, 'import' => RateImport::class,
+            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true, 'import' => RateImport::class, 'history' => true,
+            'hint' => 'Each place is listed once, at the price in effect today. Its earlier and upcoming prices are under History.',
             'fields' => [
                 'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
                 'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],

@@ -155,6 +155,30 @@ class RateImportTest extends TestCase
             ->assertOk()->assertJsonPath('message', 'Nothing to import. 2 rates unchanged.');
     }
 
+    public function test_the_download_has_one_row_per_place_and_a_new_date_on_it_is_appended(): void
+    {
+        $this->travelTo('2026-12-16 09:00');
+        $this->rate(['amount' => 3900, 'effective_date' => '2025-10-01']);
+        $this->rate(['amount' => 4000, 'effective_date' => '2026-06-01']);
+        $this->rate(['amount' => 4200, 'effective_date' => '2027-01-01']);
+
+        $response = $this->actingAs($this->userWith('edit masterlists'))->get(route('rates.import.template', ['current' => 1]))->assertOk();
+        $path = tempnam(sys_get_temp_dir(), 'rates');
+        file_put_contents($path, $response->streamedContent());
+        $book = (new XlsxReader())->load($path);
+        $sheet = $book->getSheetByName('Rates');
+
+        $this->assertSame(2, $sheet->getHighestDataRow());
+        $this->assertSame(4000.0, (float) $sheet->getCell('F2')->getValue());
+
+        // The new price and date typed over the row.
+        $sheet->setCellValue('F2', 4100);
+        $sheet->setCellValue('G2', '12/01/2026');
+
+        $this->send($this->upload($book))->assertOk()->assertJsonPath('message', '1 rate added.');
+        $this->assertSame([3900.0, 4000.0, 4100.0, 4200.0], DB::table('rates')->orderBy('effective_date')->pluck('amount')->map(fn ($amount) => (float) $amount)->all());
+    }
+
     public function test_a_file_that_is_not_the_template_is_refused(): void
     {
         $this->send(UploadedFile::fake()->createWithContent('rates.xlsx', 'not a workbook'))

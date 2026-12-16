@@ -46,7 +46,6 @@ $environment = [
     // No call to an outside service.
     'GOOGLE_CLIENT_ID' => '',
     'GOOGLE_CLIENT_SECRET' => '',
-    'GOOGLE_CHAT_CREDENTIALS' => '',
     'SEED_OWNER_EMAIL' => '',
     'SEED_OWNER_PASSWORD' => '',
     'SEED_MASTERLIST_FOLDER' => '',

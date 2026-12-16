@@ -102,7 +102,7 @@ DB::table('trip_stops')->insert([
 // Two stores waiting for a truck, and the one trip that can take them (stops-bulk.spec.js). Their
 // own depot, so that putting them on it reprices no other spec's trip.
 $bulkDepot = DB::table('depots')->insertGetId(['name' => 'BULK DEPOT']);
-DB::table('trips')->insert([
+$confirmedTrip = DB::table('trips')->insertGetId([
     'delivery_date' => now()->addDays(5)->toDateString(), 'depot_id' => $bulkDepot,
     'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'BLK 3000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
     'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
@@ -133,6 +133,7 @@ DB::table('trip_stops')->insert([
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
     'outTrip' => $outTrip,
+    'confirmedTrip' => $confirmedTrip,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),

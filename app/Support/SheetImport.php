@@ -56,6 +56,23 @@ abstract class SheetImport extends ExcelImport
     // The place of a row as the review names it.
     abstract protected static function placeLabel(array $text): string;
 
+    // What store() adds to every new record, besides the file's columns.
+    protected static function newValues(): array
+    {
+        return [];
+    }
+
+    // Called inside store()'s transaction before the amounts change: [id => [column => money]].
+    protected static function beforeUpdates(array $updates): void
+    {
+    }
+
+    // Which stored records the downloaded file holds: null = all of them.
+    protected static function downloadIds(): ?array
+    {
+        return null;
+    }
+
     // Why a NEW record may not be added, or null.
     protected static function refuseNew(array $text): ?string
     {
@@ -105,7 +122,7 @@ abstract class SheetImport extends ExcelImport
             $sheet->getStyle($letters[$key] . ':' . $letters[$key])->getNumberFormat()->setFormatCode('#,##0.00');
         }
 
-        $sheet->getStyle($date . ':' . $date)->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        $sheet->getStyle($date . ':' . $date)->getNumberFormat()->setFormatCode('mm/dd/yyyy');
         self::header($sheet, 'A1:' . $date . '1');
         $sheet->freezePane('A2');
 
@@ -135,7 +152,7 @@ abstract class SheetImport extends ExcelImport
             self::validation($sheet, $range($key), DataValidation::TYPE_DECIMAL, (string) $lowest, (string) self::MAX_AMOUNT, $heading . ' must be ' . $lowest . ' or more.');
         }
 
-        self::validation($sheet, $range('effective_date'), DataValidation::TYPE_DATE, (string) ExcelDate::PHPToExcel('2000-01-01'), (string) ExcelDate::PHPToExcel('2100-12-31'), 'Type a date like 2026-01-31.');
+        self::validation($sheet, $range('effective_date'), DataValidation::TYPE_DATE, (string) ExcelDate::PHPToExcel('2000-01-01'), (string) ExcelDate::PHPToExcel('2100-12-31'), 'Type a date like 01/31/2026 (month, day, year).');
 
         $book->setActiveSheetIndex(0);
 
@@ -147,6 +164,11 @@ abstract class SheetImport extends ExcelImport
     private static function currentRows(array $depots, array $types): array
     {
         $query = DB::table(static::TABLE)->whereNull('deleted_at')->orderBy('depot_id')->orderBy('truck_type_id');
+        $only = static::downloadIds();
+
+        if ($only !== null) {
+            $query->whereIntegerInRaw('id', $only);
+        }
 
         foreach (array_keys(static::PLACES) as $column) {
             $query->orderBy($column);
@@ -265,7 +287,7 @@ abstract class SheetImport extends ExcelImport
             $date = self::date($raw['effective_date']);
 
             if ($date === null) {
-                $problems[] = 'Starts on must be a date like 2026-01-31.';
+                $problems[] = 'Starts on must be a date, month first like 01/31/2026.';
             }
 
             if ($problems) {
@@ -351,10 +373,13 @@ abstract class SheetImport extends ExcelImport
             }
 
             $now = now();
+            $added = static::newValues() + ['created_at' => $now, 'updated_at' => $now];
 
             foreach (array_chunk($result['new'], 500) as $chunk) {
-                DB::table(static::TABLE)->insert(array_map(fn (array $record) => $record + ['created_at' => $now, 'updated_at' => $now], $chunk));
+                DB::table(static::TABLE)->insert(array_map(fn (array $record) => $record + $added, $chunk));
             }
+
+            static::beforeUpdates($result['updates']);
 
             // One UPDATE per distinct set of amounts (they repeat a lot), not one per record.
             $same = [];

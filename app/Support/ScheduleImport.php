@@ -3,9 +3,7 @@
 namespace App\Support;
 
 use App\Models\Trip;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 // The schedule CSV Logistics uploads: one row per store, with the columns of today's template.
 // read() turns the file into rows, check() fills in the store, driver and rate and names every
@@ -15,9 +13,12 @@ class ScheduleImport
 {
     public const COLUMNS = ['delivery_date', 'depot', 'plate_number', 'call_time', 'group_number', 'total_boxes', 'pcs', 'store_code', 'store_name', 'store_address', 'location', 'driver', 'helper'];
 
+    // What a person may change on the preview (edit()): the columns a problem comes from.
+    public const EDITABLE = ['delivery_date', 'depot', 'plate_number', 'group_number', 'store_code'];
+
     private const REQUIRED = ['delivery_date', 'depot', 'plate_number', 'store_code'];
 
-    private const MAX_ROWS = 2000;
+    public const MAX_ROWS = 2000;
 
     public static function read(string $path): array
     {
@@ -122,7 +123,9 @@ class ScheduleImport
             $key = $date && $depot && $truck ? self::key($date, $depot->id, $truck->id, $row['group_number']) : null;
 
             $problem = match (true) {
-                $date === null => 'Delivery date is not a date',
+                $date === null => trim($row['delivery_date']) === ''
+                    ? 'Delivery date is empty. Use ' . FlexibleDate::HINT
+                    : 'Delivery date "' . mb_substr($row['delivery_date'], 0, 20) . '" is not a date. Use ' . FlexibleDate::HINT,
                 $depot === null => 'Unknown depot',
                 $truck === null => 'Plate not in masterlist',
                 $store === null => 'Unknown store code',
@@ -131,7 +134,7 @@ class ScheduleImport
             };
 
             // The same truck, day and store again, with or without a problem: one line to fix, not one per copy.
-            $line = implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+            $line = self::stopKey($row);
             $repeat = isset($seen[$line]);
             $seen[$line] = true;
 
@@ -173,8 +176,68 @@ class ScheduleImport
         }, $rows);
     }
 
+    // The stop a row is: day, depot, truck, group and store. Rows with the same one are copies of ONE stop.
+    public static function stopKey(array $row): string
+    {
+        $date = self::date((string) $row['delivery_date']);
+
+        return implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+    }
+
+    // The preview after a person's edits. `$changes` is [line => [column => new text]] (only EDITABLE columns
+    // count) and `$remove` a list of lines. A stop listed on several rows is ONE stop, so an edit or a removal
+    // on the row that is shown reaches its copies too; otherwise a copy would turn up as a new row of its own.
+    // Pure: the rows are not checked here (check() does that when the page is drawn).
+    public static function edit(array $rows, array $changes, array $remove = []): array
+    {
+        $stops = [];
+
+        foreach ($rows as $row) {
+            $stops[$row['line']] = self::stopKey($row);
+        }
+
+        $change = [];
+        $gone = [];
+
+        foreach ($changes as $line => $columns) {
+            if (isset($stops[(int) $line])) {
+                $change[$stops[(int) $line]] = array_intersect_key($columns, array_flip(self::EDITABLE));
+            }
+        }
+
+        foreach ($remove as $line) {
+            if (isset($stops[(int) $line])) {
+                $gone[$stops[(int) $line]] = true;
+            }
+        }
+
+        $kept = [];
+
+        foreach ($rows as $row) {
+            $stop = $stops[$row['line']];
+
+            if (isset($gone[$stop])) {
+                continue;
+            }
+
+            foreach ($change[$stop] ?? [] as $column => $value) {
+                $row[$column] = trim((string) $value);
+            }
+
+            $kept[] = $row;
+        }
+
+        return $kept;
+    }
+
     // Save every trip of a file with no problem rows. Returns [trucker_id => number of trips].
     public static function create(array $rows): array
+    {
+        return self::save($rows)['made'];
+    }
+
+    // The same, and the ids of the trips made too (a trip added by hand opens its page).
+    public static function save(array $rows): array
     {
         return DB::transaction(function () use ($rows) {
             // One upload at a time, so two people sending the same file cannot both pass the check.
@@ -187,6 +250,7 @@ class ScheduleImport
             }
 
             $made = [];
+            $ids = [];
             $now = now();
 
             foreach (collect($rows)->groupBy('key') as $stops) {
@@ -238,29 +302,17 @@ class ScheduleImport
                 ])->values()->all());
 
                 $made[$first['trucker_id']] = ($made[$first['trucker_id']] ?? 0) + 1;
+                $ids[] = $tripId;
             }
 
-            return $made;
+            return ['made' => $made, 'ids' => $ids];
         });
     }
 
-    // 5/20/2026 (the template) or 2026-05-20, as Y-m-d; null when it is neither.
+    // 05/20/2026 (the template), 5/20/26, 2026-05-20, May 20, 2026 ... as Y-m-d; null when it is none (FlexibleDate).
     public static function date(string $value): ?string
     {
-        foreach (['n/j/Y', 'Y-m-d'] as $format) {
-            try {
-                $date = Carbon::createFromFormat('!' . $format, $value);
-            } catch (Throwable) {
-                continue;
-            }
-
-            // 2/30 would roll over into March: only accept a date that reads back the same.
-            if ($date && ($date->format($format) === $value || $date->format('m/d/Y') === $value)) {
-                return $date->toDateString();
-            }
-        }
-
-        return null;
+        return FlexibleDate::parse($value);
     }
 
     private static function plain(?string $value): string

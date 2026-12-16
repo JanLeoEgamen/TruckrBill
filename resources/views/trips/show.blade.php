@@ -326,11 +326,26 @@
                         __('The driver signs in the box.'),
                         __('Press Dispatch. The truck is released.'),
                     ]" />
-                    <canvas width="600" height="180" aria-label="{{ __('Driver signature') }}" class="w-full max-w-xl touch-none rounded-xl border-2 border-dashed border-gray-300 bg-white dark:border-gray-500"></canvas>
+                    <canvas width="600" height="180" aria-label="{{ __('Driver signature') }}" data-signature-pad class="w-full max-w-xl touch-none rounded-xl border-2 border-dashed border-gray-300 bg-white dark:border-gray-500"></canvas>
                     <div class="flex flex-wrap gap-2">
                         <x-work.button>{{ __('Dispatch') }}</x-work.button>
+                        <x-work.button type="button" variant="secondary" data-signature-expand>{{ __('Full screen') }}</x-work.button>
                         <x-work.button type="button" variant="secondary" data-signature-clear>{{ __('Clear signature') }}</x-work.button>
                     </div>
+
+                    {{-- A <dialog>, so it covers the whole screen on any phone and Esc / Back closes it (trip.js). --}}
+                    <dialog data-signature-full aria-label="{{ __('Driver signature') }}" class="!m-0 h-[100dvh] max-h-none w-full max-w-none bg-white p-0 text-gray-900 dark:bg-gray-800 dark:text-white">
+                        <div class="flex h-full flex-col gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                            <p class="font-semibold">{{ __('Driver signature') }} <span class="block text-sm font-normal text-gray-500 dark:text-gray-400">{{ __('Turn the phone sideways for a wider box.') }}</span></p>
+                            <div class="relative min-h-0 flex-1">
+                                <canvas data-signature-large aria-label="{{ __('Driver signature, full screen') }}" class="absolute inset-0 h-full w-full touch-none rounded-xl border-2 border-dashed border-gray-300 bg-white dark:border-gray-500"></canvas>
+                            </div>
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <x-work.button type="button" variant="secondary" data-signature-clear>{{ __('Clear signature') }}</x-work.button>
+                                <x-work.button type="button" data-signature-done>{{ __('Done') }}</x-work.button>
+                            </div>
+                        </div>
+                    </dialog>
                 </form>
             </x-work.card>
         @endif

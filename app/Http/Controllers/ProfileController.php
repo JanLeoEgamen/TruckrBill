@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Models\User;
-use App\Support\GoogleChat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,43 +21,7 @@ class ProfileController extends Controller
     {
         return view('profile.edit', [
             'user' => $request->user(),
-            // Active companies, plus the person's own if it was switched off since.
-            'googleChat' => $this->googleChatState($request->user()),
         ]);
-    }
-
-    // What the Profile card needs: see GoogleChat::pageState().
-    protected function googleChatState(User $user): ?array
-    {
-        return GoogleChat::pageState($user);
-    }
-
-    // The "synced" indicator of the Profile card: is the person's chat with the Chat app there?
-    // Asked by the page after it has loaded (one Google lookup), so opening Profile never waits
-    // for Google. `state` is extra to the usual {status,message}: connected | not_added | error |
-    // no_google (never signed in with Google, so the app cannot find them). A person found
-    // connected for the first time is sent the Welcome message.
-    public function googleChatStatus(Request $request)
-    {
-        $state = $this->googleChatState($request->user());
-
-        if ($state === null) {
-            return $this->errorResponse('Google Chat notifications are not switched on.', 404);
-        }
-
-        $result = $state['connected']
-            ? GoogleChat::directMessageState((string) $request->user()->google_id)
-            : 'no_google';
-
-        // The moment the chat exists, the app says hello (once; the first message is never an order).
-        $welcomed = $result === 'connected'
-            && GoogleChat::welcome((int) $request->user()->id, (string) $request->user()->google_id);
-
-        // Asked once per login: the sign-in prompt does not ask again on the next page. A new
-        // sign-in clears this (AppServiceProvider), so it asks again until the person is synced.
-        session(['google_chat_checked' => true]);
-
-        return response()->json(['status' => 'success', 'message' => $result, 'state' => $result, 'welcomed' => $welcomed]);
     }
 
     /**

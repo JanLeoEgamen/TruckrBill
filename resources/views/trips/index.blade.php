@@ -5,6 +5,7 @@
                 <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}</x-work.button>
             @endcan
             @can('upload trips')
+                <x-work.button variant="secondary" :href="route('trips.create')">{{ __('Add trip') }}</x-work.button>
                 <x-work.button :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
             @endcan
         </x-page-header>
@@ -93,6 +94,7 @@
                 <x-work.empty :message="auth()->user()->can('upload trips') ? __('No trips yet. They appear here after you upload a schedule.') : __('No trips yet.')">
                     @can('upload trips')
                         <x-work.button :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+                        <x-work.button variant="secondary" :href="route('trips.create')">{{ __('Add trip') }}</x-work.button>
                     @endcan
                 </x-work.empty>
             @endif

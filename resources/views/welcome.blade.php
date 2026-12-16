@@ -103,5 +103,6 @@
             <span aria-hidden="true">&middot;</span>
             <a href="{{ route('terms-of-service') }}" class="underline-offset-4 hover:text-gray-600 hover:underline dark:hover:text-gray-300">{{ __('Terms of Service') }}</a>
         </footer>
+        <x-install-banner />
     </body>
 </html>
