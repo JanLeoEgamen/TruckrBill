@@ -10,6 +10,8 @@ sessions, pre-orders, analytics) is not repeated here: it belongs to that projec
 
 ## [Unreleased]
 
+- docs: **Two outdated known issues corrected.** F20 no longer says the email *From* name comes from `.env` (it is the app's name, `AppServiceProvider`), and F21 no longer says in-page links, form posts and notification links do a full load (they are soft). Their remaining gaps stay listed. — known-issues.md
+
 - fix: **The collapsed sidebar has no empty block at the bottom.** The icon rail (5.5rem) was short and its white panel is as tall as the window, so the groups hugged the top. Collapsed, the menu is now a flex column with `justify-content: space-between` (`html.truckrbill-sidebar-collapsed #app-sidebar nav`), so Home and the groups spread down the panel; children keep `flex-shrink: 0`, so a short window still scrolls. The expanded sidebar is unchanged. CSS only. — `resources/css/app.css`, frontend.md
 
 - fix: **Group overview pages are balanced** (Master Data had two stat cards and a half-width chart hugging the left while the page cards spanned the full width). A lone chart with up to 4 stat cards now shows the chart over two thirds and the cards stacked in the last third (same 3-column grid as the page cards, `xl` and up; below it they stack); a lone chart without that takes the full width. The stat card is a partial (`overview/partials/stat`). View only, no behaviour change.
