@@ -96,6 +96,10 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::put("/{$type}/{id}", [MasterlistController::class, 'update'])->defaults('type', $type)->whereNumber('id')->name("{$type}.update");
         Route::delete("/{$type}/{id}", [MasterlistController::class, 'destroy'])->defaults('type', $type)->whereNumber('id')->name("{$type}.destroy");
 
+        if ($definition['history'] ?? false) {
+            Route::get("/{$type}/{id}/history", [MasterlistController::class, 'history'])->defaults('type', $type)->whereNumber('id')->name("{$type}.history");
+        }
+
         // From an Excel file: the template to fill in, and the upload.
         if (isset($definition['import'])) {
             Route::get("/{$type}/import/template", [MasterlistImportController::class, 'template'])->defaults('type', $type)->name("{$type}.import.template");

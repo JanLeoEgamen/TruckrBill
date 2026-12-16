@@ -56,6 +56,23 @@ abstract class SheetImport extends ExcelImport
     // The place of a row as the review names it.
     abstract protected static function placeLabel(array $text): string;
 
+    // What store() adds to every new record, besides the file's columns.
+    protected static function newValues(): array
+    {
+        return [];
+    }
+
+    // Called inside store()'s transaction before the amounts change: [id => [column => money]].
+    protected static function beforeUpdates(array $updates): void
+    {
+    }
+
+    // Which stored records the downloaded file holds: null = all of them.
+    protected static function downloadIds(): ?array
+    {
+        return null;
+    }
+
     // Why a NEW record may not be added, or null.
     protected static function refuseNew(array $text): ?string
     {
@@ -147,6 +164,11 @@ abstract class SheetImport extends ExcelImport
     private static function currentRows(array $depots, array $types): array
     {
         $query = DB::table(static::TABLE)->whereNull('deleted_at')->orderBy('depot_id')->orderBy('truck_type_id');
+        $only = static::downloadIds();
+
+        if ($only !== null) {
+            $query->whereIntegerInRaw('id', $only);
+        }
 
         foreach (array_keys(static::PLACES) as $column) {
             $query->orderBy($column);
@@ -351,10 +373,13 @@ abstract class SheetImport extends ExcelImport
             }
 
             $now = now();
+            $added = static::newValues() + ['created_at' => $now, 'updated_at' => $now];
 
             foreach (array_chunk($result['new'], 500) as $chunk) {
-                DB::table(static::TABLE)->insert(array_map(fn (array $record) => $record + ['created_at' => $now, 'updated_at' => $now], $chunk));
+                DB::table(static::TABLE)->insert(array_map(fn (array $record) => $record + $added, $chunk));
             }
+
+            static::beforeUpdates($result['updates']);
 
             // One UPDATE per distinct set of amounts (they repeat a lot), not one per record.
             $same = [];

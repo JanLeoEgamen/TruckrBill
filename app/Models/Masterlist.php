@@ -21,7 +21,7 @@ class Masterlist
     {
         $definition = self::definition($type);
         $table = $definition['table'];
-        $query = self::split(DB::table($table)->whereNull($table . '.deleted_at')->select($table . '.*'), $type);
+        $query = self::listed(DB::table($table)->whereNull($table . '.deleted_at')->select($table . '.*'), $type);
 
         foreach ($definition['fields'] as $column => $field) {
             if (isset($field['from'])) {
@@ -52,7 +52,20 @@ class Masterlist
             : $query->where(fn (Builder $others) => $others->whereNull($column)->orWhere($column, '!=', $value));
     }
 
-    // The live rows of a list as a bare query, for counting them (the group overview).
+    // What the list's page shows: its side of a split, and one row per place where there is a price history.
+    protected static function listed(Builder $query, string $type): Builder
+    {
+        $definition = self::definition($type);
+
+        if ($definition['history'] ?? false) {
+            $query->whereIntegerInRaw($definition['table'] . '.id', RateHistory::currentIds());
+        }
+
+        return self::split($query, $type);
+    }
+
+    // The live rows of a list as a bare query, for counting them (the group overview): every record, also
+    // where the list shows one per place.
     public static function liveRows(string $type): Builder
     {
         return self::split(DB::table(self::definition($type)['table'])->whereNull('deleted_at'), $type);
@@ -84,7 +97,7 @@ class Masterlist
         $definition = self::definition($type);
         $table = $definition['table'];
         $query = self::narrow(self::query($type), $type, $filters);
-        $total = self::split(DB::table($table)->whereNull('deleted_at'), $type)->count();
+        $total = self::listed(DB::table($table)->whereNull('deleted_at'), $type)->count();
 
         // Searchable and sortable: the listed columns, by their position in the table (0 is "#").
         $columns = [];
@@ -121,13 +134,32 @@ class Masterlist
 
     public static function create(string $type, array $attributes): int
     {
-        return (int) DB::table(self::definition($type)['table'])
-            ->insertGetId($attributes + ['created_at' => now(), 'updated_at' => now()]);
+        $definition = self::definition($type);
+
+        if ($definition['history'] ?? false) {
+            $attributes += ['created_by' => auth()->id()];
+        }
+
+        return (int) DB::table($definition['table'])->insertGetId($attributes + ['created_at' => now(), 'updated_at' => now()]);
     }
 
     public static function update(string $type, int $id, array $attributes): int
     {
-        return DB::table(self::definition($type)['table'])->where('id', $id)->update($attributes + ['updated_at' => now()]);
+        $definition = self::definition($type);
+        $save = fn () => DB::table($definition['table'])->where('id', $id)->update($attributes + ['updated_at' => now()]);
+
+        if (! ($definition['history'] ?? false) || ! array_key_exists('amount', $attributes)) {
+            return $save();
+        }
+
+        // The row is locked first, so two saves at once cannot both log the same old price.
+        return DB::transaction(function () use ($definition, $id, $attributes, $save) {
+            $old = DB::table($definition['table'])->where('id', $id)->lockForUpdate()->pluck('amount', 'id')->all();
+            $changed = $save();
+            RateHistory::record($old, [$id => $attributes['amount']]);
+
+            return $changed;
+        });
     }
 
     public static function delete(string $type, int $id): void

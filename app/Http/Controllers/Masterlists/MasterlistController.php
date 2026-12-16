@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Masterlists;
 
 use App\Http\Controllers\Controller;
 use App\Models\Masterlist;
+use App\Models\RateHistory;
 use App\Models\User;
 use App\Support\ServerTable;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class MasterlistController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view masterlists', only: ['index']),
+            new Middleware('permission:view masterlists', only: ['index', 'history']),
             new Middleware('permission:edit masterlists', only: ['store', 'edit', 'update', 'destroy']),
         ];
     }
@@ -96,8 +97,9 @@ class MasterlistController extends Controller implements HasMiddleware
         $user = $request->user();
         $canEdit = $this->canEdit($user);
         $canLink = in_array($type, ['truckers', 'internal-truckers'], true) && $user->can('edit users');
+        $history = Masterlist::definition($type)['history'] ?? false;
 
-        return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink) {
+        return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink, $history) {
             // `align-middle`: a link and a button sit at different heights on one line without it.
             $button = 'mx-0.5 inline-block align-middle rounded-full border px-3 py-1.5 font-medium transition focus:outline-none focus:ring-2 ';
             $edit = $button . 'border-gray-300 text-indigo-600 hover:bg-indigo-50 focus:ring-indigo-300 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30';
@@ -108,10 +110,19 @@ class MasterlistController extends Controller implements HasMiddleware
                 $html .= '<a href="' . e(route('truckers.accounts', $row->id)) . '" class="' . $edit . '">' . e(__('Accounts')) . '</a>';
             }
 
+            // Anyone who may see the list may see how a price got where it is.
+            if ($history) {
+                $html .= '<button type="button" data-history-url="' . e(route($type . '.history', $row->id)) . '" class="' . $edit . '">' . e(__('History')) . '</button>';
+            }
+
             if ($canEdit) {
                 $html .= '<button type="button" data-row-action="edit" data-edit-url="' . e(route($type . '.edit', $row->id)) . '"'
-                    . ' data-update-url="' . e(route($type . '.update', $row->id)) . '" class="' . $edit . '">' . e(__('Edit')) . '</button>'
-                    . '<button type="button" data-row-action="delete" data-delete-url="' . e(route($type . '.destroy', $row->id)) . '"'
+                    . ' data-update-url="' . e(route($type . '.update', $row->id)) . '" class="' . $edit . '">' . e(__('Edit')) . '</button>';
+            }
+
+            // Where a row is one of several dates of a price, Delete is beside each date in History.
+            if ($canEdit && ! $history) {
+                $html .= '<button type="button" data-row-action="delete" data-delete-url="' . e(route($type . '.destroy', $row->id)) . '"'
                     . ' class="' . $delete . '">' . e(__('Delete')) . '</button>';
             }
 
@@ -206,6 +217,30 @@ class MasterlistController extends Controller implements HasMiddleware
         }
 
         return response()->json($record);
+    }
+
+    // The price history of one rate, for the History drawer.
+    public function history(Request $request, $id)
+    {
+        $type = $request->route('type');
+        $record = Masterlist::find($type, (int) $id);
+
+        if (! $record) {
+            return $this->errorResponse('Record not found.', 404);
+        }
+
+        $versions = RateHistory::of($record);
+
+        // The other dates are not rows of the list, so this is where they are edited and deleted.
+        if ($this->canEdit($request->user())) {
+            $versions = array_map(fn (array $version) => $version + [
+                'edit_url' => route($type . '.edit', $version['id']),
+                'update_url' => route($type . '.update', $version['id']),
+                'delete_url' => route($type . '.destroy', $version['id']),
+            ], $versions);
+        }
+
+        return response()->json(['versions' => $versions]);
     }
 
     public function update(Request $request, $id)

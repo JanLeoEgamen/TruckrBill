@@ -46,7 +46,8 @@ Money is `decimal(10,2)`. Master data is soft deleted.
 | `truck_types` | `name` (unique, upper case); soft deleted. The migration that creates it loads L300, ELF, CLOSE VAN and SEMI-CLOSED plus any other type trucks or rates held, moves them to `truck_type_id` and gives each existing trip its truck's type. |
 | `trucks` | `plate_number` (unique), `trucker_id`, `truck_type_id`, `capacity_pcs`, `capacity_box`, `driver_id`. |
 | `stores` | `code` (unique; the `store_code` of a schedule file), `name`, `address`, `city`, `province`, `location`, `sale_type`. |
-| `rates` | `depot_id`, `truck_type_id`, `location`, `province`, `city?` (null = whole province), `amount`, `effective_date`. Which one applies: `App\Support\RateFinder`. |
+| `rates` | `depot_id`, `truck_type_id`, `location`, `province`, `city?` (null = whole province), `amount`, `effective_date`. Which one applies: `App\Support\RateFinder`. `created_by?` → users (null on delete): who added it (drawer or Excel import; null for `truckrbill:import` and older rows). |
+| `rate_histories` | One row per **change** of a rate's price (not on create): `rate_id` (cascade), `old_amount`, `new_amount`, `changed_by?` → users (null on delete; null from `truckrbill:import`), `changed_at`. Append only; written by `RateHistory::record()` (edit drawer, Excel import, `truckrbill:import`). Changes before migration `2026_12_16_000001` are unknown. |
 | `trips` | One truck on one day: `delivery_date`, `depot_id`, `truck_id`, `truck_type_id` (**copied** from the truck when the trip is uploaded or reassigned: it prices the trip and does not follow a later change of the truck), `trucker_id`, `driver_id`, `helper`, `call_time`, `group_number`, `total_boxes`, `total_pcs`, `rate?` (null = no rate found), `rate_locked` (typed by a person: repricing leaves it), `requested_rate`, `status` (`pending`, `rate_requested`, `confirmed`, `declined`, `dispatched`, `closed`, `cancelled`), `reason`, `signature_path`, who / when for confirm, dispatch and close, `bill_id?`. Our own trucks: `is_internal` (copied from the trucker), `driver_pay?` / `crew_pay?` (matrix amounts, or typed: `rate_locked`), `driver_allowance` / `crew_allowance` / `deduction_rate` (copied from the settings when ticked), `pay_mode?` (`summary` / `bill` / `show`, copied from the setting at closing). `rate` of an internal trip = what is paid (`App\Support\CrewPay`). |
 | `trip_stops` | `trip_id?` (null = waiting for a truck), `store_id`, `depot_id`, `delivery_date`, `rate`, `result` (null, `served`, `backload`), `remarks`. |
 | `trip_stop_documents` | Files of a stop: `trip_stop_id` (cascade), `path` (private disk, `stop-documents/`), `name` (the original file name), `uploaded_by?`. They stay with the stop when it moves to another trip; a backload's waiting copy starts with none. |
@@ -80,6 +81,7 @@ trip_stops 1─* trip_stop_documents
 trips 1─* trip_declines *─1 truckers
 trips 1─* incidents *─1 trucks, truckers, stores
 depots, truck_types 1─* salary_rates
+rates 1─* rate_histories
 bills 1─* trips, bill_events
 ```
 

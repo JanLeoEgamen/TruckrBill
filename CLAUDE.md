@@ -25,7 +25,7 @@ composer dev                        # server + queue worker (notifications,defau
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
 php artisan truckrbill:import-salary <file.xlsx> [--from=Y-m-d] [--dry-run] # driver and crew pay of our own trucks
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 597 tests)
+php artisan test                    # PHPUnit (baseline: 603 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 node scripts/make-pwa-icons.mjs     # redraw public/images/pwa/*.png from logo.svg (BROWSER_CHANNEL=msedge); after changing the logo
@@ -68,6 +68,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **A trip has its own truck type** (`trips.truck_type_id`): price and show a trip from it, never from `trucks.truck_type_id`. Any new way to make a trip or change its truck must set it.
 - **The app is installable (PWA)** (`PwaController`, `public/sw.js`, `ui/pwa.js`): the manifest is built from the settings (name, theme accent, logo), so never type a name or colour into it. **The service worker must never store a page, a feed or any reply of the app** (it only keeps `/offline` and `/build/*`; a shared phone would show the last person's trips): any change to it needs `PwaTest` and `pwa.spec.js` green, and a new `VERSION` in `sw.js`. Only on https / `localhost`. The head tags live in `layouts/theme-script`, so a new `<head>` gets them with that include.
 - **Our own trucks** (`truckers.fleet` = Internal) are paid from `salary_rates`, not `rates`: any new way to make a trip or change its truck must set `is_internal` and price it (`Trip::reprice`), and any query for trips to bill must go through `Bill::billable()` or a trip already paid is billed again.
+- **Rates keep a price history** (`RateHistory`, `rate_histories`): a new way of writing `rates.amount` must call `RateHistory::record()` with the old and new price, or the change is lost from the History drawer. The Rates page lists one row per place (`Masterlist::listed()`); anything that must see every date reads the `rates` table, not `Masterlist::getAll('rates')`.
 - **Tax comes from the trucker's codes** (`tax_codes`, the Tax Codes page), never from a setting. A bill copies code, name and rate: read those, not the trucker's, for anything about an existing bill.
 - **Incident charges follow their trip** (`bill_charges.incident_id`): any new way to put a trip on a bill or take it off must take, release or copy them (`Bill::takeIncidentCharges` / `releaseIncidentCharges` / `carryIncidentCharges`).
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.

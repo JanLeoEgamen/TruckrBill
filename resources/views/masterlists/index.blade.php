@@ -72,6 +72,42 @@
         </div>
     </div>
 
+    @if ($definition['history'] ?? false)
+        <x-ui.drawer name="rate-history-drawer" placement="right" size="lg">
+            <div class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __(':record history', ['record' => $singular]) }}</h3>
+                <button type="button" class="rounded-full border border-gray-200 p-2.5 text-gray-500 transition hover:bg-gray-100 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700" x-on:click="show = false">
+                    <span class="sr-only">{{ __('Close') }}</span>
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12" /></svg>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6">
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-5">
+                    @foreach (array_values($listed) as $index => $field)
+                        <div>
+                            <dt class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __($field['column'] ?? $field['label']) }}</dt>
+                            <dd data-history-field="{{ $columns[$index]['data'] }}" data-type="{{ $field['type'] }}" class="mt-1 text-sm text-gray-900 dark:text-white"></dd>
+                        </div>
+                    @endforeach
+                    <div class="col-span-2 border-t border-gray-100 pt-5 dark:border-gray-700">
+                        <dt class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Price history') }}</dt>
+                        <dd class="mt-2">
+                            <ul id="rate-history-list" class="divide-y divide-gray-100 rounded-lg border border-gray-200 text-sm tabular-nums dark:divide-gray-700 dark:border-gray-700"
+                                data-current="{{ __('In effect') }}" data-upcoming="{{ __('Starts later') }}" data-from="{{ __('From') }}"
+                                data-added="{{ __('added') }}" data-loading="{{ __('Loading…') }}"
+                                data-edit="{{ __('Edit') }}" data-delete="{{ __('Delete') }}"></ul>
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="flex justify-end gap-3 border-t border-gray-100 px-6 py-4 dark:border-gray-700">
+                <button type="button" class="{{ $cancelButton }}" x-on:click="show = false">{{ __('Close') }}</button>
+            </div>
+        </x-ui.drawer>
+    @endif
+
     @if ($canEdit)
         @foreach (['create' => __('Add :record', ['record' => mb_strtolower($singular)]), 'edit' => __('Edit :record', ['record' => mb_strtolower($singular)])] as $mode => $heading)
             <x-ui.drawer name="{{ $mode }}-record-drawer" placement="right" size="lg">

@@ -200,6 +200,10 @@ AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlist
 | GL accounts | `` `GET /gl-accounts` `` · `` `POST /gl-accounts` `` · `` `GET /gl-accounts/{id}/edit` `` · `` `PUT /gl-accounts/{id}` `` · `` `DELETE /gl-accounts/{id}` `` |
 | Truck types | `` `GET /truck-types` `` · `` `POST /truck-types` `` · `` `GET /truck-types/{id}/edit` `` · `` `PUT /truck-types/{id}` `` · `` `DELETE /truck-types/{id}` `` |
 
+**Rates are listed one per place** (depot, truck type, area, province, city): `GET /rates`, paged or not, holds the price in effect today, or the first to come where none has started. The other dates are reached through the history; a row has no Delete button of its own.
+
+**Rate history** — `` `GET /rates/{id}/history` `` (`view masterlists`; 404 for a rate that is not there). The *History* button of a row. `{versions:[{amount, effective_date, state, added_at, added_by, changes:[{old_amount, new_amount, changed_at, changed_by}]}]}`: every live rate with the same depot, truck type and place (area, province, city compared as trips are priced), newest start date first; each with its `id`, and for `edit masterlists` also `edit_url`, `update_url`, `delete_url`; `state` is `current` (in effect today), `upcoming` or `past`; `added_by` is null when nobody was recorded; `changes` newest first.
+
 Trucks and rates post `truck_type_id` (required; an id of a truck type that is not deleted, else 422). A truck type has one field, `name` (unique, stored upper case); one that trucks, rates or trips use cannot be deleted (422), and adding a deleted name again brings it back.
 
 A salary rate posts `depot_id`, `truck_type_id`, `destination` (≤ 100), `driver_pay`, `crew_pay` (≥ 0) and `effective_date`.
@@ -232,7 +236,7 @@ A store is matched by `code` = `customer_number`: new numbers are added, known o
 
 | Endpoint | Notes |
 |---|---|
-| `` `GET /truckers/import/template` `` · `` `GET /internal-truckers/import/template` `` · `` `GET /trucks/import/template` `` · `` `GET /drivers/import/template` `` · `` `GET /rates/import/template` `` · `` `GET /salary-rates/import/template` `` | Download `.xlsx`: sheets *Instructions*, the data sheet (named as the page's title), *Lists* (the dropdowns). `current=1` fills it with what is there now. |
+| `` `GET /truckers/import/template` `` · `` `GET /internal-truckers/import/template` `` · `` `GET /trucks/import/template` `` · `` `GET /drivers/import/template` `` · `` `GET /rates/import/template` `` · `` `GET /salary-rates/import/template` `` | Download `.xlsx`: sheets *Instructions*, the data sheet (named as the page's title), *Lists* (the dropdowns). `current=1` fills it with what is there now (**rates: one row per place**, at the price in effect today or the first to come, as the Rates page lists them; every other list: every record). |
 | `` `POST /truckers/import` `` · `` `POST /internal-truckers/import` `` · `` `POST /trucks/import` `` · `` `POST /drivers/import` `` · `` `POST /rates/import` `` · `` `POST /salary-rates/import` `` | `file` (`.xlsx`, ≤ 2 MB, ≤ 5,000 rows), `preview=1` only says what would change. Answers `{status,message,details:[[record, change]]}` (`details` only for a preview, ≤ 100 lines). 422 with `errors.file`, one line per bad row: then nothing is saved. |
 
 **Truckers, internal truckers, trucks, drivers and crew:** the columns are the list's form fields (not *Fleet*), checked by the same rules; dropdown fields are typed as their name (truckers and drivers also by code). Rows are matched by code / plate number: a match changes what differs, any other row is new. An empty cell keeps what is there. 422 for a deleted code or plate, a company that is on the other truckers page, or a name that fits two records. A file never deletes and never moves a company between the two pages; a new one takes the page's fleet.

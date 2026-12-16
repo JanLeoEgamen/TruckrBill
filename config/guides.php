@@ -168,6 +168,8 @@ return [
 
     'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
         ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists'],
+        ['See a price over time', 'Each place is listed once, at the price in effect. History on its row has every other date, upcoming ones too, with who added and corrected each.', 'History', ['card', 'Price history', null, ['₱4,600.00|From January 1', '₱4,400.00|In effect'], null]],
+        ['Fix or remove one date', 'In History, edit or delete any one date. Deleting the price in effect brings back the one before it.', 'History', ['card', 'Price history', null, ['₱4,400.00|In effect'], 'Deleted'], 'edit masterlists'],
         ['Add many at once', 'Import takes an Excel file: download the current rates or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import rates', null, ['To add|12', 'Prices to change|5'], null], 'edit masterlists']),
 
     'salary-rates.index' => $masterlist('Salary matrix', 'Add salary rate', 'Cavite, ELF', '₱750.00',

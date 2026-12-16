@@ -72,7 +72,7 @@ is not listed below.
 | System configuration | `view settings`, `edit settings` (branding, colour theme, billing days, notifications and their watchers, support page, legal pages, and the **Tax Codes** page: deliberately not the master data permissions, so whoever keeps the master lists cannot change a tax rate) |
 | Audit trail | `view audit-logs` (the list, one entry and the CSV export; read only, there is no permission to change or delete an entry because no route does). Re-run `php artisan db:seed --class=PermissionSeeder` after pulling: Super Admin gets it, nobody else until a role is given it. |
 | Quick links | `view quick-links` (the page search in the top bar and the phone drawer; it only draws links, each page still checks its own permission). |
-| Master data | `view masterlists`, `edit masterlists` |
+| Master data | `view masterlists` (also a rate's price history, with the names of who added and changed it), `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**) |
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
 | Crew pay | `view crew-pay` (every driver's and helper's pay on the Crew Pay page and its Excel file; seeded to *Logistics*, *Manager*, *Finance*). Setting a trip's driver and helpers needs `manage trips` or `dispatch trips`; typing the amounts needs `manage trips`. |

@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-16: 597 tests, FlexibleDateTest included)
+php artisan test                      # all (baseline 2026-12-16: 603 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -41,6 +41,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `card-view.spec.js` | the Table / Card tabs of a list: switching, the choice remembered per list, no tabs and always cards on a phone |
 | `list-filters.spec.js` | the trips list searches while you type, keeps the cursor and adds no history; a status chip updates in place |
 | `master-data-panel.spec.js` | the lists are links of the sidebar's Master Data group: opening one keeps the document (no reload), the menu highlights it |
+| `rate-history.spec.js` | a rate's *History* drawer: the price in effect, the old and new price after an edit, Edit from a date, and a later date that adds no row and is deleted from History |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
 | `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
@@ -67,6 +68,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
+| Rate history: the list holds one row per place at the price in effect (all rows and paged), deleting it brings back the one before; only real price changes, with who; every start date of the same place and no other; the import records who added and changed; `view masterlists` is enough, without it 403; in a browser `rate-history.spec.js` | `RateHistoryTest` |
 | Store sync (add and update, a blank keeps the old value, preview, nothing removed, a repeated number, seed first, an unreadable or empty list, 403, place names with ñ price the same) | `StoreSyncTest` |
 | Import from Excel: price lists (preview saves nothing, change against new start date, one bad row stores nothing, a wrong file) and record lists (own fleet company → crew → trucks, an empty cell keeps, bad rows, two of one name); every downloaded list goes back unchanged; 403s; in a browser `rate-import.spec.js` | `RateImportTest`, `SalaryRateImportTest`, `ListImportTest` |
 | Tax codes: the loaded list, permissions per action, add / edit / delete / add again, a code in use, the trucker's dropdowns, rates and names copied onto bills and into BOS, a trucker with a missing code | `TaxCodeTest` |
