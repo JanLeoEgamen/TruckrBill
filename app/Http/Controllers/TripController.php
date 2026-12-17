@@ -226,7 +226,7 @@ class TripController extends Controller implements HasMiddleware
             $internal ? null : fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
     }
 
-    // The trip will not happen: its stores go back to the waiting list.
+    // The trip will not happen. Its stores stay on it, as a record: they are not waiting for a truck.
     public function cancel(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
@@ -234,8 +234,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $reason) {
             Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
-            DB::table('trip_stops')->where('trip_id', (int) $id)->update(['trip_id' => null, 'updated_at' => now()]);
-        }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toWaitingStops($request));
+        }, 'Trip cancelled.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toTrips($request));
     }
 
     // Internal trips: who drove and helped, the allowance, the backload deduction, and (Logistics)

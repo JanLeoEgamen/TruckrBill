@@ -49,7 +49,8 @@ class TripTrackingController extends Controller implements HasMiddleware
             'at' => $at,
             'dispatchedAt' => in_array($status, ['dispatched', 'closed'], true) ? $trip->dispatched_at : null,
             'closedAt' => $status === 'closed' ? $trip->closed_at : null,
-            'stops' => Trip::stops((int) $trip->id)->map(fn (object $stop) => (object) [
+            // A cancelled trip delivers nothing, so it lists no store.
+            'stops' => ($status === 'cancelled' ? collect() : Trip::stops((int) $trip->id))->map(fn (object $stop) => (object) [
                 'name' => $stop->store_name,
                 'place' => collect([$stop->city, $stop->province])->filter()->implode(', '),
                 'result' => $stop->result,

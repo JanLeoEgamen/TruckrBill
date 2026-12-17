@@ -35,14 +35,14 @@ class Trip
         'declined' => 'Waiting for Logistics to give it to another truck, or cancel it.',
         'dispatched' => 'The truck is out. The depot marks each store, then closes the trip.',
         'closed' => 'Delivered. It goes on the next weekly bill.',
-        'cancelled' => 'This trip will not happen. Its stores are waiting for another truck.',
+        'cancelled' => 'This trip will not happen, and its stores do not go to the waiting stops.',
     ];
 
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
-    // Why a stop waits for a truck: it came back from a trip, or it was taken off one (or its trip
-    // was cancelled).
+    // Why a stop waits for a truck: it came back from a trip, or it was taken off one. The stops of
+    // a cancelled trip stay on it and do not wait.
     public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
 
     // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what

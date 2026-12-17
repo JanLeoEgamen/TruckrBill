@@ -109,7 +109,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
 | `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill, and on our own trucks (use `pay`). |
 | `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. To an *Internal* truck: *Confirmed*, priced from the salary matrix. |
-| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
+| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops stay on the cancelled trip; they do not go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
 | `` `GET /trips/{id}/stops/{stop}/documents` `` | `view trips` or `confirm trips` | The stop's file list as HTML (the trip page redraws it with this). |
@@ -125,7 +125,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/pay` `` | `manage trips` or `dispatch trips` | Our own trucks only, not once billed or cancelled: `driver_id` (a driver of that trucker), `helper`, `allowance`, `backload_refused` (both `0` / `1`; left out = off), and with `manage trips` `driver_pay` + `crew_pay` (ignored otherwise). |
 | `` `POST /trips/{id}/share` `` | `share trips` | Makes the trip's tracking link; a second call keeps it. Refused on a *Cancelled* trip and once the link would already have ended. A trucker account: own company only. |
 | `` `DELETE /trips/{id}/share` `` | `share trips` | Turns the link off. A new one gets a new address. |
-| `` `GET /track/{token}` `` | **public** | The trip followed by its link (40 characters), `throttle:60,1`. Status (*Scheduled* / *Confirmed* / *On the road* / *Completed* / *Cancelled*), plate, truck type, depot, date, call time, departure and completion time, each store with city, province and *Waiting* / *Delivered* / *Not delivered*. **404** for an unknown or turned off link, and 7 days after the trip is completed or cancelled. |
+| `` `GET /track/{token}` `` | **public** | The trip followed by its link (40 characters), `throttle:60,1`. Status (*Scheduled* / *Confirmed* / *On the road* / *Completed* / *Cancelled*), plate, truck type, depot, date, call time, departure and completion time, each store with city, province and *Waiting* / *Delivered* / *Not delivered* (no store once cancelled). **404** for an unknown or turned off link, and 7 days after the trip is completed or cancelled. |
 
 ## Crew pay — permission `view crew-pay`
 

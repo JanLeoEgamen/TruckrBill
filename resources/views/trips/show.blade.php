@@ -402,7 +402,7 @@
 
                                 <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
                                     <x-work.dialog name="cancel-trip" variant="danger" :title="__('Cancel this trip')" :submit="__('Cancel trip')" :dismiss="__('Keep the trip')"
-                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told, and the stores go back to the waiting stops. This cannot be undone.')"
+                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told. The stores are cancelled with the trip and do not go to the waiting stops. This cannot be undone.')"
                                                    class="w-full">
                                         <x-work.field :label="__('Why is it cancelled?')">
                                             <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'cancel-trip' ? old('reason') : '' }}</textarea>

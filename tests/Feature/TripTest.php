@@ -348,9 +348,8 @@ class TripTest extends TestCase
             ->assertSee('data-link-url="' . route('trips.index') . '"', false)
             ->assertSee('data-link-label="View trips"', false);
 
-        // Cancelling frees the stores: only someone who can open the waiting list is sent there.
         $this->actingAs($this->userWith('view trips', 'manage trips'))->post(route('trips.cancel', $tripId), ['reason' => 'No truck'])
-            ->assertSessionHas('toast_link', ['label' => 'View waiting stops', 'url' => route('trips.unassigned')]);
+            ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
 
         $dispatched = $this->trip(['status' => 'dispatched']);
         $stopId = DB::table('trip_stops')->insertGetId([
@@ -358,6 +357,20 @@ class TripTest extends TestCase
         ]);
         $this->actingAs($this->userWith('view trips', 'dispatch trips'))->post(route('trips.close', $dispatched), ['results' => [$stopId => 'backload']])
             ->assertSessionHas('toast_link', ['label' => 'View trips', 'url' => route('trips.index')]);
+    }
+
+    public function test_the_stores_of_a_cancelled_trip_do_not_go_to_the_waiting_stops(): void
+    {
+        $tripId = $this->trip();
+        $stopId = DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => DB::table('stores')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]);
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        $this->post(route('trips.cancel', $tripId), ['reason' => 'No truck'])->assertSessionHas('success', 'Trip cancelled.');
+
+        $this->assertSame($tripId, (int) DB::table('trip_stops')->where('id', $stopId)->value('trip_id'));
+        $this->assertCount(0, $this->get(route('trips.unassigned'))->assertOk()->viewData('stops'));
     }
 
     public function test_waiting_stops_can_be_filtered_to_backloads_or_unassigned(): void
