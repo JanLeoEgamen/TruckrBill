@@ -9,8 +9,6 @@
  * both jobs over (resources/css/app.css).
  */
 
-import { isLite } from './perf';
-
 const desktop = window.matchMedia('(min-width: 1024px)');
 
 // half: half the notch's width. depth: how far it cuts in. orbAt: how far inside the edge the circle's middle is.
@@ -111,9 +109,7 @@ export const moveNavIndicator = ({ animate = true } = {}) => {
 
     const from = shown;
 
-    // The notch is an SVG path redrawn on every frame, at the very moment the page changes: the lite tier
-    // puts it in place at once.
-    if (!animate || !from || isLite() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!animate || !from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         render(target);
 
         return;

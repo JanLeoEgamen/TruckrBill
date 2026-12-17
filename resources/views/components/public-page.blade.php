@@ -1,4 +1,4 @@
-@props(['title'])
+@props(['title', 'head' => null, 'account' => true])
 
 {{--
     The shell of a public text page (no login): the privacy policy, the terms of service and the support
@@ -6,6 +6,8 @@
     and the footer with the other public pages.
 
         <x-public-page :title="$title"> ...the card's content... </x-public-page>
+
+    An optional `head` slot adds tags to <head>; `:account="false"` leaves Log in and Sign up out of the nav.
 --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -15,6 +17,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ $title }} &middot; {{ \App\Models\Setting::appName() }}</title>
+        {{ $head }}
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -26,7 +29,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-gray-50 font-sans text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100">
-        <x-public-nav />
+        <x-public-nav :account="$account" />
 
         <main class="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
             <article class="animate-fade-up rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">

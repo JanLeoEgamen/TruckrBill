@@ -38,7 +38,7 @@ A person's own in-app notifications; see [architecture.md](architecture.md) for 
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `` `GET /notifications` `` | — (own) | Page: the user's notifications, newest first, 20 a page (numbered pagination, `?page=N`; a page past the end redirects to the last), unread ones highlighted, *Mark all as read*. `?show=unread` lists only the unread. |
-| `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, every 3 s on the lite device tier, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
+| `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
 | `` `GET /notifications/{id}/open` `` | — (own) | Marks the notification read (only the first time) and **redirects** to its `url`; a notification without a link, or whose url is not a local path (anything not starting with a single `/`), goes back to the list. **404** for an id that is not the caller's. |
 | `` `POST /notifications/read-all` `` | — (own) | Marks all of the caller's unread notifications read with one UPDATE. Redirects to the list; `{status,message}` for an AJAX request. |
 
@@ -123,6 +123,9 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
 | `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. On our own truck the *after close* setting is copied onto the trip (`pay_mode`). |
 | `` `POST /trips/{id}/pay` `` | `manage trips` or `dispatch trips` | Our own trucks only, not once billed or cancelled: `driver_id` (a driver of that trucker), `helper`, `allowance`, `backload_refused` (both `0` / `1`; left out = off), and with `manage trips` `driver_pay` + `crew_pay` (ignored otherwise). |
+| `` `POST /trips/{id}/share` `` | `share trips` | Makes the trip's tracking link; a second call keeps it. Refused on a *Cancelled* trip and once the link would already have ended. A trucker account: own company only. |
+| `` `DELETE /trips/{id}/share` `` | `share trips` | Turns the link off. A new one gets a new address. |
+| `` `GET /track/{token}` `` | **public** | The trip followed by its link (40 characters), `throttle:60,1`. Status (*Scheduled* / *Confirmed* / *On the road* / *Completed* / *Cancelled*), plate, truck type, depot, date, call time, departure and completion time, each store with city, province and *Waiting* / *Delivered* / *Not delivered*. **404** for an unknown or turned off link, and 7 days after the trip is completed or cancelled. |
 
 ## Crew pay — permission `view crew-pay`
 

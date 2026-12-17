@@ -25,7 +25,7 @@ class Role extends SpatieRole
         'view masterlists', 'edit masterlists',
         // "view trips" / "view bills" see every company; "confirm …" is the trucker side (own company only).
         // (No apostrophes in this list: scripts/harness.php reads every quoted string as a permission.)
-        'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips',
+        'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips', 'share trips',
         'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
         // Problems on trips. "view incidents" sees every company.
         'view incidents', 'report incidents', 'resolve incidents',
@@ -55,8 +55,8 @@ class Role extends SpatieRole
     // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
     public const BUSINESS_ROLES = [
         self::TRUCKER => ['confirm trips', 'confirm bills', 'report incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
-        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'report incidents', 'resolve incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
-        'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'view incidents', 'report incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'share trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'report incidents', 'resolve incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
         'Manager' => ['view crew-pay', 'view trips', 'view bills', 'approve-final bills', 'view incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
         'Finance' => ['view crew-pay', 'view bills', 'process bills', 'view masterlists', 'view work-queue'],
     ];

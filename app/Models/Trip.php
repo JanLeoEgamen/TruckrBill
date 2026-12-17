@@ -9,6 +9,7 @@ use App\Support\SalaryFinder;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +49,9 @@ class Trip
     // tells the two kinds apart.
     public const BACKLOAD_NOTE = 'Backload: ';
 
+    // A tracking link stops working this many days after the trip is completed or cancelled.
+    public const SHARE_DAYS = 7;
+
     // The most trips one bulk confirm takes.
     public const CONFIRM_MAX = 500;
 
@@ -72,6 +76,23 @@ class Trip
     public static function find(int $id): ?object
     {
         return self::query()->where('trips.id', $id)->first();
+    }
+
+    public static function findByShareToken(string $token): ?object
+    {
+        return self::query()->where('trips.share_token', $token)->first();
+    }
+
+    // A cancelled trip takes no more changes, so its last one is when it was cancelled.
+    public static function shareEnded(object $trip): bool
+    {
+        $over = match ($trip->status) {
+            'closed' => $trip->closed_at,
+            'cancelled' => $trip->updated_at,
+            default => null,
+        };
+
+        return $over !== null && Carbon::parse($over)->addDays(self::SHARE_DAYS)->isPast();
     }
 
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.

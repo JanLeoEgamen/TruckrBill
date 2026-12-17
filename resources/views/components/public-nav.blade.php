@@ -1,9 +1,10 @@
-@props(['sections' => []])
+@props(['sections' => [], 'account' => true])
 
 {{--
     The sticky nav of the public pages (landing, support, privacy policy, terms). `sections` are the
     landing page's own [href, label] pairs, listed first (a landing page with sections of its own passes them).
     On a phone the links fold into a menu that floats over the page, so closing it moves nothing.
+    `:account="false"` leaves out Log in and Sign up: a page read by people who need no account.
 --}}
 @php
     $signedIn = auth()->check();
@@ -24,10 +25,10 @@
 @endphp
 
 <header x-data="{ open: false }" @keydown.escape.window="open = false" class="sticky top-0 z-30 border-b border-gray-200/70 bg-gray-50/90 backdrop-blur dark:border-gray-800 dark:bg-gray-900/90">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 max-[359px]:gap-2 max-[359px]:px-3 sm:px-6 lg:px-8">
         <a href="{{ route('welcome') }}" class="inline-flex min-w-0 items-center gap-2.5">
-            <x-application-logo class="h-9 w-9 shrink-0 fill-current text-gray-900 dark:text-mist" />
-            <span class="truncate text-lg font-semibold tracking-tight">{{ \App\Models\Setting::appName() }}</span>
+            <x-application-logo class="h-9 w-9 shrink-0 max-[359px]:h-8 max-[359px]:w-8 fill-current text-gray-900 dark:text-mist" />
+            <span class="truncate text-lg font-semibold tracking-tight max-[359px]:text-base">{{ \App\Models\Setting::appName() }}</span>
         </a>
 
         <nav class="hidden items-center gap-1 lg:flex" aria-label="{{ __('Page sections') }}">
@@ -40,9 +41,13 @@
             <x-ui.theme-toggle />
 
             @if ($signedIn)
-                <a href="{{ route('dashboard') }}" class="{{ $primary }}">{{ __('Dashboard') }}</a>
-            @else
-                <a href="{{ route('login') }}" class="{{ $outline }}">{{ __('Log in') }}</a>
+                {{-- A small phone has no room for the words beside the app's name: the same button as an icon. --}}
+                <a href="{{ route('dashboard') }}" class="{{ $primary }} max-[399px]:h-10 max-[399px]:w-10 max-[399px]:!p-0">
+                    <svg class="h-5 w-5 min-[400px]:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.25 12l8.954-8.955a1.125 1.125 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" /></svg>
+                    <span class="max-[399px]:sr-only">{{ __('Dashboard') }}</span>
+                </a>
+            @elseif ($account)
+                <a href="{{ route('login') }}" class="{{ $outline }} max-[359px]:!px-3">{{ __('Log in') }}</a>
                 @if (Route::has('register'))
                     <a href="{{ route('register') }}" class="{{ $primary }} !hidden sm:!inline-flex">{{ __('Sign up') }}</a>
                 @endif
@@ -76,7 +81,7 @@
                 </li>
             @endforeach
         </ul>
-        @if (! $signedIn && Route::has('register'))
+        @if ($account && ! $signedIn && Route::has('register'))
             {{-- The header only has room for Sign up from the sm breakpoint, so on a phone it is the menu's action. --}}
             <div class="mt-2 border-t border-gray-100 p-1 pt-3 sm:hidden dark:border-gray-800">
                 <a href="{{ route('register') }}" class="{{ $primary }} w-full gap-2 !py-3">

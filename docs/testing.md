@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-16: 603 tests, FlexibleDateTest included)
+php artisan test                      # all (baseline 2026-12-16: 609 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -48,6 +48,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `trips-bulk.spec.js` | Selection mode (a card press ticks, *Cancel* forgets), *Select all*, the dialog and the bulk confirm, after a soft visit, and *Select all* across pages (`support/setup.php` makes the trips) |
 | `schedule-edit.spec.js` | Upload schedule: a bad row fixed in the table (soft visit), *Apply to ticked*, *Discard changes*, *Save as draft* refused while edits are unsaved, *Remove ticked* / *Undo* / save |
 | `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
+| `trip-tracking.spec.js` | a trip's tracking link: created on the trip page, copied, opened signed out on a phone width (no prices), turned off and then 404 |
 | `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |
 | `signature.spec.js` | the driver's signature on a confirmed trip: drawn in the full screen pad on a phone size, it lands in the card's box, survives turning the phone and reopening, Esc closes like *Done*, and clearing in full screen clears the card |
@@ -75,6 +76,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Truck types: the loaded list, add / delete / add again, a type in use, permissions, a trip keeping its type when the truck changes, reassigning, the audit trail naming the type | `TruckTypeTest` |
 | Master data in `db:seed` (loaded from the spreadsheets; not loaded again over an edit; the seed runs without them; a truck type the list lacks is added once; the salary matrix, also into an already seeded database) | `MasterlistSeederTest` |
 | The Trucker role (cannot be given `view trips` / `view bills`, by a rename either; the seeder removes them; an account with no company is told why its lists are empty) | `TruckerRoleTest` |
+| The tracking link (permission, own company only, made once, turned off, ends 7 days after, the public page holds no price or note, decline reads *Scheduled*, kept out of the audit trail) | `TripTrackingTest` |
 | Auth (Breeze): login, register, password reset / update / confirm, email verification | `Auth/*`, `ProfileTest` |
 | Customer role on sign-up (form and Google; adds without replacing, idempotent, works before the roles are seeded); sign-up rate limit (5 a minute and 30 an hour per IP, invalid attempts count) | `Auth/RegistrationTest`, `Auth/GoogleAuthTest` |
 | Google sign-in (off by default, button, redirect, create / link / returning user, refusals: unverified, deleted, other Google id, failed exchange; Google is mocked through Socialite's `Provider`) | `Auth/GoogleAuthTest` |
@@ -94,7 +96,6 @@ npm run test:browser                  # builds the assets, then the browser test
 | App name and logo (defaults, trimmed, escaped, empty / blank / 61-char refused, only `edit settings`, raster-only logo, old file deleted after the new one is saved) | `BrandingTest` |
 | Group overview pages (a card per page the person may open, 404 for a group with nothing for them or an unknown one, the group title is the current page, the stat cards and charts: counts, a trucker's own company only, empty charts left out, one query per table) | `OverviewTest`, browser: `group-overview.spec.js` |
 | Installable app (the manifest follows the app name, theme colour and logo, a square 192 px+ logo is the icon and a small one is not, the icons exist, the offline page is public and script-free, every `<head>` links the manifest, the account menu has the install row, `sw.js` stores only the offline page and the build files) | `PwaTest`, browser: `pwa.spec.js` |
-| Device tier (every layout prints the before-paint tier script, the stylesheet keeps the lite rules that switch off blur, row animations and the shrinking bar, the scripts ask `ui/perf.js`) | `DeviceTierTest` |
 | Colour theme (every theme complete and 4.5:1 for button text light and dark, gradient themes, hero shade, saved theme printed in every `<head>`, an unknown value reads as the default) and the theme shell (switch, before-paint script, account menu) | `ThemeTest`, `ThemeShellTest` |
 | Legal pages and Support page (public, built-in text, saved Markdown rendered with raw HTML escaped and unsafe links dropped, contact block only when set, `tel:` digits only, "Last updated" moves only on a real edit) | `LegalPagesTest`, `SupportPageTest` |
 | Landing page and its links; error pages (each listed status shows its own title and the theme, 418 / 507 fall back, no stack trace) | `WelcomeTest`, `ErrorPagesTest` |
@@ -116,5 +117,5 @@ npm run test:browser                  # builds the assets, then the browser test
 3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
 4. Use `Storage::fake('public')` for uploads.
 5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
-6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (38 today).
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (39 today).
 7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.

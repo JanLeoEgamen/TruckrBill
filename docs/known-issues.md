@@ -61,6 +61,7 @@ Priority: **P0** fix before any real use · **P1** before go-live · **P2** next
 | Q11 | **P3** | The **colour theme** (System Configuration → Branding) is covered by feature tests but **never clicked through in a real browser**: nobody has looked at each theme in light and dark on the tables, drawers and sign in pages, nor pressed Save once to see the page reload. Known leftovers on purpose: the warm gray page / card / text scale and the status dots never change. Look for any hard-coded `bg-gray-900 … dark:bg-mist` pair that was missed (grep) and swap it for `bg-accent text-accent-on`. |
 | Q15 | **P3** | The group **overview pages** (`/overview/{group}`) cannot be opened from a phone's bottom bar: the phone has no group titles (the bar is one row of pages). They are reached from the desktop sidebar or by address. A card row on the dashboard or a button in the "More" sheet would do. |
 | Q14 | **P3** | **The tests run on SQLite only** (PHPUnit and Playwright). The local MySQL database was migrated, seeded and imported on 2026-12-11 and the new list queries were run on it; the writing flows (upload, dispatch, billing) have not been run on MySQL. No Playwright spec covers the trucking pages yet. |
+| Q16 | **P3** | `tests/Browser/truck-types.spec.js` fails (seen 2026-12-17): it moves between Master Data lists by tabs (`#page-root nav a`) that the list pages no longer have. The other 41 browser tests pass. |
 
 ## Suggested order of work
 

@@ -30,6 +30,8 @@ return [
         'logout',
         'notifications.feed',
         'notifications.open',
+        // Its address is the key to the page: it must not be written down.
+        'track.show',
     ],
 
     /*
@@ -57,7 +59,7 @@ return [
         'users' => ['table' => 'users', 'key' => 'id', 'label' => ['first_name', 'last_name'], 'hide' => ['password', 'remember_token', 'google_id']],
         'roles' => ['table' => 'roles', 'key' => 'id', 'label' => ['name'], 'hide' => []],
         'invitations' => ['table' => 'invitations', 'key' => 'invitation_id', 'label' => ['email'], 'hide' => ['token_hash']],
-        'trips' => ['table' => 'trips', 'key' => 'id', 'label' => ['delivery_date'], 'hide' => ['signature_path']],
+        'trips' => ['table' => 'trips', 'key' => 'id', 'label' => ['delivery_date'], 'hide' => ['signature_path', 'share_token']],
         'incidents' => ['table' => 'incidents', 'key' => 'id', 'label' => ['type', 'happened_at'], 'hide' => ['photos']],
         'bills' => ['table' => 'bills', 'key' => 'id', 'label' => ['number'], 'hide' => ['si_files']],
         'truckers' => ['table' => 'truckers', 'key' => 'id', 'label' => ['company_name'], 'hide' => []],
@@ -93,6 +95,8 @@ return [
         'trips.rate' => 'Set a trip rate',
         'trips.reassign' => 'Changed the truck of a trip',
         'trips.cancel' => 'Cancelled a trip',
+        'trips.share.store' => 'Created the tracking link of a trip',
+        'trips.share.destroy' => 'Turned off the tracking link of a trip',
         'trips.stops.store' => 'Added a stop to a trip',
         'trips.stops.destroy' => 'Removed a stop from a trip',
         'trips.stops.documents.store' => 'Added a file to a stop',

@@ -9,6 +9,7 @@ use App\Http\Controllers\Masterlists\StoreSyncController;
 use App\Http\Controllers\Masterlists\TruckerAccountController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TripController;
+use App\Http\Controllers\TripTrackingController;
 use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\IncidentController;
@@ -42,6 +43,10 @@ Route::get('/support', SupportController::class)->name('support');
 // The legal pages: public (the sign in / sign up pages link to them); their text is a setting.
 Route::get('/privacy-policy', [LegalPageController::class, 'show'])->defaults('page', 'privacy-policy')->name('privacy-policy');
 Route::get('/terms-of-service', [LegalPageController::class, 'show'])->defaults('page', 'terms-of-service')->name('terms-of-service');
+
+// A trip followed by its tracking link: public, the random token is what lets someone in.
+Route::get('/track/{token}', [TripTrackingController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,trip-track')->name('track.show');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'profile.complete', 'verified'])->name('dashboard');
@@ -161,6 +166,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/results', [TripController::class, 'results'])->name('results');
         Route::post('/close', [TripController::class, 'close'])->name('close');
         Route::post('/pay', [TripController::class, 'pay'])->name('pay');
+        Route::post('/share', [TripTrackingController::class, 'store'])->name('share.store');
+        Route::delete('/share', [TripTrackingController::class, 'destroy'])->name('share.destroy');
         Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
     });
 

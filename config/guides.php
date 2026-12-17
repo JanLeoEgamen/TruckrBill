@@ -75,6 +75,7 @@ return [
             ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
             ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
             ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
+            ['Let someone follow the trip', 'Press Create link, then Copy link and send it. Whoever has it sees the status and the stores without signing in, never the rate. Turn it off at any time.', 'Create link', ['card', 'Tracking link', null, ['Status|On the road', 'Stores|2'], 'Link created'], 'share trips'],
         ],
     ],
 

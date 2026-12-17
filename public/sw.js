@@ -14,7 +14,7 @@
  * site. Change VERSION when this file's behaviour or /offline changes; the browser installs the new worker by
  * itself, because it compares this file byte for byte.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = 'truckrbill-shell-' + VERSION;
 const ASSETS = 'truckrbill-assets-' + VERSION;
 const OFFLINE = '/offline';
@@ -34,6 +34,8 @@ self.addEventListener('activate', (event) => {
             .then((names) => Promise.all(names
                 .filter((name) => name.startsWith('truckrbill-') && name !== SHELL && name !== ASSETS)
                 .map((name) => caches.delete(name))))
+            // Ask for a page while this worker is still starting, so opening the app does not wait for both in turn.
+            .then(() => self.registration.navigationPreload?.enable())
             .then(() => self.clients.claim())
     );
 });
@@ -55,7 +57,9 @@ self.addEventListener('fetch', (event) => {
     // (500, 406 ...) is still the server's answer and is shown as it is.
     if (request.mode === 'navigate') {
         event.respondWith(
-            fetch(request).catch(() => caches.match(OFFLINE).then((page) => page || Response.error()))
+            Promise.resolve(event.preloadResponse)
+                .then((preloaded) => preloaded || fetch(request))
+                .catch(() => caches.match(OFFLINE).then((page) => page || Response.error()))
         );
 
         return;

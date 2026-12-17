@@ -21,7 +21,9 @@
         };
         $canChange = $user->can('manage trips') && ! $trip->bill_id && $trip->status !== 'cancelled';
         // Without anything for the side column, the trip takes the whole width.
-        $aside = $canChange || $trip->signature_path;
+        // A running link can always be turned off; a new one only while there is something to follow.
+        $canShare = $user->can('share trips') && ! \App\Models\Trip::shareEnded($trip) && ($trip->share_token || $trip->status !== 'cancelled');
+        $aside = $canChange || $canShare || $trip->signature_path;
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
         $date = \Illuminate\Support\Carbon::parse($trip->delivery_date);
         // What the person reading has to do now; null = nothing, so they are told what happens next.
@@ -360,6 +362,10 @@
 
         @if ($aside)
             <div class="space-y-4">
+                @if ($canShare)
+                    @include('trips.partials.share-card')
+                @endif
+
                 @if ($canChange)
                     <x-work.card :title="__('Change this trip')">
                         <div class="space-y-4">

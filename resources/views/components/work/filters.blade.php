@@ -36,7 +36,7 @@
                 <label class="relative min-w-0 flex-1 lg:w-52 lg:flex-none lg:transition-[width] lg:duration-200 lg:ease-out lg:focus-within:w-72 motion-reduce:transition-none">
                     <span class="sr-only">{{ $placeholder }}</span>
                     <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                    <input type="search" name="search" autocomplete="off" value="{{ $search }}" maxlength="60" placeholder="{{ $placeholder }}" class="work-input min-h-11 !rounded-full !pl-10 lg:min-h-9 lg:!py-1.5">
+                    <input type="search" name="search" autocomplete="off" value="{{ $search }}" maxlength="60" placeholder="{{ $placeholder }}" class="work-input min-h-11 !rounded-full !pl-10 max-lg:!pr-2 lg:min-h-9 lg:!py-1.5">
                 </label>
 
                 {{-- Enter (a phone's Search key) sends the box; the button only shows to someone tabbing
@@ -44,9 +44,10 @@
                 <button type="submit" class="sr-only focus:not-sr-only focus:rounded-full focus:px-3 focus:py-1.5 focus:text-sm focus:font-semibold focus:ring-4 focus:ring-indigo-200">{{ __('Search') }}</button>
 
                 @if ($hasFields)
-                    <x-work.button type="button" variant="secondary" class="shrink-0 lg:!min-h-9 lg:!px-4" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-expanded="false">
+                    <x-work.button type="button" variant="secondary" class="shrink-0 max-lg:!px-3.5 lg:!min-h-9 lg:!px-4" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-expanded="false">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" /></svg>
-                        {{ __('Filters') }}
+                        {{-- A small phone: the icon alone, so the search box keeps room for its words. --}}
+                        <span class="max-[399px]:sr-only">{{ __('Filters') }}</span>
                         @if ($applied)
                             <span class="min-w-5 rounded-full bg-indigo-600 px-1.5 py-0.5 text-center text-xs font-bold tabular-nums text-white">{{ count($applied) }}</span>
                         @endif
