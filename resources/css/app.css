@@ -1406,6 +1406,55 @@ html .lift:active {
     animation: none;
 }
 
+/* Tracking page (trips/track.blade.php): `--road` is how far the trip is, 0 to 1. The truck drives there
+   and the road fills behind it. The wheels always turn; on the road the truck also bobs and the lane lines run.
+   `.track-drive` is the road less one truck wide, so 100cqw keeps the truck on the road. */
+.track-drive {
+    container-type: inline-size;
+}
+
+.track-drive > svg {
+    transform: translateX(calc(var(--road) * 100cqw));
+    animation: track-drive 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+}
+
+@keyframes track-drive {
+    from { transform: translateX(0); }
+}
+
+.track-fill {
+    transform: scaleX(var(--road));
+    transform-origin: left;
+    animation: track-fill 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+}
+
+@keyframes track-fill {
+    from { transform: scaleX(0); }
+}
+
+.track-wheel {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: spin 0.9s linear infinite;
+}
+
+.track-moving .track-body {
+    animation: track-bob 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes track-bob {
+    to { transform: translateY(-1.2px); }
+}
+
+.track-lane {
+    background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.85) 0 12px, transparent 12px 24px);
+    animation: track-lane 0.7s linear infinite;
+}
+
+@keyframes track-lane {
+    to { transform: translateX(24px); }
+}
+
 /* A form that is being sent (resources/js/ui/work.js): the button pressed shows a spinner. */
 button[aria-busy='true'] {
     pointer-events: none;

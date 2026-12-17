@@ -41,7 +41,7 @@ When someone says no:
 
 | Role | Does |
 |---|---|
-| Trucker | Own company only: confirm trips, confirm bills, upload invoices, confirm payment |
+| Trucker | Own company only: confirm trips, confirm bills, upload invoices, confirm payment, keep its drivers and helpers (added 2026-12-17; not in the AppSheet app) |
 | Logistics | Upload schedules, reassign trips, fix bills, 1st approval, master data |
 | Depot | Dispatch, delivery results, close trips |
 | Manager | 2nd approval |

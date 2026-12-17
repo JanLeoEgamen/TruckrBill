@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
+use App\Http\Controllers\MyDriverController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\ProfileController;
@@ -181,6 +182,12 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
+
+    // A trucker's own drivers and helpers. Permission: manage drivers; only the account's company.
+    Route::get('/my-drivers', [MyDriverController::class, 'index'])->name('my-drivers.index');
+    Route::post('/my-drivers', [MyDriverController::class, 'store'])->name('my-drivers.store');
+    Route::put('/my-drivers/{id}', [MyDriverController::class, 'update'])->whereNumber('id')->name('my-drivers.update');
+    Route::delete('/my-drivers/{id}', [MyDriverController::class, 'destroy'])->whereNumber('id')->name('my-drivers.destroy');
 
     // Weekly pay of our own drivers and helpers. Permission: view crew-pay.
     Route::get('/crew-pay', [CrewPayController::class, 'index'])->name('crew-pay.index');

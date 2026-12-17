@@ -38,6 +38,9 @@ class Trip
         'cancelled' => 'This trip will not happen, and its stores do not go to the waiting stops.',
     ];
 
+    // The most a person can type as one trip's rate: a slipped key (3,600,000 for 3,600) is refused.
+    public const MAX_RATE = 1000000;
+
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 

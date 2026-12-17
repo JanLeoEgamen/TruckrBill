@@ -185,6 +185,14 @@ return [
         ],
     ],
 
+    'my-drivers.index' => [
+        'title' => 'My Drivers',
+        'steps' => [
+            ['Add your people', 'Press Add driver, type the name, pick Driver or Crew and save. Logistics sees them right away.', 'Add driver', ['form', 'Add driver', null, ['Name|Juan Cruz', 'Role|Driver'], 'Saved']],
+            ['Keep them up to date', 'Press Edit to change a name or number. Remove takes someone off your list. The usual driver of a truck cannot be removed until Logistics changes the truck.', 'Edit', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Driver'], null]],
+        ],
+    ],
+
     'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
 
     'truck-types.index' => $masterlist('Truck types', 'Add truck type', 'CLOSE VAN', 'Truck type',

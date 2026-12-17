@@ -115,7 +115,7 @@
                     <x-work.dialog name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
                                    :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
                         <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
-                            <input type="number" step="0.01" min="1" name="requested_rate" required value="{{ old('requested_rate') }}" class="work-input">
+                            <input type="number" step="0.01" min="1" name="requested_rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ old('requested_rate') }}" class="work-input">
                         </x-work.field>
                         <x-work.field :label="__('Why?')">
                             <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
@@ -370,12 +370,14 @@
                     <x-work.card :title="__('Change this trip')">
                         <div class="space-y-4">
                             @if (! $trip->is_internal)
-                            <form method="POST" action="{{ route('trips.rate', $trip->id) }}">
+                            <form method="POST" action="{{ route('trips.rate', $trip->id) }}" data-confirm-amount="rate"
+                                  data-confirm="{{ $trip->rate === null ? __('The trip rate is set to :new.') : __('The trip rate changes from :old to :new.', ['old' => $money($trip->rate)]) }}"
+                                  data-confirm-title="{{ __('Set this rate?') }}" data-confirm-yes="{{ __('Set rate') }}">
                                 @csrf
                                 <label for="trip-rate" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Trip rate (₱)') }}</label>
                                 <div class="flex flex-wrap gap-2">
                                     <div class="min-w-[8rem] flex-1">
-                                        <input id="trip-rate" type="number" step="0.01" min="1" name="rate" required value="{{ $trip->rate }}" class="work-input">
+                                        <input id="trip-rate" type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ $trip->rate }}" class="work-input">
                                     </div>
                                     <x-work.button variant="secondary">{{ __('Set rate') }}</x-work.button>
                                 </div>

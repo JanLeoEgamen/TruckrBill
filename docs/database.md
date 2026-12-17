@@ -16,6 +16,7 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 - `2026_12_11_000008_add_trucker_dashboard_permission` is data only: the same for `view dashboard-truckers`.
 - `2026_12_14_000012_add_crew_pay_permission` is data only: it gives `view crew-pay` to every role that has `upload trips`, `approve-final bills` or `process bills`.
 - `2026_12_16_000002_add_trip_share_token` adds `trips.share_token`; `2026_12_16_000003_add_share_trips_permission` is data only: it gives `share trips` to every role that has `manage trips` or `upload trips`.
+- `2026_12_17_000001_add_manage_drivers_permission` is data only: it gives `manage drivers` to every role that has `confirm trips`.
 - Money (when a module has some) is `decimal(10,2)`; copy a price onto the line that uses it.
 
 ## Tables

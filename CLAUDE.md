@@ -25,7 +25,7 @@ composer dev                        # server + queue worker (notifications,defau
 php artisan truckrbill:import <folder> [--dry-run]   # master data from truckrbill_masterlist.xlsx + DIR LIST v2.xlsx
 php artisan truckrbill:import-salary <file.xlsx> [--from=Y-m-d] [--dry-run] # driver and crew pay of our own trucks
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 609 tests)
+php artisan test                    # PHPUnit (baseline: 619 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 node scripts/make-pwa-icons.mjs     # redraw public/images/pwa/*.png from logo.svg (BROWSER_CHANNEL=msedge); after changing the logo
@@ -123,4 +123,4 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **Dashboard widgets** (`config/dashboard.php`, `App\Support\Dashboard`): every card has its own permission. `@can` only hides markup; **read a widget's data only through `Dashboard::widgetsFor()`**, and give each line that links to a page that page's permission too. Add a permission only together with its widget (and a data migration if existing roles should get it). A widget query is cached with **no clock inside** (filter by time after the cache); a personal widget takes the user it is given, never an id from a request.
 - **Browser tests** (`tests/Browser/`): every PHP entry point must get the app from `support/app.php`, whose guard keeps them off any real database (never add a script that boots `bootstrap/app.php` itself). They need their own storage folder, not only their own database: the file cache is shared otherwise and `FileStore` ignores `CACHE_PREFIX`.
 - **The tests wipe the database they run on.** A cached config (`php artisan optimize`) overrides `phpunit.xml`, and running it during a test run once emptied the local MariaDB database. `phpunit.xml` now points `APP_CONFIG_CACHE` at a file that never exists, and `TestCase::createApplication()` refuses anything but SQLite in memory: never remove either.
-- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (39 today). Tests set the app name through `config`, never from `.env`.
+- `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (40 today). Tests set the app name through `config`, never from `.env`.

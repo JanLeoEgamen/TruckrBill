@@ -48,6 +48,11 @@ $trip = DB::table('trips')->insertGetId([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// A trucker account of that company (my-drivers.spec.js).
+(new Database\Seeders\BusinessRoleSeeder)->run();
+$person('trucker@example.com', 'Tracy', Role::TRUCKER);
+DB::table('users')->where('email', 'trucker@example.com')->update(['trucker_id' => $trucker]);
+
 // One price and one salary rate (rate-import.spec.js): downloaded and sent back.
 DB::table('rates')->insert([
     'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'province' => 'Cavite',
@@ -85,6 +90,17 @@ foreach (['BRW000001', 'BRW000002'] as $number) {
         'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
     ]);
 }
+
+// A returned bill with one trip, for fixing its rate (trip-rate.spec.js).
+$returned = DB::table('bills')->insertGetId([
+    'number' => 'BRW000003', 'trucker_id' => $trucker, 'status' => 'returned', 'total' => 4312,
+    'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trips')->insert([
+    'delivery_date' => now()->subDays(3)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'closed', 'rate' => 3850, 'bill_id' => $returned,
+    'created_at' => now(), 'updated_at' => now(),
+]);
 
 // A truck that is out, with one store (stop-documents.spec.js).
 $out = DB::table('trucks')->insertGetId(['plate_number' => 'DOC 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
@@ -134,6 +150,7 @@ file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
     'outTrip' => $outTrip,
     'confirmedTrip' => $confirmedTrip,
+    'returnedBill' => $returned,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),

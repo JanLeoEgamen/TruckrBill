@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-16: 609 tests, FlexibleDateTest included)
+php artisan test                      # all (baseline 2026-12-17: 619 tests, FlexibleDateTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -102,6 +102,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Audit trail: a change is logged with who / record / before-after, passwords and tokens never stored, deleted records keep their label, denied / failed outcomes, sign in / out / failed sign in, guests and polls not logged, append only (405), prune, never gets in the way | `AuditTrailTest` |
 | Audit trail paging (25 a page, the 10 / 25 / 50 / 100 choice, bad `per_page` refused, links keep the filters) | `AuditLogPagingTest` |
 | Signed-in user cache; table cache (a second read costs no query, every kind of write is seen by the next read) | `AuthCacheTest`, `TableCacheTest` |
+| My Drivers: only the own company listed, edited and removed; company and code never taken from the request; a truck's usual driver kept; no company = nothing; menu link; the data migration. In the browser (`my-drivers.spec.js`): add, edit and remove on a phone | `MyDriverTest` |
 | `ServerTable` (search words, wildcards escaped, `length` capped) | `ServerTableTest` |
 | Query budget (`Setting` read once and never stale; the bell poll runs no notification query while nothing changed) | `QueryBudgetTest` |
 | `perf:check`; Server-Timing diagnostics; trusted proxies | `PerfCheckTest`, `ServerTimingTest`, `TrustedProxiesTest` |
@@ -117,5 +118,5 @@ npm run test:browser                  # builds the assets, then the browser test
 3. Money and stock assertions (when a module has them) check DB state, not just the HTTP status.
 4. Use `Storage::fake('public')` for uploads.
 5. Do not run `pint` repo-wide (see architecture.md, convention 9). `.phpunit.result.cache` is local noise.
-6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (39 today).
+6. `tests/TestCase.php` seeds `count(Role::PERMISSIONS)` permissions (40 today).
 7. A new browser spec reuses `support/test.js` and the `support/setup.php` fixtures; it must never boot the app itself.

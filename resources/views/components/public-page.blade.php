@@ -1,4 +1,4 @@
-@props(['title', 'head' => null, 'account' => true])
+@props(['title', 'head' => null, 'account' => true, 'card' => true])
 
 {{--
     The shell of a public text page (no login): the privacy policy, the terms of service and the support
@@ -7,7 +7,8 @@
 
         <x-public-page :title="$title"> ...the card's content... </x-public-page>
 
-    An optional `head` slot adds tags to <head>; `:account="false"` leaves Log in and Sign up out of the nav.
+    An optional `head` slot adds tags to <head>; `:account="false"` leaves Log in and Sign up out of the nav;
+    `:card="false"` gives the slot the bare page, for a page that draws its own cards.
 --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -32,9 +33,13 @@
         <x-public-nav :account="$account" />
 
         <main class="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6">
-            <article class="animate-fade-up rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
+            @if ($card)
+                <article class="animate-fade-up rounded-2xl bg-white p-6 shadow-card sm:p-10 dark:bg-gray-800">
+                    {{ $slot }}
+                </article>
+            @else
                 {{ $slot }}
-            </article>
+            @endif
         </main>
 
         <footer class="border-t border-gray-200 py-6 text-center text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">

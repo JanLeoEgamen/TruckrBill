@@ -16,6 +16,7 @@ class Navigation
     private const ABOUT = [
         'trips.index' => 'Every delivery: confirm, dispatch and close it.',
         'schedule.create' => 'Upload the delivery schedule (CSV) and check its rows.',
+        'my-drivers.index' => 'The drivers and helpers of your company.',
         'bills.index' => 'The weekly bill of each trucker, from confirmation to payment.',
         'crew-pay.index' => 'What the drivers and crew of our own trucks are paid.',
         'incidents.index' => 'Problems reported on a trip, and what was done about them.',
@@ -66,6 +67,7 @@ class Navigation
                 ['route' => 'bills.index', 'active' => 'bills.*', 'permission' => ['view bills', 'confirm bills'], 'icon' => 'bills', 'label' => __('Bills'), 'short' => __('Bills')],
                 ['route' => 'crew-pay.index', 'active' => 'crew-pay.*', 'permission' => 'view crew-pay', 'icon' => 'crew-pay', 'label' => __('Crew Pay'), 'short' => __('Pay')],
                 ['route' => 'incidents.index', 'active' => 'incidents.*', 'permission' => ['view incidents', 'report incidents', 'resolve incidents'], 'icon' => 'incidents', 'label' => __('Incidents'), 'short' => __('Issues')],
+                ['route' => 'my-drivers.index', 'active' => 'my-drivers.*', 'permission' => 'manage drivers', 'company' => true, 'icon' => 'drivers', 'label' => __('My Drivers'), 'short' => __('Drivers')],
             ]],
             ['key' => 'master-data', 'label' => __('Master Data'), 'icon' => 'masterlists', 'links' => $masterData],
             ['key' => 'access', 'label' => __('Access'), 'icon' => 'access', 'links' => [
@@ -96,14 +98,16 @@ class Navigation
 
     /**
      * The groups with only the pages this person may open. A group left with no page is still returned
-     * (empty), so the caller decides what to do with it.
+     * (empty), so the caller decides what to do with it. A `company` page is about the account's own
+     * trucking company, so it is left out for an account linked to none.
      */
     public static function for(User $user): array
     {
         $groups = self::all();
 
         foreach ($groups as &$group) {
-            $group['links'] = array_values(array_filter($group['links'], fn (array $link) => $link['permission'] === null || $user->canAny((array) $link['permission'])));
+            $group['links'] = array_values(array_filter($group['links'], fn (array $link) => ($link['permission'] === null || $user->canAny((array) $link['permission']))
+                && (empty($link['company']) || $user->trucker_id)));
         }
 
         unset($group);

@@ -9,13 +9,16 @@
  *    thumbnails: each pick adds to them, and a file can be taken off.
  * 3. The chosen filter chip is scrolled into view on a phone.
  * 4. A form (or one of its buttons) with `data-confirm="question"` asks first. `data-confirm-title` and
- *    `data-confirm-yes` word the dialog, `data-confirm-danger` makes its button red.
+ *    `data-confirm-yes` word the dialog, `data-confirm-danger` makes its button red. `data-confirm-amount`
+ *    names a field of the form: its amount, as typed, is written where the question says `:new`.
  * 5. <x-work.dialog> opens with the cursor in its first field.
  * 6. Buttons with `data-row-filter` show only the rows of their kind (`data-row-kind`).
  *
  * The sending itself (in the background, without a reload) is ui/soft-nav.js.
  */
 import { confirmDialog } from './confirm-dialog';
+
+const peso = (value) => `₱${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // `document` hears it before `window`, so a form waiting for its answer is already prevented when the
 // spinner below, the unsaved-changes note and soft-nav.js hear of it.
@@ -35,9 +38,11 @@ document.addEventListener('submit', (event) => {
 
     event.preventDefault();
 
+    const amount = asks.dataset.confirmAmount && form.elements[asks.dataset.confirmAmount];
+
     confirmDialog({
         title: asks.dataset.confirmTitle ?? 'Are you sure?',
-        text: asks.dataset.confirm,
+        text: amount ? asks.dataset.confirm.replace(':new', peso(amount.value)) : asks.dataset.confirm,
         yes: asks.dataset.confirmYes ?? 'Yes',
         no: 'Cancel',
         danger: asks.hasAttribute('data-confirm-danger'),

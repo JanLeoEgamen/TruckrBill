@@ -72,6 +72,7 @@ is not listed below.
 | System configuration | `view settings`, `edit settings` (branding, colour theme, billing days, notifications and their watchers, support page, legal pages, and the **Tax Codes** page: deliberately not the master data permissions, so whoever keeps the master lists cannot change a tax rate) |
 | Audit trail | `view audit-logs` (the list, one entry and the CSV export; read only, there is no permission to change or delete an entry because no route does). Re-run `php artisan db:seed --class=PermissionSeeder` after pulling: Super Admin gets it, nobody else until a role is given it. |
 | Quick links | `view quick-links` (the page search in the top bar and the phone drawer; it only draws links, each page still checks its own permission). |
+| My Drivers | `manage drivers` (the trucker side: add, edit and remove the drivers and helpers of the account's **own company only**; seeded to *Trucker* and *Super Admin*) |
 | Master data | `view masterlists` (also a rate's price history, with the names of who added and changed it), `edit masterlists` |
 | Trips | `view trips` (**every** company), `upload trips`, `manage trips`, `dispatch trips`, `confirm trips` (the trucker side: **own company only**), `share trips` (make or turn off a trip's **public** tracking link; a trucker account: own company only; seeded to *Logistics* and *Depot*, not *Trucker*) |
 | Bills | `view bills` (**every** company), `generate bills`, `adjust bills` (also adds and removes charges, **in any status**, paid bills included), `approve-first bills`, `approve-final bills`, `process bills`, `confirm bills` (the trucker side: **own company only**) |
@@ -84,6 +85,7 @@ is not listed below.
 ### Trucking records
 
 - **A trucker sees only their company.** Without `view trips` / `view bills`, every list is filtered by `users.trucker_id` and another company's trip, bill, signature or invoice answers **404** (`Concerns\ScopesToTrucker`). An account with no company sees nothing.
+- **My Drivers** (`/my-drivers`) is always limited to `users.trucker_id`, whatever else the account may do: another company's driver answers **404**, an account with no company sees and changes nothing, and the company and code are never read from the request (only name, role, mobile, email). A truck's usual driver cannot be removed, and a trucker cannot change trucks.
 - **Linking an account to a company** is what grants that access, so it needs `edit users`, `AccessGuard` must cover the account, and only an account with the *Trucker* role and no company can be linked.
 - **A bill button is checked twice:** the route needs any bill-step permission, then the controller requires the one for this step in the bill's current status, and the change is made under a row lock that re-checks the status.
 - **Files** (driver signature, sales invoice) are stored on the private `local` disk with generated names and served only through the trip / bill routes. A signature must be a real PNG (magic bytes, ≤ 300,000 characters); an invoice is 1 to 10 files (`Bill::INVOICE_FILES_MAX`), each `jpg,png,webp,pdf` ≤ 8 MB (PHP's own `upload_max_filesize` / `post_max_size` also apply).
@@ -116,6 +118,7 @@ A module adds its permissions here as a new row (area → names) in the same cha
 ## Input handling
 
 - All writes validate with `$request->validate()` inside the controller; ids in paths are `whereNumber`.
+- A trip rate a person types (set on the trip, asked for by the trucker, fixed on a returned bill) is limited to ₱1 – 1,000,000 with 2 decimals (`Trip::MAX_RATE`), so a slipped key is not saved.
 - DB access uses the query builder with bindings (no string-concatenated SQL).
 - Output: Blade escapes by default. Controller-built HTML (badges, row buttons) must wrap every dynamic value in `e()`.
 - Errors: every HTTP error renders the themed `<x-error-page>` (`resources/views/errors/`). It prints fixed wording per status and, for a 403 only, the message an `abort(403, '…')` call chose (escaped; the framework's and Spatie's own wording is suppressed). Exception messages of a 500 (SQL, paths) are never printed; with `APP_DEBUG=false` (production) a stack trace never reaches the browser. Keep `APP_DEBUG=false` outside local development.

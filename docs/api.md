@@ -105,9 +105,9 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/confirm` `` | `confirm trips` | From *Pending*. |
 | `` `POST /trips/confirm` `` | `confirm trips` | `trips[]` (ids, at most 500). Confirms those still *Pending* in one update; the others, and another company's, are left as they are (the message counts them). None confirmed = an error. |
 | `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. Also logged in `trip_declines`, which a later reassign leaves alone. |
-| `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate`, `reason`. From *Pending*. |
+| `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals), `reason`. From *Pending*. |
 | `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
-| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill, and on our own trucks (use `pay`). |
+| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals). Refused once the trip is on a bill, and on our own trucks (use `pay`). |
 | `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. To an *Internal* truck: *Confirmed*, priced from the salary matrix. |
 | `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops stay on the cancelled trip; they do not go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
@@ -133,6 +133,15 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 |---|---|
 | `` `GET /crew-pay` `` | Pay per driver and helper of the closed internal trips marked for the pay summary. `from` / `to` (delivery dates) and `period` (`weekly` / `biweekly` / `monthly`, else the setting); without `from` the last pay period that is over, without `to` the end of the period that holds `from`. |
 | `` `GET /crew-pay/download` `` | The same days as an Excel file. |
+
+## My Drivers — permission `manage drivers`, the account's own company only
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /my-drivers` `` | The drivers and helpers of `users.trucker_id`, with the plates each usually drives. An account with no company gets the page with an explanation and nothing else. |
+| `` `POST /my-drivers` `` | `name` (required), `role` (`Driver` / `Crew`), `mobile`, `email`. The company is the account's and the code is made by the app (`<company code>-D001`); either one in the request is ignored. 403 for an account with no company. |
+| `` `PUT /my-drivers/{id}` `` | The same fields. 404 for another company's driver. |
+| `` `DELETE /my-drivers/{id}` `` | Soft delete. Refused (redirect with an error) while the driver is a truck's usual driver. 404 for another company's driver. |
 
 ## Incidents
 
@@ -180,7 +189,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `POST /bills/{id}/resubmit` `` | `adjust bills` | `reason`. Returned → Waiting for trucker. |
 | `` `POST /bills/{id}/return-invoice` `` | `process bills` | `reason`. For process → Awaiting SI. |
 | `` `POST /bills/{id}/not-received` `` | `confirm bills` | `reason`. For closing → For release. |
-| `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate`. Only a *Returned* bill. |
+| `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals). Only a *Returned* bill. |
 | `` `DELETE /bills/{id}/trips/{trip}` `` | `adjust bills` | Only a *Returned* bill; the trip can be billed again. |
 | `` `POST /bills/{id}/adjustment` `` | `adjust bills` | `adjustment_amount`, `adjustment_remarks`. Recorded beside the total. |
 | `` `POST /bills/{id}/charges` `` | `adjust bills` | `gl_account_id` (a GL account), `kind` (`add` / `deduct`), `amount` (0.01 to 99,999,999, 2 decimals), optional `remarks` (≤ 255). Any status. No tax; refused if the total would go below zero. |

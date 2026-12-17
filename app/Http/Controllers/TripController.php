@@ -152,7 +152,7 @@ class TripController extends Controller implements HasMiddleware
     {
         $trip = $this->trip($request, (int) $id);
         $validated = $request->validate([
-            'requested_rate' => ['required', 'numeric', 'min:1', 'max:99999999'],
+            'requested_rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE],
             'reason' => ['required', 'string', 'max:500'],
         ], [], ['requested_rate' => 'new rate']);
 
@@ -184,7 +184,7 @@ class TripController extends Controller implements HasMiddleware
     public function rate(Request $request, $id)
     {
         $this->trip($request, (int) $id);
-        $rate = $request->validate(['rate' => ['required', 'numeric', 'min:1', 'max:99999999']])['rate'];
+        $rate = $request->validate(['rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE]], [], ['rate' => 'trip rate'])['rate'];
 
         return $this->attempt((int) $id, [...Trip::OPEN, 'dispatched', 'closed'], function (object $locked) use ($id, $rate) {
             if ($locked->bill_id) {

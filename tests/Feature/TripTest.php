@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Trip;
 use App\Support\RateFinder;
 use App\Support\ScheduleImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -304,6 +305,23 @@ class TripTest extends TestCase
         $this->post(route('trips.answer-rate', $tripId), ['answer' => 'accept'])->assertSessionHasNoErrors();
 
         $this->assertEquals(4200, DB::table('trips')->value('rate'));
+    }
+
+    public function test_a_typed_rate_over_the_limit_is_refused(): void
+    {
+        $tripId = $this->trip();
+        $this->actingAs($this->userWith('view trips', 'confirm trips', 'manage trips'));
+        $before = DB::table('trips')->value('rate');
+
+        foreach ([3600000, 0, 100.555] as $rate) {
+            $this->post(route('trips.rate', $tripId), ['rate' => $rate])->assertSessionHasErrors('rate');
+        }
+
+        $this->post(route('trips.ask-rate', $tripId), ['requested_rate' => 3600000, 'reason' => 'Far'])->assertSessionHasErrors('requested_rate');
+        $this->assertEquals($before, DB::table('trips')->value('rate'));
+
+        $this->post(route('trips.rate', $tripId), ['rate' => Trip::MAX_RATE])->assertSessionHasNoErrors();
+        $this->assertEquals(Trip::MAX_RATE, DB::table('trips')->value('rate'));
     }
 
     public function test_dispatch_refuses_anything_that_is_not_a_drawn_png(): void
