@@ -124,10 +124,11 @@ $confirmedTrip = DB::table('trips')->insertGetId([
     'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
     'created_at' => now(), 'updated_at' => now(),
 ]);
-foreach (['BLK1' => 'First Waiting Store', 'BLK2' => 'Second Waiting Store'] as $code => $name) {
+// The first one has a map pin and the second has none (maps.spec.js reads the waiting stops map; nothing there changes them).
+foreach (['BLK1' => ['First Waiting Store', 14.6000000, 121.0000000], 'BLK2' => ['Second Waiting Store', null, null]] as $code => [$name, $lat, $lng]) {
     DB::table('trip_stops')->insert([
         'trip_id' => null, 'depot_id' => $bulkDepot, 'delivery_date' => now()->toDateString(),
-        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name]),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name, 'latitude' => $lat, 'longitude' => $lng, 'geo_source' => $lat ? 'manual' : null]),
         'created_at' => now(), 'updated_at' => now(),
     ]);
 }
@@ -142,12 +143,32 @@ DB::table('trips')->insert([
 ]);
 DB::table('trip_stops')->insert([
     'trip_id' => null, 'depot_id' => $otherDepot, 'delivery_date' => now()->toDateString(),
-    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store']),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store', 'latitude' => 10.3000000, 'longitude' => 123.9000000, 'geo_source' => 'manual']),
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// A truck that is out with two pinned stores, a pinned depot and a tracking link (maps.spec.js). Its own depot
+// and stores, so that no other spec's trip changes.
+$mapDepot = DB::table('depots')->insertGetId(['name' => 'MAP DEPOT', 'latitude' => 14.2300000, 'longitude' => 121.1300000, 'geo_source' => 'manual']);
+$mapShare = str_repeat('k', 40);
+$mapTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => $mapDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'MAP 5000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850, 'share_token' => $mapShare,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+foreach (['MAP1' => ['Pinned Store One', 14.5500000, 121.0500000], 'MAP2' => ['Pinned Store Two', 14.1000000, 120.9600000], 'MAP3' => ['Unpinned Store', null, null]] as $code => [$name, $lat, $lng]) {
+    DB::table('trip_stops')->insert([
+        'trip_id' => $mapTrip, 'depot_id' => $mapDepot, 'delivery_date' => now()->toDateString(),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name, 'latitude' => $lat, 'longitude' => $lng, 'geo_source' => $lat ? 'manual' : null]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'trip' => $trip,
+    'mapTrip' => $mapTrip,
+    'mapShare' => $mapShare,
     'outTrip' => $outTrip,
     'confirmedTrip' => $confirmedTrip,
     'returnedBill' => $returned,

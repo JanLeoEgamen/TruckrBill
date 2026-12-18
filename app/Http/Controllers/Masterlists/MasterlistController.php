@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Masterlists;
 use App\Http\Controllers\Controller;
 use App\Models\Masterlist;
 use App\Models\RateHistory;
+use App\Models\Setting;
 use App\Models\User;
+use App\Support\MapPins;
 use App\Support\ServerTable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -43,6 +45,13 @@ class MasterlistController extends Controller implements HasMiddleware
                 }
             }
 
+            // The Map pin filter of a list with pins: one of its own choices, nothing else reaches the query.
+            $pin = $request->input('filter.pin');
+
+            if (isset($definition['pin']) && is_string($pin) && array_key_exists($pin, MapPins::filterOptions($definition))) {
+                $chosen['pin'] = $pin;
+            }
+
             if ($paged && $request->has('draw')) {
                 [$rows, $total, $matching] = Masterlist::page($type, ServerTable::params($request), $chosen);
 
@@ -74,6 +83,10 @@ class MasterlistController extends Controller implements HasMiddleware
             ];
         }
 
+        if (isset($definition['pin'])) {
+            $filters['pin'] = ['label' => __('Map pin'), 'options' => MapPins::filterOptions($definition)];
+        }
+
         return view('masterlists.index', [
             'type' => $type,
             'filters' => $filters,
@@ -81,6 +94,9 @@ class MasterlistController extends Controller implements HasMiddleware
             'paged' => $paged,
             'options' => $options,
             'canEdit' => $this->canEdit($request->user()),
+            'maps' => Setting::maps(),
+            // "12 of 340 have no map pin", for a list with pins.
+            'pinCounts' => isset($definition['pin']) ? MapPins::missingCounts($definition) : null,
         ]);
     }
 
@@ -179,6 +195,12 @@ class MasterlistController extends Controller implements HasMiddleware
         return array_merge(array_fill_keys(array_keys($rules), null), $validated);
     }
 
+    // A list with a pin on a map also keeps how the pin got there (MapPins::sourceFor).
+    private function withPinSource(array $definition, ?object $existing, array $data): array
+    {
+        return $data + MapPins::sourceFor($definition, $existing, $data);
+    }
+
     public function store(Request $request)
     {
         $type = $request->route('type');
@@ -189,9 +211,9 @@ class MasterlistController extends Controller implements HasMiddleware
         $deleted = $column ? Masterlist::deletedId($type, $column, $upper ? mb_strtoupper($typed) : $typed) : null;
 
         if ($deleted) {
-            Masterlist::update($type, $deleted, $this->validateRecord($request, $deleted) + ['deleted_at' => null]);
+            Masterlist::update($type, $deleted, $this->withPinSource($definition, Masterlist::find($type, $deleted), $this->validateRecord($request, $deleted)) + ['deleted_at' => null]);
         } else {
-            Masterlist::create($type, $this->validateRecord($request));
+            Masterlist::create($type, $this->withPinSource($definition, null, $this->validateRecord($request)));
         }
 
         return $this->successResponse($definition['singular'] . ' added.');
@@ -247,11 +269,13 @@ class MasterlistController extends Controller implements HasMiddleware
     {
         $type = $request->route('type');
 
-        if (! Masterlist::find($type, (int) $id)) {
+        $existing = Masterlist::find($type, (int) $id);
+
+        if (! $existing) {
             return $this->errorResponse('Record not found.', 404);
         }
 
-        Masterlist::update($type, (int) $id, $this->validateRecord($request, (int) $id));
+        Masterlist::update($type, (int) $id, $this->withPinSource(Masterlist::definition($type), $existing, $this->validateRecord($request, (int) $id)));
 
         return $this->successResponse(Masterlist::definition($type)['singular'] . ' saved.');
     }

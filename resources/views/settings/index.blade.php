@@ -12,6 +12,7 @@
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
             'billing' => [__('Billing'), __('Billing days, own trucks')],
+            'maps' => [__('Maps'), __('Map style, tracking link')],
             'notifications' => [__('Notifications'), __('Email, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -275,6 +276,43 @@
                         <x-settings.section :title="__('Taxes')"
                             :description="__('Tax rates are not set here. Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes.')">
                             <a href="{{ route('tax-codes.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Tax Codes') }}</a>
+                        </x-settings.section>
+                    </x-settings.panel>
+
+                    {{-- Maps (resources/js/ui/map.js). The pins themselves are on Master Data, Stores and Depots. --}}
+                    <x-settings.panel id="maps" :title="__('Maps')"
+                        :description="__('Where the stores and depots are drawn: on a trip, on its tracking link and when a pin is placed in Master Data.')">
+                        <x-settings.section :title="__('Show maps')"
+                            :description="__('Maps are drawn by the visitor\'s own browser, which asks the map style\'s server for the pictures of the map.')">
+                            <x-settings.field :label="__('Show maps')" for="maps-enabled" switch
+                                :hint="__('Off: no map is drawn anywhere and nothing is asked of the map server.')"
+                                :detail="__('The pins saved on stores and depots are kept either way. Turn it back on and the maps are there again.')">
+                                <x-settings.switch name="maps_enabled" id="maps-enabled" :checked="$maps['enabled']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Map on the tracking link')" for="maps-public-tracking" switch
+                                :hint="__('Anyone with a trip\'s tracking link sees where its stores are.')"
+                                :detail="__('Only the stores of the trip, as numbered pins. Never the depot, the rate or the driver. The visitor\'s browser then asks the map server for pictures, so that server sees their address.')">
+                                <x-settings.switch name="maps_public_tracking" id="maps-public-tracking" :checked="$maps['public']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Map style')"
+                            :description="__('Which map is drawn. The default is OpenFreeMap (OpenStreetMap data, free, no key).')">
+                            <x-settings.field :label="__('Style address')" for="maps-style"
+                                :hint="__('A MapLibre style JSON address starting with https://. Empty = the built-in map.')"
+                                :detail="__('Use it to move to a map server of your own, or another provider, without a code change. The built-in one is :style', ['style' => $maps['style_default']])">
+                                <input type="url" name="maps_style" id="maps-style" maxlength="300" value="{{ $maps['style_saved'] }}" placeholder="{{ $maps['style_default'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            @foreach ([
+                                ['maps_center_lat', 'maps-center-lat', __('Map centre latitude'), $maps['lat_saved'], '12.8797'],
+                                ['maps_center_lng', 'maps-center-lng', __('Map centre longitude'), $maps['lng_saved'], '121.774'],
+                            ] as [$name, $id, $label, $value, $example])
+                                <x-settings.field :label="$label" :for="$id" :hint="$loop->first ? __('Where an empty map looks first. Both empty = the Philippines.') : null">
+                                    <input type="number" name="{{ $name }}" id="{{ $id }}" step="any" value="{{ $value }}" placeholder="{{ $example }}" @disabled(! $canEdit) class="{{ $input }}">
+                                </x-settings.field>
+                            @endforeach
                         </x-settings.section>
                     </x-settings.panel>
 

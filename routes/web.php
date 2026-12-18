@@ -12,6 +12,8 @@ use App\Http\Controllers\TripController;
 use App\Http\Controllers\TripTrackingController;
 use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DriverAccessController;
+use App\Http\Controllers\DriverPassController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
@@ -48,6 +50,16 @@ Route::get('/terms-of-service', [LegalPageController::class, 'show'])->defaults(
 // A trip followed by its tracking link: public, the random token is what lets someone in.
 Route::get('/track/{token}', [TripTrackingController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,trip-track')->name('track.show');
+
+// The driver pass: a trucking company's login link, and a driver's own trips. Public on purpose (a driver
+// has no account): the link and the PIN are the key. Wrong PINs lock one driver (DriverPass::check) and
+// the sign in is also limited per phone.
+Route::get('/driver-login/{token}', [DriverPassController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,driver-page')->name('driver.login');
+Route::post('/driver-login/{token}', [DriverPassController::class, 'signIn'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,5,driver-pin')->name('driver.sign-in');
+Route::get('/driver', [DriverPassController::class, 'trips'])->middleware('throttle:60,1,driver-page')->name('driver.trips');
+Route::post('/driver/sign-out', [DriverPassController::class, 'signOut'])->middleware('throttle:20,1,driver-page')->name('driver.sign-out');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'profile.complete', 'verified'])->name('dashboard');
@@ -188,6 +200,14 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/my-drivers', [MyDriverController::class, 'store'])->name('my-drivers.store');
     Route::put('/my-drivers/{id}', [MyDriverController::class, 'update'])->whereNumber('id')->name('my-drivers.update');
     Route::delete('/my-drivers/{id}', [MyDriverController::class, 'destroy'])->whereNumber('id')->name('my-drivers.destroy');
+
+    // The driver pass of that company: its one login link and each driver's PIN. Permission: manage drivers.
+    Route::post('/my-drivers/link', [DriverAccessController::class, 'storeLink'])->name('my-drivers.link.store');
+    Route::delete('/my-drivers/link', [DriverAccessController::class, 'destroyLink'])->name('my-drivers.link.destroy');
+    Route::post('/my-drivers/sign-out', [DriverAccessController::class, 'signOutAll'])->name('my-drivers.sign-out');
+    Route::put('/my-drivers/{id}/pin', [DriverAccessController::class, 'setPin'])->whereNumber('id')->name('my-drivers.pin.update');
+    Route::delete('/my-drivers/{id}/pin', [DriverAccessController::class, 'turnOff'])->whereNumber('id')->name('my-drivers.pin.destroy');
+    Route::post('/my-drivers/{id}/unlock', [DriverAccessController::class, 'unlock'])->whereNumber('id')->name('my-drivers.pin.unlock');
 
     // Weekly pay of our own drivers and helpers. Permission: view crew-pay.
     Route::get('/crew-pay', [CrewPayController::class, 'index'])->name('crew-pay.index');

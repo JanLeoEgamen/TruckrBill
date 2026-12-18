@@ -65,9 +65,13 @@
                 <x-work.empty :message="__('Nothing is waiting.')" />
             @endif
         @else
+            @if ($mapPins)
+                <x-waiting-map :pins="$mapPins" :maps="$maps" />
+            @endif
+
             <ul data-stagger class="space-y-2.5">
                 @foreach ($stops as $stop)
-                    <li class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-card has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 sm:px-5 dark:bg-gray-800">
+                    <li data-stop="{{ $stop->id }}" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-card has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 sm:px-5 dark:bg-gray-800">
                         <div class="flex min-w-0 flex-1 items-center gap-3">
                             @if ($choices->has($stop->depot_id))
                                 {{-- The row has a form of its own: `form` ties the box to the bar. --}}
@@ -136,5 +140,8 @@
 
     @push('scripts')
         <x-page-module name="waiting-stops" />
+        @if ($mapPins && count($mapPins['stores']) > 0)
+            <x-page-module name="waiting-map" />
+        @endif
     @endpush
 </x-app-layout>

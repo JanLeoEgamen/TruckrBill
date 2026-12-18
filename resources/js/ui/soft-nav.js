@@ -795,4 +795,14 @@ if (document.getElementById(ROOT_ID)) {
     } else {
         first();
     }
+} else {
+    // A public page has no #page-root, so there is no soft navigation. A module it names (the tracking link's
+    // map) still starts, once, when the page has loaded; nothing ends it, because the page is never swapped.
+    const once = () => mount(namesIn(document));
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', once);
+    } else {
+        once();
+    }
 }

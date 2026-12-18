@@ -99,6 +99,17 @@
         </dl>
     @endif
 
+    {{-- The stores on a map: only what MapPins::forTrip picked, and never the depot (TripTrackingController). --}}
+    @if ($mapPins && ($mapPins['stops'] || $mapPins['missing']))
+        <section class="animate-fade-up mt-4 rounded-3xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800" style="animation-delay: 90ms">
+            <h2 class="mb-3 text-lg font-bold text-gray-900 dark:text-white">{{ __('Where the stores are') }}</h2>
+            <x-trip-map :pins="$mapPins" :maps="$maps" public />
+            @if ($mapPins['stops'])
+                <x-page-module name="trip-map" />
+            @endif
+        </section>
+    @endif
+
     @if ($stops->isNotEmpty())
         <section class="animate-fade-up mt-4 rounded-3xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800" style="animation-delay: 120ms">
             <div class="flex items-baseline justify-between gap-3">

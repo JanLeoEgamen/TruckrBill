@@ -115,7 +115,7 @@ const initHistory = (list, tableElement, table, send) => {
     });
 };
 
-const start = () => {
+const start = ({ signal } = {}) => {
     const tableElement = document.querySelector('#masterlist-table');
 
     if (!tableElement) {
@@ -219,6 +219,17 @@ const start = () => {
     }
 
     const editForm = document.querySelector('#edit-record-form');
+
+    // Stores and depots: a map under the coordinates to drop the pin on. Downloaded only when a form has one
+    // (MapLibre is big), and only if maps are switched on (the view leaves the picker out otherwise).
+    if (document.querySelector('[data-pin-picker]')) {
+        import('../ui/pin-picker').then((picker) => {
+            if (!signal?.aborted) {
+                picker.default({ signal });
+            }
+        });
+    }
+
     const deleteForm = document.querySelector('#delete-modal-form');
     const deleteErrors = document.querySelector('#delete-modal-errors');
     const confirmButton = document.querySelector('#save-modal-button');

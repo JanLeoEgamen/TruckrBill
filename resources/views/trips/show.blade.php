@@ -317,6 +317,13 @@
             @endif
         </x-work.card>
 
+        {{-- Where the stores are (MapPins::forTrip). Nothing is drawn for a trip whose stores have no pin yet. --}}
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['missing']))
+            <x-work.card :title="__('Map')">
+                <x-trip-map :pins="$mapPins" :maps="$maps" />
+            </x-work.card>
+        @endif
+
         @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
             <x-work.card :title="__('Dispatch')" class="border-2 border-indigo-500">
                 <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
@@ -428,5 +435,8 @@
 
     @push('scripts')
         <x-page-module name="trip" />
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot']))
+            <x-page-module name="trip-map" />
+        @endif
     @endpush
 </x-app-layout>

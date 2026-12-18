@@ -2935,3 +2935,154 @@ details[open] > :not(summary) {
     40% { opacity: 1; }
     to { opacity: 0; transform: translateX(-2.5rem); }
 }
+
+/* ---------------------------------------------------------------------------
+   Maps (resources/js/ui/map.js; the trip map, the tracking link and the pin picker of Master Data).
+
+   The pins are plain elements MapLibre moves around, so they are drawn here, from the theme's colours. A pin
+   says its state by its colour AND its mark (a number, a check, a cross), never by colour alone. In dark mode
+   the picture of the map is darkened with a filter on its canvas, which leaves the pins and the controls alone.
+--------------------------------------------------------------------------- */
+.map-canvas {
+    position: relative;
+    background-color: rgb(var(--brand-50));
+}
+
+.map-failed {
+    @apply absolute inset-x-0 bottom-0 z-10 bg-white/90 px-3 py-2 text-center text-xs text-gray-600 dark:bg-gray-800/90 dark:text-gray-300;
+}
+
+/* No map at all (no WebGL): the note fills the box. */
+.map-failed--alone {
+    @apply inset-y-0 flex items-center justify-center text-sm;
+}
+
+.map-pin {
+    display: flex;
+    height: 2rem;
+    width: 2rem;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid white;
+    border-radius: 9999px;
+    background-color: rgb(var(--brand-600));
+    color: white;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+    cursor: pointer;
+}
+
+/* Still to deliver: an open ring, the number of the stop. */
+.map-pin--pending {
+    background-color: white;
+    border-color: rgb(var(--brand-600));
+    color: rgb(var(--brand-700));
+}
+
+.map-pin--served {
+    background-color: rgb(var(--brand-600));
+}
+
+.map-pin--backload {
+    @apply bg-amber-500 text-gray-900;
+}
+
+/* A store chosen on the waiting stops map: solid, with a halo; the ones that cannot be chosen now fade. */
+.map-pin--chosen {
+    border-color: white;
+    background-color: rgb(var(--brand-600));
+    color: white;
+    box-shadow: 0 0 0 3px rgb(var(--brand-600) / 0.35), 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.map-pin--out {
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+/* The depot: a square, so it is never taken for a store. */
+.map-pin--depot {
+    border-radius: 0.5rem;
+    background-color: rgb(var(--brand-900));
+}
+
+.map-pin--depot::after {
+    content: '';
+    height: 0.5rem;
+    width: 0.5rem;
+    border-radius: 9999px;
+    background-color: white;
+}
+
+/* The pin of the picker: smaller, with a dot, and it can be dragged. */
+.map-pin--pick {
+    height: 1.75rem;
+    width: 1.75rem;
+    cursor: grab;
+}
+
+.map-pin--pick::after {
+    content: '';
+    height: 0.5rem;
+    width: 0.5rem;
+    border-radius: 9999px;
+    background-color: white;
+}
+
+/* Only the middle of the town was found: a dashed edge says "about here". */
+.map-pin--rough {
+    border-style: dashed;
+}
+
+/* The same pins as a small key under the map. */
+.map-pin--key {
+    height: 1.25rem;
+    width: 1.25rem;
+    font-size: 0.65rem;
+    box-shadow: none;
+    cursor: default;
+}
+
+.map-pin--key.map-pin--depot::after {
+    height: 0.35rem;
+    width: 0.35rem;
+}
+
+html.dark .map-canvas {
+    background-color: theme('colors.gray.900');
+}
+
+html.dark .map-canvas canvas.maplibregl-canvas {
+    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92);
+}
+
+html.dark .maplibregl-ctrl-group {
+    background-color: theme('colors.gray.700');
+}
+
+html.dark .maplibregl-ctrl-group button + button {
+    border-top-color: theme('colors.gray.600');
+}
+
+html.dark .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+    filter: invert(1);
+}
+
+html.dark .maplibregl-popup-content {
+    background-color: theme('colors.gray.800');
+    color: white;
+}
+
+html.dark .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+html.dark .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+html.dark .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+    border-bottom-color: theme('colors.gray.800');
+}
+
+html.dark .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+html.dark .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+html.dark .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+    border-top-color: theme('colors.gray.800');
+}

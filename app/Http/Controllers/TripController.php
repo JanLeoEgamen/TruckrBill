@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\StopDocument;
 use App\Models\Trip;
 use App\Support\CrewPay;
+use App\Support\MapPins;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
 use App\Support\TableCache;
@@ -82,9 +83,13 @@ class TripController extends Controller implements HasMiddleware
         $canManage = $user->can('manage trips');
 
         $stops = Trip::stops((int) $trip->id);
+        $maps = Setting::maps();
 
         return view('trips.show', [
             'trip' => $trip,
+            // The map: picked fields only (MapPins::forTrip), and none at all when maps are off in the settings.
+            'maps' => $maps,
+            'mapPins' => $maps['enabled'] && $trip->status !== 'cancelled' ? MapPins::forTrip($trip, $stops, true) : null,
             // Internal trips: the pay, who can be the driver, and what happens to the pay after closing.
             'pay' => $trip->is_internal ? CrewPay::amounts($trip) : null,
             'drivers' => $trip->is_internal && $user->canAny(['manage trips', 'dispatch trips'])
@@ -336,9 +341,13 @@ class TripController extends Controller implements HasMiddleware
         $kind = $this->queryText($request, 'kind');
         $kind = isset(Trip::WAITING[$kind]) ? $kind : null;
         $stops = Trip::unassignedStops($depot, $search, $kind);
+        $maps = Setting::maps();
 
         return view('trips.unassigned', [
             'stops' => $stops,
+            // The map of what is listed (picked fields: MapPins::forWaiting); none at all when maps are off.
+            'maps' => $maps,
+            'mapPins' => $maps['enabled'] ? MapPins::forWaiting($stops) : null,
             'depot' => $depot,
             'search' => $search,
             'kind' => $kind,

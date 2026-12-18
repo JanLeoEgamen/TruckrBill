@@ -19,6 +19,8 @@
                 </x-work.dialog>
             </div>
 
+            @include('drivers.partials.link', ['link' => $link])
+
             @if ($drivers->isEmpty())
                 <x-work.empty icon="drivers" :message="__('No drivers yet. Add the first one.')" />
             @else
@@ -35,6 +37,10 @@
                             @endif
                             @if ($driver->plates !== '')
                                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Usual driver of :plates', ['plates' => $driver->plates]) }}</p>
+                            @endif
+
+                            @if ($driver->role === 'Driver')
+                                @include('drivers.partials.access', ['driver' => $driver, 'link' => $link])
                             @endif
 
                             <div class="mt-auto flex flex-wrap justify-end gap-2 pt-3">
@@ -56,4 +62,8 @@
             @endif
         @endif
     </div>
+
+    @push('scripts')
+        <x-page-module name="my-drivers" />
+    @endpush
 </x-app-layout>

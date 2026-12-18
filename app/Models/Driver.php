@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -20,8 +21,16 @@ class Driver
         $plates = DB::table('trucks')->whereNull('deleted_at')->whereIn('driver_id', $drivers->pluck('id')->all())
             ->orderBy('plate_number')->get(['driver_id', 'plate_number'])->groupBy('driver_id');
 
-        return $drivers->each(function (object $driver) use ($plates) {
+        // Who has a PIN, who is locked and when each last signed in: the status only, never the hash.
+        $pins = DriverPass::statusOf($drivers->pluck('id'));
+
+        return $drivers->each(function (object $driver) use ($plates, $pins) {
             $driver->plates = $plates->get($driver->id)?->pluck('plate_number')->implode(', ') ?? '';
+
+            $pin = $pins->get($driver->id);
+            $driver->has_pin = $pin !== null && $pin->pin_hash !== null;
+            $driver->locked = $driver->has_pin && $pin->locked_until !== null && Carbon::parse($pin->locked_until)->isFuture();
+            $driver->last_sign_in_at = $pin?->last_sign_in_at;
         });
     }
 

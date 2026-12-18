@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Driver;
+use App\Models\DriverPass;
 use App\Models\Masterlist;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -29,6 +30,8 @@ class MyDriverController extends Controller implements HasMiddleware
         return view('drivers.index', [
             'company' => $company ? DB::table('truckers')->where('id', $company)->value('company_name') : null,
             'drivers' => $company ? Driver::ofCompany($company) : collect(),
+            // The secret part of the company's login link, or null when it is off.
+            'link' => $company ? DriverPass::linkOf($company)?->token : null,
             'roles' => Masterlist::definition('drivers')['fields']['role']['options'],
         ]);
     }

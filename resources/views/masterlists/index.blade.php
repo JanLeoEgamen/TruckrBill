@@ -39,6 +39,14 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">{{ __($definition['hint']) }}</p>
         @endisset
 
+        {{-- Stores and depots: how many are not on the map yet; the Map pin filter below lists them. --}}
+        @if ($pinCounts && $pinCounts[1] > 0)
+            <p class="text-sm text-gray-500 dark:text-gray-400">
+                {{ __(':missing of :total have no map pin yet.', ['missing' => number_format($pinCounts[1]), 'total' => number_format($pinCounts[0])]) }}
+                {{ __('Choose No pin under Map pin in the filters to see them.') }}
+            </p>
+        @endif
+
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
             <x-ui.table-toolbar :export-title="__($definition['title'])" :sorts="$sorts">
                 @foreach ($filters as $name => $filter)
@@ -145,10 +153,14 @@
                                     </select>
                                 @else
                                     <input type="{{ $field['type'] }}" name="{{ $name }}" id="{{ $mode }}-{{ $name }}" @required($required)
-                                           @if ($field['type'] === 'number') step="any" min="0" @endif autocomplete="off" class="work-input">
+                                           @if ($field['type'] === 'number') step="any" min="{{ $field['min'] ?? 0 }}" @isset($field['max']) max="{{ $field['max'] }}" @endisset @endif autocomplete="off" class="work-input">
                                 @endif
                             </div>
                         @endforeach
+
+                        @if (isset($definition['pin']) && $maps['enabled'])
+                            @include('masterlists.partials.pin-picker', ['mode' => $mode, 'pin' => $definition['pin']])
+                        @endif
 
                         <div class="flex justify-end gap-3 pt-2">
                             <button type="button" class="{{ $cancelButton }}" x-on:click="show = false">{{ __('Cancel') }}</button>

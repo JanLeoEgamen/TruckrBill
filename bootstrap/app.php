@@ -49,5 +49,6 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // A refused form is flashed back with what was typed: a driver's PIN must never wait in the session.
+        $exceptions->dontFlash(['pin']);
     })->create();

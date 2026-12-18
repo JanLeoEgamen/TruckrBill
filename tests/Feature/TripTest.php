@@ -86,7 +86,8 @@ class TripTest extends TestCase
             'store_codes' => "100\n200, 100", 'call_time' => '6:00 AM', 'total_boxes' => 40,
         ];
 
-        $this->actingAs($staff)->get(route('trips.create'))->assertOk()->assertSee('ABC 1234');
+        $this->actingAs($staff)->get(route('trips.create'))->assertOk()->assertSee('ABC 1234')
+            ->assertSee('id="trip-stores"', false)->assertSee('data-max="100"', false);
 
         $response = $this->post(route('trips.store'), $form);
         $trip = DB::table('trips')->first();

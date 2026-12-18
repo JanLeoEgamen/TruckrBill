@@ -3,6 +3,7 @@
  * The boxes sit on the rows and belong to the bar's form (`form="bulk-assign"`); the confirm dialog
  * (data-confirm, ui/work.js) says how many and onto which trip. A trip takes its own depot's stores
  * only, so the first tick chooses the depot: the other depots' rows fade until nothing is ticked.
+ * Every change of the ticks is announced as `waiting:pick` on #page-root, for the map.
  */
 const start = () => {
     const root = document.querySelector('#page-root');
@@ -57,6 +58,9 @@ const start = () => {
         });
 
         form.querySelector('[data-pick-count]').textContent = chosen;
+
+        // The map of the page (pages/waiting-map.js) follows the ticks, whoever made them.
+        root.dispatchEvent(new CustomEvent('waiting:pick', { detail: { picking, depot: current ?? null, chosen } }));
         form.querySelector('[data-pick-send]').disabled = chosen === 0;
 
         const trip = form.querySelector('select[name="trip_id"]:not(:disabled)');

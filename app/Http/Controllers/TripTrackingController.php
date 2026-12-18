@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToTrucker;
+use App\Models\Setting;
 use App\Models\Trip;
+use App\Support\MapPins;
 use App\Support\RuleViolation;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -38,7 +40,15 @@ class TripTrackingController extends Controller implements HasMiddleware
             default => ['pending', 'Scheduled', 0],
         };
 
+        // The stores as pins, when both switches in System Configuration allow it. No depot: it is not for strangers.
+        $maps = Setting::maps();
+        $pins = $maps['enabled'] && $maps['public'] && $status !== 'cancelled'
+            ? MapPins::forTrip($trip, Trip::stops((int) $trip->id), false)
+            : null;
+
         return response()->view('trips.track', [
+            'maps' => $maps,
+            'mapPins' => $pins,
             'plate' => $trip->plate_number,
             'truckType' => $trip->truck_type,
             'depot' => $trip->depot_name,

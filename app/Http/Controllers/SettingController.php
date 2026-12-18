@@ -57,6 +57,13 @@ class SettingController extends Controller implements HasMiddleware
             'legal' => collect(array_keys(Setting::LEGAL_PAGES))
                 ->mapWithKeys(fn (string $page) => [$page => Setting::legalPage($page)])
                 ->all(),
+            'maps' => Setting::maps() + [
+                // What is typed, not what it falls back to: an empty box means "the built-in map".
+                'style_saved' => (string) Setting::get(Setting::MAPS_STYLE),
+                'lat_saved' => (string) Setting::get(Setting::MAPS_CENTER_LAT),
+                'lng_saved' => (string) Setting::get(Setting::MAPS_CENTER_LNG),
+                'style_default' => (string) config('maps.style'),
+            ],
             'emailNotifications' => Setting::emailNotifications(),
             // Mail is sent through the mailer of .env; `log` / `array` only record it.
             'mailer' => (string) config('mail.default'),
@@ -107,6 +114,13 @@ class SettingController extends Controller implements HasMiddleware
             // Also send every notification by email. The form always sends 0 or 1; a
             // caller that leaves it out changes nothing.
             'email_notifications' => ['sometimes', 'boolean'],
+            // Maps. The style is fetched by every visitor's browser, so it has to be https; empty = the built-in
+            // one. The centre is a pair: both or neither (these two have no "sometimes", or a lone one would pass). The other fields: a caller that leaves one out changes nothing.
+            'maps_enabled' => ['sometimes', 'boolean'],
+            'maps_public_tracking' => ['sometimes', 'boolean'],
+            'maps_style' => ['sometimes', 'nullable', 'string', 'max:300', 'url:https'],
+            'maps_center_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:maps_center_lng'],
+            'maps_center_lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:maps_center_lat'],
             // The public support page (GET /support): a Markdown help text (empty = the built-in one)
             // and how to reach whoever runs the service. All optional; a caller that leaves a field out changes nothing.
             'support_content' => ['sometimes', 'nullable', 'string', 'max:' . Setting::LEGAL_MAX_LENGTH],
@@ -132,6 +146,12 @@ class SettingController extends Controller implements HasMiddleware
             'internal_pay_anchor.required' => 'Pick a date a two-week pay period starts on.',
             'internal_pay_anchor.date_format' => 'Pick a date a two-week pay period starts on.',
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
+            'maps_style.url' => 'The map style must be a web address that starts with https://.',
+            'maps_style.max' => 'The map style address can have at most :max characters.',
+            'maps_center_lat.between' => 'The map centre latitude is between -90 and 90.',
+            'maps_center_lng.between' => 'The map centre longitude is between -180 and 180.',
+            'maps_center_lat.required_with' => 'Give both the latitude and the longitude of the map centre, or leave both empty.',
+            'maps_center_lng.required_with' => 'Give both the latitude and the longitude of the map centre, or leave both empty.',
             'support_content.max' => 'The support page can have at most :max characters.',
             'support_email.email' => 'The support email must be a valid email address.',
             'support_phone.regex' => 'The support phone can only hold digits, spaces and + ( ) - .',
@@ -205,6 +225,18 @@ class SettingController extends Controller implements HasMiddleware
 
             if ($request->has('email_notifications')) {
                 Setting::setEmailNotifications($request->boolean('email_notifications'));
+            }
+
+            foreach (['maps_enabled' => Setting::MAPS_ENABLED, 'maps_public_tracking' => Setting::MAPS_PUBLIC_TRACKING] as $field => $key) {
+                if ($request->has($field)) {
+                    Setting::set($key, $request->boolean($field) ? '1' : '0');
+                }
+            }
+
+            foreach (['maps_style' => Setting::MAPS_STYLE, 'maps_center_lat' => Setting::MAPS_CENTER_LAT, 'maps_center_lng' => Setting::MAPS_CENTER_LNG] as $field => $key) {
+                if (array_key_exists($field, $validated)) {
+                    Setting::set($key, trim((string) $validated[$field]));
+                }
             }
 
             $supportFields = ['support_content', 'support_email', 'support_phone', 'support_hours'];

@@ -12,6 +12,7 @@
     // What a step may depend on (System Configuration, mostly). Only asked for when a step names it.
     $isOn = fn (string $name) => match ($name) {
         'email' => \App\Models\Setting::emailNotifications(),
+        'maps' => \App\Models\Setting::maps()['enabled'],
     };
 
     $steps = array_values(array_filter($guide['steps'] ?? [], function (array $step) use ($isOn) {
