@@ -27,7 +27,7 @@ php artisan truckrbill:import-salary <file.xlsx> [--from=Y-m-d] [--dry-run] # dr
 php artisan truckrbill:geocode [--limit=N] [--retry] [--dry-run] # map pins of stores from their addresses (Nominatim, ~1 request a second); run once after deploying and after a store sync
 php artisan positions:prune [--days=N] # delete truck positions older than the days kept (System Configuration -> Maps; daily 03:30)
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 719 tests)
+php artisan test                    # PHPUnit (baseline: 725 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 node scripts/make-pwa-icons.mjs     # redraw public/images/pwa/*.png from logo.svg (BROWSER_CHANNEL=msedge); after changing the logo

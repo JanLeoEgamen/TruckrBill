@@ -34,6 +34,8 @@ import './ui/field-errors';
 import './ui/session-guard';
 // The notification bell's badge and toasts (a small poll; see the file).
 import './ui/notifications';
+// The floating stickers of what needs the person's action (ui/action-stickers.js).
+import './ui/action-stickers';
 // Spinner on a form being sent, the file drop zones and the filter chips of the work screens.
 import './ui/work';
 // The desktop sidebar's collapse handle and folding groups.

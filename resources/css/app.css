@@ -456,6 +456,7 @@ body:has(#page-root [data-module-guide]) [data-guide-open] {
        30  mobile top bar
        40  mobile navigation backdrop
        50  navigation surfaces (sidebar / mobile off-canvas)
+       55  floating action stickers (the horn): above the sidebar so it can be dragged over it, below every drawer and modal
        60  drawer backdrop
        70  drawer panel
        80  modal backdrop
@@ -463,7 +464,7 @@ body:has(#page-root [data-module-guide]) [data-guide-open] {
     92/94  stacked modal backdrop / panel (a confirmation over a modal)
       100  toasts
 
-   Note the gap between 50 and 60: the navigation sits above its own backdrop
+   Note the gap between 50 and 60 (55 is the stickers): the navigation sits above its own backdrop
    but BELOW every overlay, so an open drawer or modal also dims and blurs the
    navigation instead of floating under a sharp sidebar.
 --------------------------------------------------------------------------- */
@@ -1629,6 +1630,229 @@ form[data-sending] .dropzone[data-picked]::after {
 
 [data-chip-row]::-webkit-scrollbar {
     display: none;
+}
+
+/* Floating stickers (x-ui.action-stickers, resources/js/ui/action-stickers.js). From lg the corner clears the
+   sidebar, whichever width it has. Every effect is transform / opacity, and the reduced-motion rule below stops them. */
+@media (min-width: 1024px) {
+    .action-stickers {
+        left: calc(var(--sidebar-width) + 1.5rem);
+        bottom: 1.5rem;
+    }
+}
+
+/* A sticker sits a little crooked, like one stuck on by hand, and straightens when pointed at. */
+.sticker {
+    transform: rotate(var(--tilt, 0deg));
+    animation: sticker-land 0.45s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0ms) backwards;
+}
+
+.sticker:hover,
+.sticker:focus-visible {
+    transform: rotate(0deg) translateY(-2px) scale(1.03);
+}
+
+/* A new sticker, or a bigger count, wobbles after it lands so the eye goes to it. */
+.sticker-new {
+    animation: sticker-land 0.45s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0ms) backwards,
+        sticker-wobble 0.9s ease-in-out calc(var(--delay, 0ms) + 0.45s) 2;
+}
+
+/* The round button: a soft ring that grows and fades while the corner is folded, so a folded corner with
+   work in it is not forgotten. */
+.action-stickers-fab::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 2px solid rgb(var(--brand-500));
+    opacity: 0;
+    pointer-events: none;
+}
+
+.action-stickers.is-folded .action-stickers-fab::after {
+    animation: sticker-ring 2.4s ease-out infinite;
+}
+
+/* The corner can be dragged anywhere (ui/action-stickers.js): near the right edge its stickers line up to the
+   right of the wheel, near the top they open below it. */
+.action-stickers.is-right,
+.action-stickers.is-right [data-stickers-list] {
+    align-items: flex-end;
+}
+
+.action-stickers.is-top {
+    flex-direction: column-reverse;
+}
+
+/* The sticker itself: glossy like a die-cut vinyl one (a light edge on top, a shade underneath), and it squishes
+   when pressed. `html` in front so these beat the utility classes of the button. */
+html .action-stickers-fab {
+    cursor: grab;
+    box-shadow:
+        inset 0 2px 1px rgb(255 255 255 / 0.4),
+        inset 0 -4px 6px rgb(0 0 0 / 0.18),
+        0 6px 14px -2px rgb(0 0 0 / 0.35);
+}
+
+html .action-stickers-fab:active {
+    transform: scale(0.93);
+}
+
+/* The horn rests a little crooked and straightens, with a swell, when pointed at. */
+.sticker-horn {
+    --horn-tilt: -8deg;
+    transform: rotate(var(--horn-tilt));
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.action-stickers-fab:hover .sticker-horn,
+.action-stickers-fab:focus-visible .sticker-horn {
+    transform: rotate(2deg) scale(1.12);
+}
+
+/* While work waits, the three sound lines ripple outwards now and then, so the horn feels alive without
+   being loud. */
+.sticker-waves path {
+    animation: sticker-ripple 3.6s ease-in-out infinite;
+}
+
+.sticker-waves path:nth-child(2) {
+    animation-delay: 0.14s;
+}
+
+.sticker-waves path:nth-child(3) {
+    animation-delay: 0.28s;
+}
+
+.action-stickers.is-dragging .sticker-waves path {
+    animation: none;
+}
+
+@keyframes sticker-ripple {
+    0%, 22%, 100% { opacity: 1; }
+    6% { opacity: 0.1; }
+    14% { opacity: 1; }
+}
+
+.action-stickers.is-dragging .action-stickers-fab {
+    cursor: grabbing;
+    transition: none;
+    transform: scale(1.08);
+}
+
+/* The way out. A sticker shrinks back towards the wheel (down, or up when the wheel is at the top); the whole corner
+   fades and shrinks when nothing is left to do; the wheel pops in when work arrives. The length is LEAVE_MS in
+   ui/action-stickers.js. */
+.action-stickers {
+    --out-y: 18px;
+}
+
+.action-stickers.is-top {
+    --out-y: -18px;
+}
+
+.sticker-still {
+    animation: none;
+}
+
+.sticker-out {
+    pointer-events: none;
+    animation: sticker-leave 0.26s cubic-bezier(0.4, 0, 1, 1) var(--out-delay, 0ms) forwards !important;
+}
+
+.action-stickers.is-leaving {
+    pointer-events: none;
+    animation: corner-leave 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.action-stickers.is-entering .action-stickers-fab {
+    animation: corner-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes sticker-leave {
+    to {
+        opacity: 0;
+        transform: translateY(var(--out-y)) rotate(calc(var(--tilt, 0deg) * -3)) scale(0.85);
+    }
+}
+
+@keyframes corner-leave {
+    to {
+        opacity: 0;
+        transform: scale(0.8);
+    }
+}
+
+@keyframes corner-enter {
+    from {
+        opacity: 0;
+        transform: scale(0.4) rotate(-90deg);
+    }
+}
+
+/* New work: the horn honks (it swells and tilts, twice) while its sound lines flash. */
+.sticker-wiggle {
+    animation: sticker-wobble 0.9s ease-in-out 2;
+}
+
+.sticker-wiggle .sticker-horn {
+    animation: sticker-honk 0.9s ease-in-out 2;
+}
+
+.sticker-wiggle .sticker-waves path {
+    animation: sticker-waves 0.3s ease-in-out 6;
+}
+
+/* A honk also sends two rings out of the sticker, like a sound spreading. */
+.action-stickers-fab::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 9999px;
+    border: 3px solid rgb(var(--brand-500));
+    opacity: 0;
+    pointer-events: none;
+}
+
+.sticker-wiggle.action-stickers-fab::before {
+    animation: sticker-burst 0.9s ease-out 2;
+}
+
+@keyframes sticker-burst {
+    0% { opacity: 0.8; transform: scale(1); }
+    100% { opacity: 0; transform: scale(2); }
+}
+@keyframes sticker-honk {
+    0%, 100% { transform: rotate(var(--horn-tilt)) scale(1); }
+    15% { transform: rotate(calc(var(--horn-tilt) - 12deg)) scale(1.3); }
+    30% { transform: rotate(calc(var(--horn-tilt) + 14deg)) scale(1.08); }
+    45% { transform: rotate(calc(var(--horn-tilt) - 9deg)) scale(1.3); }
+    65% { transform: rotate(var(--horn-tilt)) scale(1); }
+}
+
+@keyframes sticker-waves {
+    50% { opacity: 0.1; }
+}
+
+@keyframes sticker-land {
+    from {
+        opacity: 0;
+        transform: translateY(14px) rotate(calc(var(--tilt, 0deg) * 3)) scale(0.92);
+    }
+}
+
+@keyframes sticker-wobble {
+    0%, 100% { transform: rotate(var(--tilt, 0deg)); }
+    20% { transform: rotate(calc(var(--tilt, 0deg) - 3deg)) scale(1.04); }
+    40% { transform: rotate(calc(var(--tilt, 0deg) + 3deg)) scale(1.04); }
+    60% { transform: rotate(calc(var(--tilt, 0deg) - 2deg)); }
+    80% { transform: rotate(calc(var(--tilt, 0deg) + 1.5deg)); }
+}
+
+@keyframes sticker-ring {
+    0% { opacity: 0.7; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.45, 1.8); }
 }
 
 /* Respect "reduce motion": the cards, drawers and toasts still work, they just

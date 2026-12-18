@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-18: 719 tests, FlexibleDateTest and MapsTest included)
+php artisan test                      # all (baseline 2026-12-18: 725 tests, FlexibleDateTest and MapsTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -115,6 +115,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Markup contracts: soft navigation (`#page-root`, `data-soft-nav`, `asset-hash` meta, `<x-page-module>`, every `pages/*.js` ends in `export default`), table toolbar, table export menu, export confirmation, image viewer, page guides, page search | `SoftNavigationTest`, `TableToolbarTest`, `TableExportTest`, `ExportConfirmationTest`, `ImageViewerTest`, `ModuleGuideTest`, `QuickLinksTest` |
 | Users and Roles CRUD (validation, soft delete, per-action 403s) | covered by `PlatformSmokeTest` (gates) and `PrivilegeRulesTest` (rules); **no dedicated CRUD test yet** (known-issues Q1) |
 | Dashboard cards (each needs its permission and a trips permission, a trucker counts only their own, the calendar month, the data migrations; the money totals, the bill pipeline's order and waiting days, the 8 week trend, the served share and the per-company comparison) and the trip list filters (including that a trucker cannot filter to another company) | `DashboardTest`, `WorkFilterTest` |
+| Floating action stickers (`view work-queue` for the feed and the corner, guest 401, approvals first with the total, a trucker only sees their own company, the flash survives the poll) | `ActionStickerTest` |
 
 ## Rules for new work
 

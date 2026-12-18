@@ -223,6 +223,9 @@ const start = () => {
             if (items.length > 0) {
                 ring();
 
+                // Something new usually means something new to do: the stickers ask again at once.
+                document.dispatchEvent(new CustomEvent('notif-arrived'));
+
                 // With the panel open, the new one shows in it; otherwise it pops up under the bell.
                 if (panelOpened && panelIsOpen()) {
                     loadRecent();

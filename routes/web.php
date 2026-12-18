@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActionStickerController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
@@ -85,6 +86,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifications/{id}/open', [NotificationController::class, 'open'])
         ->whereNumber('id')->name('notifications.open');
+
+    // The floating stickers (what this person has to act on now, JSON): view work-queue, like the dashboard card.
+    Route::get('/action-stickers', [ActionStickerController::class, 'index'])->name('action-stickers.index');
 
     // System configuration (branding, theme, notifications, legal and support pages): view settings / edit settings.
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
