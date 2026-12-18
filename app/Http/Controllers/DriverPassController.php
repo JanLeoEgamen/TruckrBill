@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\DriverPass;
+use App\Models\Setting;
 use App\Models\Trip;
+use App\Models\TripPosition;
+use App\Support\MapPins;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Validator;
@@ -81,9 +84,10 @@ class DriverPassController extends Controller
 
         $trips = Trip::forDriver((int) $driver->id);
         $stops = Trip::stopsOf($trips->pluck('id')->all());
+        $live = Setting::live();
 
         // Only what is picked here reaches the page: never the rate, the pay, the signature, a file or a note.
-        $rows = $trips->map(function (object $trip) use ($stops) {
+        $rows = $trips->map(function (object $trip) use ($stops, $live) {
             [$status, $label] = match ($trip->status) {
                 'dispatched' => ['dispatched', 'On the road'],
                 'closed' => ['closed', 'Completed'],
@@ -92,6 +96,7 @@ class DriverPassController extends Controller
             };
 
             return (object) [
+                'id' => (int) $trip->id,
                 'date' => $trip->delivery_date,
                 'plate' => $trip->plate_number,
                 'truckType' => $trip->truck_type,
@@ -99,7 +104,12 @@ class DriverPassController extends Controller
                 'callTime' => $trip->call_time,
                 'status' => $status,
                 'label' => $label,
+                // Start driving and I arrived exist only while the trip is on the road and the switches are on.
+                'live' => $live['enabled'] && $status === 'dispatched',
                 'stops' => $status === 'cancelled' ? collect() : ($stops->get($trip->id) ?? collect())->map(fn (object $stop) => (object) [
+                    'id' => (int) $stop->id,
+                    'canArrive' => $live['arrived'] && $status === 'dispatched' && ! $stop->result && ! $stop->arrived_at,
+                    'arrivedAt' => $stop->arrived_at,
                     'name' => $stop->store_name,
                     'address' => $stop->address,
                     'place' => collect([$stop->city, $stop->province])->filter()->implode(', '),
@@ -117,7 +127,75 @@ class DriverPassController extends Controller
             'company' => $driver->company_name,
             'next' => $rows->where('status', '!=', 'closed')->values(),
             'done' => $done,
+            'live' => $live,
+            'notice' => session('driver_notice'),
         ]));
+    }
+
+    // The driver's phone reports where the truck is (resources/js/pages/driver-live.js, about once per interval
+    // while the driver has pressed Start driving). JSON. Only for the driver's own trip while it is on the road,
+    // and only while System Configuration allows it; any other answer tells the phone to stop (`stop`).
+    public function position(Request $request, $id)
+    {
+        $driver = DriverPass::fromRequest($request);
+
+        if (! $driver) {
+            return $this->refuse(__('Sign in again.'), 401, true);
+        }
+
+        $live = Setting::live();
+
+        if (! $live['enabled']) {
+            return $this->refuse(__('Sharing the truck position is turned off.'), 403, true);
+        }
+
+        $trip = TripPosition::tripOfDriver((int) $id, (int) $driver->id);
+
+        if (! $trip) {
+            return $this->refuse(__('This trip is not on the road for you.'), 409, true);
+        }
+
+        $form = Validator::make($request->all(), [
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+        ]);
+
+        if ($form->fails() || ! MapPins::valid($request->input('latitude'), $request->input('longitude'))) {
+            return $this->refuse(__('That position could not be read.'), 422, false);
+        }
+
+        $saved = TripPosition::record(
+            (int) $trip->id, (int) $driver->id,
+            round((float) $request->input('latitude'), 7), round((float) $request->input('longitude'), 7),
+            $request->filled('accuracy') ? (int) round((float) $request->input('accuracy')) : null,
+            $live['interval'], $live['keep'],
+        );
+
+        return $this->noStore(response()->json(['status' => 'success', 'message' => __('Position sent.'), 'saved' => $saved, 'every' => $live['interval']]));
+    }
+
+    // "I arrived" at a store: the time, and the place when the phone gave one. A plain form post (the page's script only
+    // adds the place first), answered with a redirect to the driver's page by name (never back(): no referrer is sent).
+    public function arrive(Request $request, $id)
+    {
+        $driver = DriverPass::fromRequest($request);
+
+        if (! $driver) {
+            return $this->noStore(response()->view('driver.closed', [], 401));
+        }
+
+        $notice = null;
+
+        if (! Setting::live()['arrived']) {
+            $notice = __('The I arrived button is turned off.');
+        } else {
+            $lat = $request->input('latitude');
+            $lng = $request->input('longitude');
+            TripPosition::arrive((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
+        }
+
+        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice));
     }
 
     public function signOut(Request $request)
@@ -131,6 +209,12 @@ class DriverPassController extends Controller
         return $link
             ? redirect()->route('driver.login', $link->token)
             : $this->noStore(response()->view('driver.closed', ['signedOut' => true]));
+    }
+
+    // A refusal the phone's script understands: `stop` tells it to end its watch.
+    private function refuse(string $message, int $status, bool $stop): Response
+    {
+        return $this->noStore(response()->json(['status' => 'failed', 'message' => $message, 'stop' => $stop], $status));
     }
 
     // The address is a key and the page is someone's day: keep both out of search engines, shared

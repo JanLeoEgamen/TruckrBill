@@ -351,7 +351,7 @@ class MapsTest extends TestCase
 
         $html = $this->get(route('track.show', str_repeat('m', 40)))->assertOk()
             ->assertSee('data-trip-map', false)
-            ->assertSee('Where the stores are')
+            ->assertSee('Stores (')
             ->getContent();
 
         preg_match('/data-pins="([^"]*)"/', $html, $found);

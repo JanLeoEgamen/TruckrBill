@@ -1,4 +1,4 @@
-@props(['pins', 'maps', 'public' => false])
+@props(['pins', 'maps', 'public' => false, 'liveUrl' => null, 'liveEvery' => 60])
 
 {{--
     The map of a trip (resources/js/pages/trip-map.js draws it). `pins` is App\Support\MapPins::forTrip(): only a
@@ -6,22 +6,45 @@
     uses this must name the module itself: <x-page-module name="trip-map" /> (inside @push('scripts') on a
     signed-in page; anywhere on the public tracking page).
 --}}
-@php($drawn = count($pins['stops']) + ($pins['depot'] ? 1 : 0))
+@php
+    $drawn = count($pins['stops']) + ($pins['depot'] ? 1 : 0) + ($pins['truck'] ? 1 : 0) + (count($pins['trail']) > 1 ? 1 : 0) + ($liveUrl ? 1 : 0);
+@endphp
 
 @if ($drawn > 0)
     <div data-trip-map data-style="{{ $maps['style'] }}" data-lat="{{ $maps['lat'] }}" data-lng="{{ $maps['lng'] }}" data-map-zoom="{{ $maps['zoom'] }}"
-         data-failed="{{ __('The map could not load.') }}" data-rough="{{ __('approximate place') }}" data-pins="{{ json_encode($pins) }}">
-        <div data-map-canvas class="map-canvas h-72 w-full overflow-hidden rounded-xl border border-gray-200 sm:h-96 dark:border-gray-600"
+         data-failed="{{ __('The map could not load.') }}" data-rough="{{ __('approximate place') }}" data-pins="{{ json_encode($pins) }}"
+         @if ($liveUrl) data-live-url="{{ $liveUrl }}" data-live-every="{{ $liveEvery }}" @endif
+         data-seen="{{ __('Truck last seen :ago') }}" data-seen-now="{{ __('just now') }}" data-seen-min="{{ __(':count min ago') }}" data-seen-hour="{{ __(':count h ago') }}">
+        <div data-map-canvas class="map-canvas h-64 w-full overflow-hidden rounded-2xl border border-gray-200 sm:h-96 dark:border-gray-600"
              role="application" aria-label="{{ __('Map of the stores of this trip') }}"></div>
 
-        <ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 dark:text-gray-400" aria-label="{{ __('Map key') }}">
-            @if ($pins['depot'])
-                <li class="flex items-center gap-1.5"><span class="map-pin map-pin--depot map-pin--key" aria-hidden="true"></span>{{ __('Depot') }}</li>
-            @endif
-            <li class="flex items-center gap-1.5"><span class="map-pin map-pin--pending map-pin--key" aria-hidden="true">1</span>{{ __('Waiting') }}</li>
-            <li class="flex items-center gap-1.5"><span class="map-pin map-pin--served map-pin--key" aria-hidden="true">✓</span>{{ $public ? __('Delivered') : __('Served') }}</li>
-            <li class="flex items-center gap-1.5"><span class="map-pin map-pin--backload map-pin--key" aria-hidden="true">✕</span>{{ $public ? __('Not delivered') : __('Backload') }}</li>
-        </ul>
+        {{-- Only the kinds of pin that are on this map; a lone kind needs no key (the numbers explain themselves). --}}
+        @php
+            $kinds = collect($pins['stops'])->pluck('result')->unique();
+            $keys = ($pins['depot'] ? 1 : 0) + ($pins['truck'] || $liveUrl ? 1 : 0) + $kinds->count();
+        @endphp
+        @if ($keys > 1)
+            <ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 dark:text-gray-400" aria-label="{{ __('Map key') }}">
+                @if ($pins['depot'])
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--depot map-pin--key" aria-hidden="true"></span>{{ __('Depot') }}</li>
+                @endif
+                @if ($pins['truck'] || $liveUrl)
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--truck map-pin--key" aria-hidden="true"></span>{{ __('Truck') }}</li>
+                @endif
+                @if ($kinds->contains('pending'))
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--pending map-pin--key" aria-hidden="true">1</span>{{ __('Waiting') }}</li>
+                @endif
+                @if ($kinds->contains('served'))
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--served map-pin--key" aria-hidden="true">✓</span>{{ $public ? __('Delivered') : __('Served') }}</li>
+                @endif
+                @if ($kinds->contains('backload'))
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--backload map-pin--key" aria-hidden="true">✕</span>{{ $public ? __('Not delivered') : __('Backload') }}</li>
+                @endif
+            </ul>
+        @endif
+
+        {{-- Filled by pages/trip-map.js from the truck's time; empty while there is no truck. --}}
+        <p data-truck-seen class="mt-2 text-xs font-semibold text-gray-600 empty:hidden dark:text-gray-300"></p>
 
         @if ($pins['missing'] > 0)
             <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">

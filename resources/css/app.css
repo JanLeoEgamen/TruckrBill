@@ -3086,3 +3086,30 @@ html.dark .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
 html.dark .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
     border-top-color: theme('colors.gray.800');
 }
+
+/* The truck of a live trip: a dark round pin with a white dot and a halo, so it is never taken for a store. */
+.map-pin--truck {
+    height: 2.25rem;
+    width: 2.25rem;
+    background-color: rgb(var(--brand-900));
+    box-shadow: 0 0 0 5px rgb(var(--brand-600) / 0.3), 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.map-pin--truck::after {
+    content: '';
+    height: 0.65rem;
+    width: 0.65rem;
+    border-radius: 9999px;
+    background-color: white;
+}
+
+.map-pin--truck.map-pin--key {
+    height: 1.25rem;
+    width: 1.25rem;
+    box-shadow: none;
+}
+
+.map-pin--truck.map-pin--key::after {
+    height: 0.4rem;
+    width: 0.4rem;
+}

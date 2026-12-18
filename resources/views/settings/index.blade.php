@@ -297,6 +297,46 @@
                             </x-settings.field>
                         </x-settings.section>
 
+                        {{-- Live position (pages/driver-live.js on the driver's page, pages/trip-map.js for whoever watches). Opt in: all off. --}}
+                        <x-settings.section :title="__('Live position')"
+                            :description="__('The driver\'s phone reports where the truck is while its trip is on the road. The driver turns it on with Start driving and can stop it at any time. It only works while the driver\'s page is open on the phone with the screen on.')">
+                            <x-settings.field :label="__('Record truck position')" for="maps-live" switch
+                                :hint="__('Off: there is no Start driving button and no position is accepted.')"
+                                :detail="__('Needs Show maps. Only the trip being driven is recorded, only while it is on the road, and only after the driver presses Start driving and allows location on the phone.')">
+                                <x-settings.switch name="maps_live" id="maps-live" :checked="$live['live_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Send every (seconds)')" for="maps-live-interval"
+                                :hint="__('30 to 300. Shorter is more exact and uses more battery and data.')">
+                                <input type="number" name="maps_live_interval" id="maps-live-interval" min="30" max="300" step="1" required value="{{ $live['interval'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Who sees the truck')" for="maps-live-audience"
+                                :hint="__('On the trip page. Staff are everyone who can see all trips.')">
+                                <select name="maps_live_audience" id="maps-live-audience" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::LIVE_AUDIENCES as $value => $label)
+                                        <option value="{{ $value }}" @selected($live['audience'] === $value)>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Show it on the tracking link')" for="maps-live-public" switch
+                                :hint="__('Anyone with a trip\'s tracking link then sees roughly where its truck is.')"
+                                :detail="__('Only while the trip is on the road, rounded to about 100 metres, with no trail. Needs Map on the tracking link. Leave it off unless customers really need it: it tells strangers where a loaded truck is.')">
+                                <x-settings.switch name="maps_live_public" id="maps-live-public" :checked="$live['public']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Keep the trail for (days)')" for="maps-live-keep-days"
+                                :hint="__('0 keeps only the latest point of a trip. Older points are deleted every night.')">
+                                <input type="number" name="maps_live_keep_days" id="maps-live-keep-days" min="0" max="90" step="1" required value="{{ $live['keep'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('I arrived button')" for="maps-arrived" switch
+                                :hint="__('The driver presses it at each store. The time and place are kept with the stop.')"
+                                :detail="__('Works without Record truck position. The place is only read at the moment of the press, if the driver allows it.')">
+                                <x-settings.switch name="maps_arrived" id="maps-arrived" :checked="$live['arrived_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                        </x-settings.section>
                         <x-settings.section :title="__('Map style')"
                             :description="__('Which map is drawn. The default is OpenFreeMap (OpenStreetMap data, free, no key).')">
                             <x-settings.field :label="__('Style address')" for="maps-style"

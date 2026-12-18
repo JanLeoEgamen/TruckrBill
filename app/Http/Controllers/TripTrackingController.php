@@ -46,6 +46,12 @@ class TripTrackingController extends Controller implements HasMiddleware
             ? MapPins::forTrip($trip, Trip::stops((int) $trip->id), false)
             : null;
 
+        // Where the truck is, only when an admin allowed it for the link too: rounded to about 100 m, no trail, and only
+        // while it is on the road (MapPins::withLive).
+        if ($pins && Setting::live()['enabled'] && Setting::live()['public']) {
+            $pins = MapPins::withLive($pins, $trip, false, true);
+        }
+
         return response()->view('trips.track', [
             'maps' => $maps,
             'mapPins' => $pins,

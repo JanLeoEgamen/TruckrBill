@@ -28,22 +28,24 @@
         <span class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" aria-hidden="true"></span>
         <span class="pointer-events-none absolute -left-10 top-24 h-32 w-32 rounded-full bg-white/5" aria-hidden="true"></span>
 
-        <div class="relative flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-medium text-white/75">{{ __($headline) }}</p>
-            <x-work.status :status="$status" :label="$label" />
-        </div>
+        {{-- ONE status cue (the stepper below tells the stage); the headline carries the live dot. --}}
+        <p class="relative flex items-center gap-2 text-sm font-semibold text-white/80">
+            @if ($status === 'dispatched')
+                <span class="inline-block h-2 w-2 animate-live-dot rounded-full bg-white" aria-hidden="true"></span>
+            @endif
+            {{ __($headline) }}
+        </p>
 
-        <h1 class="relative mt-2 text-4xl font-bold tracking-tight">{{ $plate }}</h1>
-        <p class="relative mt-1 text-sm text-white/75">{{ \Illuminate\Support\Carbon::parse($date)->format('l, M j, Y') }}</p>
-
-        <ul class="relative mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+        <h1 class="relative mt-1 text-4xl font-bold tracking-tight">{{ $plate }}</h1>
+        <p class="relative mt-2 text-sm text-white/75">
+            {{ \Illuminate\Support\Carbon::parse($date)->format('D, M j, Y') }}
             @foreach (array_filter([$depot, $truckType, $callTime]) as $fact)
-                <li class="rounded-full bg-white/10 px-3 py-1 ring-1 ring-inset ring-white/20">{{ $fact }}</li>
+                <span class="mx-1 text-white/40" aria-hidden="true">·</span>{{ $fact }}
             @endforeach
-        </ul>
+        </p>
 
         @if ($at >= 0)
-            <div class="relative mt-6" aria-hidden="true">
+            <div class="relative mt-7" aria-hidden="true">
                 <div class="track-drive relative mr-16 h-10" style="--road: {{ $road }}">
                     <svg @class(['absolute bottom-0 left-0 h-10 w-16', 'track-moving' => $status === 'dispatched']) viewBox="0 0 64 40" fill="none">
                         <g class="track-body">
@@ -86,7 +88,7 @@
     </section>
 
     @if ($dispatchedAt || $closedAt)
-        <dl class="animate-fade-up mt-4 grid grid-cols-2 gap-3" style="animation-delay: 60ms">
+        <dl class="animate-fade-up mt-4 grid grid-cols-2 gap-3" style="animation-delay: 45ms">
             @foreach (['Left the depot' => $dispatchedAt, 'Completed' => $closedAt] as $what => $when)
                 @if ($when)
                     <div class="rounded-2xl bg-white p-4 shadow-card last:odd:col-span-2 dark:bg-gray-800">
@@ -99,25 +101,24 @@
         </dl>
     @endif
 
-    {{-- The stores on a map: only what MapPins::forTrip picked, and never the depot (TripTrackingController). --}}
-    @if ($mapPins && ($mapPins['stops'] || $mapPins['missing']))
-        <section class="animate-fade-up mt-4 rounded-3xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800" style="animation-delay: 90ms">
-            <h2 class="mb-3 text-lg font-bold text-gray-900 dark:text-white">{{ __('Where the stores are') }}</h2>
-            <x-trip-map :pins="$mapPins" :maps="$maps" public />
-            @if ($mapPins['stops'])
-                <x-page-module name="trip-map" />
-            @endif
-        </section>
-    @endif
-
+    {{-- ONE card: the map first, then the stores in order. The map shows only what MapPins::forTrip picked, never the depot (TripTrackingController). --}}
     @if ($stops->isNotEmpty())
-        <section class="animate-fade-up mt-4 rounded-3xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800" style="animation-delay: 120ms">
+        <section class="animate-fade-up mt-4 rounded-3xl bg-white p-5 shadow-card sm:p-8 dark:bg-gray-800" style="animation-delay: 90ms">
             <div class="flex items-baseline justify-between gap-3">
                 <h2 class="text-lg font-bold text-gray-900 dark:text-white">{{ __('Stores') }} ({{ $stops->count() }})</h2>
                 <p class="text-xs font-semibold text-indigo-700 dark:text-indigo-300">{{ __(':served of :total delivered', ['served' => $served, 'total' => $stops->count()]) }}</p>
             </div>
 
-            <ol class="mt-4" data-stagger>
+            @if ($mapPins && ($mapPins['stops'] || $mapPins['truck'] || $mapPins['missing']))
+                <div class="mt-4">
+                    <x-trip-map :pins="$mapPins" :maps="$maps" public />
+                    @if ($mapPins['stops'] || $mapPins['truck'])
+                        <x-page-module name="trip-map" />
+                    @endif
+                </div>
+            @endif
+
+            <ol class="mt-6 border-t border-gray-100 pt-6 dark:border-gray-700" data-stagger>
                 @foreach ($stops as $stop)
                     <li class="relative flex gap-3 {{ $loop->last ? '' : 'pb-6' }}">
                         @unless ($loop->last)
@@ -140,8 +141,11 @@
                         <div class="min-w-0 flex-1">
                             <p class="font-semibold leading-snug text-gray-900 dark:text-white">{{ $stop->name }}</p>
                             <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{{ $stop->place }}</p>
-                            <x-work.status class="mt-2" :status="$stop->result ?? 'pending'"
-                                           :label="match ($stop->result) { 'served' => 'Delivered', 'backload' => 'Not delivered', default => 'Waiting' }" />
+                            {{-- A store still waiting needs no pill: its numbered circle already says so. --}}
+                            @if ($stop->result)
+                                <x-work.status class="mt-2" :status="$stop->result"
+                                               :label="$stop->result === 'served' ? 'Delivered' : 'Not delivered'" />
+                            @endif
                         </div>
                     </li>
                 @endforeach

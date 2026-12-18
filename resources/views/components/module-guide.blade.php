@@ -13,6 +13,7 @@
     $isOn = fn (string $name) => match ($name) {
         'email' => \App\Models\Setting::emailNotifications(),
         'maps' => \App\Models\Setting::maps()['enabled'],
+        'live' => \App\Models\Setting::live()['enabled'],
     };
 
     $steps = array_values(array_filter($guide['steps'] ?? [], function (array $step) use ($isOn) {

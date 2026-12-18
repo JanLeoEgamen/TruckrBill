@@ -57,6 +57,11 @@ class SettingController extends Controller implements HasMiddleware
             'legal' => collect(array_keys(Setting::LEGAL_PAGES))
                 ->mapWithKeys(fn (string $page) => [$page => Setting::legalPage($page)])
                 ->all(),
+            'live' => Setting::live() + [
+                // What is saved, not what it is cut down to while *Show maps* is off.
+                'live_saved' => Setting::get(Setting::MAPS_LIVE) === '1',
+                'arrived_saved' => Setting::get(Setting::MAPS_ARRIVED) === '1',
+            ],
             'maps' => Setting::maps() + [
                 // What is typed, not what it falls back to: an empty box means "the built-in map".
                 'style_saved' => (string) Setting::get(Setting::MAPS_STYLE),
@@ -119,6 +124,13 @@ class SettingController extends Controller implements HasMiddleware
             'maps_enabled' => ['sometimes', 'boolean'],
             'maps_public_tracking' => ['sometimes', 'boolean'],
             'maps_style' => ['sometimes', 'nullable', 'string', 'max:300', 'url:https'],
+            // Live position: the switches, how often the phone reports (seconds), who may see it and how long it is kept.
+            'maps_live' => ['sometimes', 'boolean'],
+            'maps_live_public' => ['sometimes', 'boolean'],
+            'maps_arrived' => ['sometimes', 'boolean'],
+            'maps_live_interval' => ['sometimes', 'integer', 'between:30,300'],
+            'maps_live_audience' => ['sometimes', Rule::in(array_keys(Setting::LIVE_AUDIENCES))],
+            'maps_live_keep_days' => ['sometimes', 'integer', 'between:0,90'],
             'maps_center_lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:maps_center_lng'],
             'maps_center_lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:maps_center_lat'],
             // The public support page (GET /support): a Markdown help text (empty = the built-in one)
@@ -148,6 +160,10 @@ class SettingController extends Controller implements HasMiddleware
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
             'maps_style.url' => 'The map style must be a web address that starts with https://.',
             'maps_style.max' => 'The map style address can have at most :max characters.',
+            'maps_live_interval.between' => 'The live position is sent every 30 to 300 seconds.',
+            'maps_live_interval.integer' => 'The live position interval is a whole number of seconds.',
+            'maps_live_keep_days.between' => 'The live trail is kept for 0 to 90 days.',
+            'maps_live_keep_days.integer' => 'The live trail days are a whole number.',
             'maps_center_lat.between' => 'The map centre latitude is between -90 and 90.',
             'maps_center_lng.between' => 'The map centre longitude is between -180 and 180.',
             'maps_center_lat.required_with' => 'Give both the latitude and the longitude of the map centre, or leave both empty.',
@@ -230,6 +246,18 @@ class SettingController extends Controller implements HasMiddleware
             foreach (['maps_enabled' => Setting::MAPS_ENABLED, 'maps_public_tracking' => Setting::MAPS_PUBLIC_TRACKING] as $field => $key) {
                 if ($request->has($field)) {
                     Setting::set($key, $request->boolean($field) ? '1' : '0');
+                }
+            }
+
+            foreach (['maps_live' => Setting::MAPS_LIVE, 'maps_live_public' => Setting::MAPS_LIVE_PUBLIC, 'maps_arrived' => Setting::MAPS_ARRIVED] as $field => $key) {
+                if ($request->has($field)) {
+                    Setting::set($key, $request->boolean($field) ? '1' : '0');
+                }
+            }
+
+            foreach (['maps_live_interval' => Setting::MAPS_LIVE_INTERVAL, 'maps_live_audience' => Setting::MAPS_LIVE_AUDIENCE, 'maps_live_keep_days' => Setting::MAPS_LIVE_KEEP_DAYS] as $field => $key) {
+                if (array_key_exists($field, $validated)) {
+                    Setting::set($key, (string) $validated[$field]);
                 }
             }
 

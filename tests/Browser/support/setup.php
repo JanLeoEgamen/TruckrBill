@@ -165,7 +165,29 @@ foreach (['MAP1' => ['Pinned Store One', 14.5500000, 121.0500000], 'MAP2' => ['P
     ]);
 }
 
+// A driver who can sign in, with a truck on the road and one pinned store (live-position.spec.js). Its own depot and
+// company, so that no other spec's trip, driver list or map changes.
+$liveCompany = DB::table('truckers')->insertGetId(['code' => 'LIV', 'company_name' => 'Live Trucking']);
+$liveLink = str_repeat('m', 40);
+DB::table('driver_links')->insert(['trucker_id' => $liveCompany, 'token' => $liveLink, 'created_at' => now(), 'updated_at' => now()]);
+$liveDriver = DB::table('drivers')->insertGetId(['code' => 'LIV-D01', 'trucker_id' => $liveCompany, 'name' => 'Lito Livecruz', 'role' => 'Driver']);
+App\Models\DriverPass::setPin($liveDriver, '4829');
+$liveDepot = DB::table('depots')->insertGetId(['name' => 'LIVE DEPOT', 'latitude' => 14.2300000, 'longitude' => 121.1300000, 'geo_source' => 'manual']);
+$liveTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => $liveDepot, 'driver_id' => $liveDriver,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'LIV 7000', 'trucker_id' => $liveCompany, 'truck_type_id' => $type]),
+    'trucker_id' => $liveCompany, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $liveTrip, 'depot_id' => $liveDepot, 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'LIV1', 'name' => 'Live Store One', 'latitude' => 14.5500000, 'longitude' => 121.0500000, 'geo_source' => 'manual']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
+    'liveTrip' => $liveTrip,
+    'liveLink' => $liveLink,
     'trip' => $trip,
     'mapTrip' => $mapTrip,
     'mapShare' => $mapShare,

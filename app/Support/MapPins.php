@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Trip;
+use App\Models\TripPosition;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 
@@ -116,7 +117,25 @@ class MapPins
             ? ['name' => (string) $trip->depot_name, 'lat' => round((float) $trip->depot_latitude, 6), 'lng' => round((float) $trip->depot_longitude, 6)]
             : null;
 
-        return ['stops' => $pins, 'depot' => $depot, 'missing' => $missing];
+        return ['stops' => $pins, 'depot' => $depot, 'missing' => $missing, 'truck' => null, 'trail' => []];
+    }
+
+    // Adds where the truck is (`truck`: only while the trip is on the road) and the points it drove (`trail`, only for
+    // a viewer who may see the route). $rough is for strangers on the tracking link: the place is rounded to about 100
+    // metres and there is no trail. Call it only when Setting::live() and the viewer's audience allow it.
+    public static function withLive(array $pins, object $trip, bool $trail, bool $rough = false): array
+    {
+        $latest = $trip->status === 'dispatched' ? TripPosition::latest((int) $trip->id) : null;
+        $places = $rough ? 3 : 6;
+
+        $pins['truck'] = $latest ? [
+            'lat' => round((float) $latest->latitude, $places),
+            'lng' => round((float) $latest->longitude, $places),
+            'at' => \Illuminate\Support\Carbon::parse($latest->recorded_at)->toIso8601String(),
+        ] : null;
+        $pins['trail'] = $trail && ! $rough ? TripPosition::trail((int) $trip->id) : [];
+
+        return $pins;
     }
 
     // What the map of the waiting stops is given: ['stores' => [one pin per store and depot], 'missing' => stores without a pin].

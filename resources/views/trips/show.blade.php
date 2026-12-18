@@ -227,6 +227,14 @@
                                 @endif
                                 <span>{{ __('Code') }} {{ $stop->store_code }}</span>
                             </p>
+                            @if ($arrivals && $stop->arrived_at)
+                                <p class="mt-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                                    {{ __('Driver arrived :time', ['time' => \Illuminate\Support\Carbon::parse($stop->arrived_at)->format('g:i A')]) }}
+                                    @if (\App\Support\MapPins::valid($stop->arrived_latitude, $stop->arrived_longitude))
+                                        &middot; <a href="https://www.google.com/maps/search/?api=1&amp;query={{ round((float) $stop->arrived_latitude, 6) }},{{ round((float) $stop->arrived_longitude, 6) }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">{{ __('where') }}</a>
+                                    @endif
+                                </p>
+                            @endif
                         </div>
 
                         {{-- With a Remove button they sit side by side, so the row stays low. --}}
@@ -318,9 +326,9 @@
         </x-work.card>
 
         {{-- Where the stores are (MapPins::forTrip). Nothing is drawn for a trip whose stores have no pin yet. --}}
-        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['missing']))
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl || $mapPins['missing']))
             <x-work.card :title="__('Map')">
-                <x-trip-map :pins="$mapPins" :maps="$maps" />
+                <x-trip-map :pins="$mapPins" :maps="$maps" :live-url="$liveUrl" :live-every="$liveEvery" />
             </x-work.card>
         @endif
 
@@ -435,7 +443,7 @@
 
     @push('scripts')
         <x-page-module name="trip" />
-        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot']))
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl))
             <x-page-module name="trip-map" />
         @endif
     @endpush

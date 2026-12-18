@@ -125,6 +125,21 @@ class Setting
 
     public const MAPS_CENTER_LNG = 'maps.center_lng';
 
+    // Live position (see Setting::live()): the driver's phone reports where the truck is while its trip is on the road.
+    public const MAPS_LIVE = 'maps.live';
+
+    public const MAPS_LIVE_INTERVAL = 'maps.live_interval';
+
+    public const MAPS_LIVE_AUDIENCE = 'maps.live_audience';
+
+    public const MAPS_LIVE_PUBLIC = 'maps.live_public';
+
+    public const MAPS_LIVE_KEEP_DAYS = 'maps.live_keep_days';
+
+    public const MAPS_ARRIVED = 'maps.arrived';
+
+    public const LIVE_AUDIENCES = ['staff' => 'Staff only', 'company' => 'Staff and the trucker\'s own company'];
+
     public const WEEKDAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
 
     public const DEFAULTS = [
@@ -157,6 +172,13 @@ class Setting
         self::MAPS_STYLE => '',
         self::MAPS_CENTER_LAT => '',
         self::MAPS_CENTER_LNG => '',
+        // Recording where people are is opt in: all off until an admin turns it on.
+        self::MAPS_LIVE => '0',
+        self::MAPS_LIVE_INTERVAL => '60',
+        self::MAPS_LIVE_AUDIENCE => 'staff',
+        self::MAPS_LIVE_PUBLIC => '0',
+        self::MAPS_LIVE_KEEP_DAYS => '7',
+        self::MAPS_ARRIVED => '0',
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',
@@ -425,6 +447,26 @@ class Setting
             'lng' => $centered ? (float) $lng : (float) $fallback['lng'],
             // A custom centre is a place a person looked at, so it is closer than the whole country.
             'zoom' => $centered ? 8 : (int) $fallback['zoom'],
+        ];
+    }
+
+    // Live position and the "I arrived" button: ['enabled', 'interval' (seconds), 'audience', 'public', 'keep' (days, 0 = only the latest
+    // point), 'arrived']. Both are part of the maps, so with *Show maps* off they are off too (off means off: no button, no
+    // point accepted). A bad saved value reads as its default.
+    public static function live(): array
+    {
+        $maps = self::get(self::MAPS_ENABLED) === '1';
+        $interval = self::get(self::MAPS_LIVE_INTERVAL);
+        $keep = self::get(self::MAPS_LIVE_KEEP_DAYS);
+        $audience = (string) self::get(self::MAPS_LIVE_AUDIENCE);
+
+        return [
+            'enabled' => $maps && self::get(self::MAPS_LIVE) === '1',
+            'interval' => is_numeric($interval) ? max(30, min(300, (int) $interval)) : 60,
+            'audience' => isset(self::LIVE_AUDIENCES[$audience]) ? $audience : 'staff',
+            'public' => self::get(self::MAPS_LIVE_PUBLIC) === '1',
+            'keep' => is_numeric($keep) ? max(0, min(90, (int) $keep)) : 7,
+            'arrived' => $maps && self::get(self::MAPS_ARRIVED) === '1',
         ];
     }
 

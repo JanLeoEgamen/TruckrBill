@@ -17,7 +17,9 @@
         <meta name="robots" content="noindex, nofollow">
         <meta name="referrer" content="no-referrer">
         {{-- A trip changes while the truck is out: the page keeps itself up to date. --}}
-        <meta http-equiv="refresh" content="120">
+        @unless ($live['enabled'])
+            <meta http-equiv="refresh" content="120">
+        @endunless
     </x-slot>
 
     <section class="animate-fade-up relative overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-card-lift sm:p-8">
@@ -26,6 +28,10 @@
         <h1 class="relative mt-1 text-3xl font-bold tracking-tight">{{ __('Hi, :name', ['name' => $name]) }}</h1>
         <p class="relative mt-1 text-sm text-white/75">{{ trans_choice(':count trip coming up|:count trips coming up', $next->count()) }}</p>
     </section>
+
+    @if ($notice)
+        <p role="status" class="mt-4 rounded-2xl bg-amber-100 p-3 text-sm font-semibold text-amber-900">{{ $notice }}</p>
+    @endif
 
     @foreach ([[$next, __('Coming up'), false], [$done, __('Completed lately'), true]] as [$list, $heading, $past])
         @continue($past && $list->isEmpty())
@@ -53,6 +59,23 @@
                         @endforeach
                     </ul>
 
+                    @if ($trip->live)
+                        {{-- Start driving (resources/js/pages/driver-live.js). Pressing it is the driver's consent: nothing is sent before. --}}
+                        <div data-live-trip="{{ $trip->id }}" data-url="{{ route('driver.position', $trip->id) }}" data-every="{{ $live['interval'] }}" data-token="{{ csrf_token() }}"
+                             data-on="{{ __('Sharing your location. Last sent :time.') }}" data-waiting="{{ __('Sharing your location. Waiting for the first fix...') }}"
+                             data-denied="{{ __('Location is blocked. Allow it for this page in your phone settings, then press Start driving.') }}"
+                             data-unavailable="{{ __('This phone cannot share its location.') }}" data-lost="{{ __('No signal. Still trying.') }}"
+                             data-ended="{{ __('Sharing stopped.') }}"
+                             class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-3 dark:border-gray-600 dark:bg-gray-700">
+                            <p class="text-sm text-gray-700 dark:text-gray-200">{{ __('While you drive, your location is shared with dispatch. It stops when you press Stop, or when the trip is closed. Keep this page open with the screen on.') }}</p>
+                            <p data-live-status role="status" class="mt-2 hidden text-sm font-semibold text-indigo-800 dark:text-indigo-200"></p>
+                            <div class="mt-2">
+                                <x-work.button type="button" data-live-start>{{ __('Start driving') }}</x-work.button>
+                                <x-work.button type="button" variant="secondary" class="hidden" data-live-stop>{{ __('Stop') }}</x-work.button>
+                            </div>
+                        </div>
+                    @endif
+
                     @if ($trip->status === 'cancelled')
                         <p class="mt-3 rounded-2xl bg-amber-100 p-3 text-sm font-semibold text-amber-900">{{ __('This trip was cancelled. Do not go.') }}</p>
                     @elseif ($trip->stops->isNotEmpty())
@@ -71,7 +94,18 @@
                                             <p class="text-sm text-gray-600 dark:text-gray-300">{{ $stop->address }}</p>
                                         @endif
                                         <p class="text-sm text-gray-500 dark:text-gray-400">{{ $stop->place }}</p>
+                                        @if ($stop->arrivedAt && ! $stop->result)
+                                            <p class="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{{ __('You arrived at :time', ['time' => \Illuminate\Support\Carbon::parse($stop->arrivedAt)->format('g:i A')]) }}</p>
+                                        @endif
                                         <div class="mt-1 flex flex-wrap items-center gap-2">
+                                            @if ($stop->canArrive)
+                                                <form method="POST" action="{{ route('driver.arrived', $stop->id) }}" data-arrive>
+                                                    @csrf
+                                                    <input type="hidden" name="latitude">
+                                                    <input type="hidden" name="longitude">
+                                                    <x-work.button variant="secondary">{{ __('I arrived') }}</x-work.button>
+                                                </form>
+                                            @endif
                                             @if ($stop->result)
                                                 <x-work.status :status="$stop->result" :label="$stop->result === 'served' ? 'Delivered' : 'Not delivered'" />
                                             @endif
@@ -87,6 +121,14 @@
             @endforeach
         </div>
     @endforeach
+
+    @if ($live['enabled'] || $live['arrived'])
+        {{-- With live position on, the script refreshes the page (not a meta tag), so it can keep sharing. --}}
+        @if ($live['enabled'])
+            <span data-live-refresh hidden></span>
+        @endif
+        <x-page-module name="driver-live" />
+    @endif
 
     <form method="POST" action="{{ route('driver.sign-out') }}" class="mt-8 text-center">
         @csrf

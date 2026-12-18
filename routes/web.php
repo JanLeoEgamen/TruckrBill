@@ -59,6 +59,9 @@ Route::get('/driver-login/{token}', [DriverPassController::class, 'show'])
 Route::post('/driver-login/{token}', [DriverPassController::class, 'signIn'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,5,driver-pin')->name('driver.sign-in');
 Route::get('/driver', [DriverPassController::class, 'trips'])->middleware('throttle:60,1,driver-page')->name('driver.trips');
+// The live position of the truck and "I arrived": the driver's phone, by the same cookie. Both refuse unless System Configuration -> Maps allows them.
+Route::post('/driver/trips/{id}/position', [DriverPassController::class, 'position'])->whereNumber('id')->middleware('throttle:60,1,driver-live')->name('driver.position');
+Route::post('/driver/stops/{id}/arrived', [DriverPassController::class, 'arrive'])->whereNumber('id')->middleware('throttle:30,1,driver-live')->name('driver.arrived');
 Route::post('/driver/sign-out', [DriverPassController::class, 'signOut'])->middleware('throttle:20,1,driver-page')->name('driver.sign-out');
 
 Route::get('/dashboard', DashboardController::class)
@@ -160,6 +163,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::prefix('/trips/{id}')->whereNumber('id')->name('trips.')->group(function () {
         Route::get('/', [TripController::class, 'show'])->name('show');
         Route::get('/signature', [TripController::class, 'signature'])->name('signature');
+        // Where the truck is now and the route it drove: the trip page's map polls it while the trip is on the road.
+        Route::get('/position', [TripController::class, 'position'])->name('position');
         Route::post('/confirm', [TripController::class, 'confirm'])->name('confirm');
         Route::post('/decline', [TripController::class, 'decline'])->name('decline');
         Route::post('/ask-rate', [TripController::class, 'askRate'])->name('ask-rate');
