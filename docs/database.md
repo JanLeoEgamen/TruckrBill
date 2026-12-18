@@ -14,6 +14,7 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 - `2026_12_11_000005_add_money_dashboard_permissions` is data only: it gives `view dashboard-money` and `view dashboard-pipeline` to every role that already has `approve-final bills`.
 - `2026_12_11_000006_add_trend_dashboard_permissions` is data only: the same for `view dashboard-trend` and `view dashboard-delivery`.
 - `2026_12_11_000008_add_trucker_dashboard_permission` is data only: the same for `view dashboard-truckers`.
+- `2026_12_18_000004_add_trucker_to_invitations` adds `invitations.trucker_id` (nullable): an invite sent from a trucker's Accounts page carries the company.
 - `2026_12_14_000012_add_crew_pay_permission` is data only: it gives `view crew-pay` to every role that has `upload trips`, `approve-final bills` or `process bills`.
 - `2026_12_16_000002_add_trip_share_token` adds `trips.share_token`; `2026_12_16_000003_add_share_trips_permission` is data only: it gives `share trips` to every role that has `manage trips` or `upload trips`.
 - `2026_12_17_000001_add_manage_drivers_permission` is data only: it gives `manage drivers` to every role that has `confirm trips`.
@@ -28,7 +29,7 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 |---|---|
 | `users` | `id`, `first_name`, `last_name` (default `''`; there is **no `name` column**: read the `$user->name` accessor, and `User::fullNameSql($alias)` in query builder selects), `email` (unique, **soft deleted rows included**: Google sign-in must look with `withTrashed()`), `google_id?` (unique; Google's stable `sub`), `email_verified_at?`, `profile_completed_at?` (null = a Google sign-up that has not finished `/complete-profile`), `password`, `remember_token`, timestamps, `deleted_at`. |
 | `password_reset_tokens`, `sessions` | Created with `users`. Sessions are **files** by default (`SESSION_DRIVER=file`); the table exists for `SESSION_DRIVER=database`. |
-| `invitations` | Pending email invites (`Invitation` model): `invitation_id`, `email` (unique), `token_hash` (SHA-256, unique: reading the table gives no usable link), `role_id` → roles (cascade), `invited_by` → users (cascade), `expires_at`. **No soft delete, no timestamps**: a used or cancelled invite is deleted. |
+| `invitations` | Pending email invites (`Invitation` model): `invitation_id`, `email` (unique), `token_hash` (SHA-256, unique: reading the table gives no usable link), `role_id` → roles (cascade), `trucker_id` → truckers (nullable, cascade: the company an invite from a trucker's Accounts page signs the new account into), `invited_by` → users (cascade), `expires_at`. **No soft delete, no timestamps**: a used or cancelled invite is deleted. |
 | `permissions`, `roles`, `model_has_permissions`, `model_has_roles`, `role_has_permissions` | Spatie. Role/permission rows are written via the query builder; the `PermissionRegistrar` cache must be forgotten after direct writes (`User::giveCustomerRole()` and the Role model do). |
 
 ### Infrastructure

@@ -107,6 +107,78 @@ class MasterlistTest extends TestCase
         $this->get(route('truckers.accounts', $this->truckerId))->assertForbidden();
         $this->post(route('truckers.accounts.store', $this->truckerId))->assertForbidden();
         $this->delete(route('truckers.accounts.destroy', [$this->truckerId, 1]))->assertForbidden();
+        $this->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
+
+        // Linking an account is not the same as being allowed to create one.
+        $this->actingAs($this->userWith('view masterlists', 'edit users'))
+            ->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
+    }
+
+    // The dropdown offers the addresses kept for the company, minus those that already have an account.
+    public function test_the_invite_form_offers_the_saved_emails_of_the_company(): void
+    {
+        $this->seed(BusinessRoleSeeder::class);
+        DB::table('truckers')->where('id', $this->truckerId)->update(['contact_name' => 'Joy Cruz', 'contact_email' => 'Joy@Truck.test']);
+        $driver = fn (string $code, string $name, ?string $email, int $trucker) => DB::table('drivers')->insert([
+            'code' => $code, 'name' => $name, 'trucker_id' => $trucker, 'role' => 'Driver', 'email' => $email, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Co', 'created_at' => now(), 'updated_at' => now()]);
+        $driver('D1', 'Ben Reyes', 'ben@truck.test', $this->truckerId);
+        $driver('D2', 'Has Account', 'has@truck.test', $this->truckerId);
+        $driver('D3', 'No Email', null, $this->truckerId);
+        $driver('D4', 'Someone Else', 'else@other.test', $other);
+        User::factory()->create(['email' => 'has@truck.test']);
+
+        $this->actingAs($this->superAdmin())->get(route('truckers.accounts', $this->truckerId))
+            ->assertOk()
+            ->assertSee('Send invite')
+            ->assertSee('joy@truck.test')
+            ->assertSee('ben@truck.test')
+            ->assertDontSee('has@truck.test')
+            ->assertDontSee('else@other.test');
+
+        // Someone who may link accounts but not create users is not shown the form.
+        $this->actingAs($this->userWith('view masterlists', 'edit users'))->get(route('truckers.accounts', $this->truckerId))
+            ->assertOk()->assertDontSee('Send invite');
+    }
+
+    public function test_an_invited_person_signs_in_for_the_company_after_registering(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(BusinessRoleSeeder::class);
+
+        $this->actingAs($this->superAdmin())
+            ->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'New.Driver@Truck.test'])
+            ->assertSessionHasNoErrors();
+
+        $mail = \Illuminate\Support\Facades\Mail::sent(\App\Mail\InvitationMail::class)->last();
+        $this->assertNotNull($mail);
+        parse_str(parse_url($mail->link, PHP_URL_QUERY), $query);
+        auth()->logout();
+
+        $this->post(route('register'), [
+            'invite_token' => $query['invite'], 'first_name' => 'New', 'last_name' => 'Driver',
+            'email' => 'new.driver@truck.test', 'password' => 'Passw0rd!', 'password_confirmation' => 'Passw0rd!',
+        ])->assertSessionHasNoErrors();
+
+        $person = User::where('email', 'new.driver@truck.test')->firstOrFail();
+        $this->assertTrue($person->hasRole(Role::TRUCKER));
+        $this->assertEquals($this->truckerId, $person->trucker_id);
+    }
+
+    public function test_an_invite_for_an_existing_account_is_refused(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(BusinessRoleSeeder::class);
+        User::factory()->create(['email' => 'taken@truck.test']);
+
+        $this->actingAs($this->superAdmin())
+            ->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'taken@truck.test'])
+            ->assertSessionHasErrors('email');
+        $this->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'not an email'])->assertSessionHasErrors('email');
+
+        $this->assertSame(0, DB::table('invitations')->count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
     }
 
     public function test_a_trucker_account_can_be_linked_and_unlinked(): void

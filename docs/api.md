@@ -295,6 +295,7 @@ Salary matrix columns: From (depot), Truck type, To (required), Driver pay per t
 |---|---|
 | `` `GET /truckers/{id}/accounts` `` | The accounts that sign in for this company (outside or internal). |
 | `` `POST /truckers/{id}/accounts` `` | `user_id`: an account with the *Trucker* role that has no company yet. |
+| `` `POST /truckers/{id}/accounts/invite` `` | `create users`. `email` (a valid address; lower-cased). Sends a one-time sign-up link with the *Trucker* role **and this company** (`invitations.trucker_id`): the person who registers through it signs in for the company at once. **422** on `email` when the address already has an account (deleted ones too) or the sender may not give the *Trucker* role (`AccessGuard`). The page's dropdown suggests the company's contact email and its drivers' and crew's emails, but any address may be typed. |
 | `` `DELETE /truckers/{id}/accounts/{user}` `` | Unlink. |
 
 ## Account, auth and public pages

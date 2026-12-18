@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Masterlists;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendInvitations;
+use App\Models\Invitation;
 use App\Models\Masterlist;
 use App\Models\Role;
 use App\Models\User;
@@ -18,10 +20,14 @@ class TruckerAccountController extends Controller implements HasMiddleware
 {
     public static function middleware(): array
     {
-        return [new Middleware('permission:edit users')];
+        return [
+            new Middleware('permission:edit users'),
+            // An invite creates a way to sign in, so it needs what the Users page asks for it.
+            new Middleware('permission:create users', only: ['invite']),
+        ];
     }
 
-    public function index($id)
+    public function index(Request $request, $id)
     {
         $trucker = $this->trucker((int) $id);
 
@@ -31,7 +37,64 @@ class TruckerAccountController extends Controller implements HasMiddleware
         // Offered: accounts with the Trucker role that belong to no company yet.
         $free = $this->freeAccounts()->orderBy('first_name')->get();
 
-        return view('masterlists.accounts', compact('trucker', 'accounts', 'free'));
+        // Only someone who may send invites is shown the form.
+        $emails = $request->user()->can('create users') ? $this->knownEmails($trucker) : [];
+
+        return view('masterlists.accounts', compact('trucker', 'accounts', 'free', 'emails'));
+    }
+
+    // Email a one-time sign-up link that gives the Trucker role and this company. The account is
+    // made when the person registers (Invitation::linkCompany), like any invite from Users.
+    public function invite(Request $request, $id)
+    {
+        $trucker = $this->trucker((int) $id);
+        $request->merge(['email' => is_string($request->input('email')) ? strtolower(trim($request->input('email'))) : $request->input('email')]);
+        $validated = $request->validate(['email' => ['required', 'string', 'email', 'max:255']]);
+        $email = $validated['email'];
+
+        $roleId = (int) Role::query()->where('name', Role::TRUCKER)->value('id');
+
+        // The same check the Users page makes: nobody gives a role whose access they lack.
+        if (! $roleId || ! AccessGuard::for($request->user())->coversRole($roleId)) {
+            return back()->withInput()->withErrors(['email' => 'You cannot invite someone with the Trucker role.']);
+        }
+
+        if (User::takenEmails([$email]) !== []) {
+            return back()->withInput()->withErrors(['email' => $email . ' already has an account (or a deleted one). Link it below instead.']);
+        }
+
+        $link = route('register', ['invite' => Invitation::issue([$email], $roleId, (int) $request->user()->id, (int) $trucker->id)[$email]]);
+
+        SendInvitations::dispatch([$email => $link], $request->user()->name, Role::TRUCKER);
+
+        return back()->with('success', 'Invite sent to ' . $email . '. They sign in for ' . $trucker->company_name . ' once they register.');
+    }
+
+    // The addresses already kept for this company: its contact and its drivers and crew. They are
+    // only suggestions (the person typing may still enter another); an address that already has an
+    // account is left out, and one that was invited and has not registered is marked.
+    private function knownEmails(object $trucker): array
+    {
+        $known = [];
+
+        if (filled($trucker->contact_email)) {
+            $known[] = ['email' => $trucker->contact_email, 'name' => $trucker->contact_name ?: $trucker->company_name, 'note' => 'Company contact'];
+        }
+
+        foreach (DB::table('drivers')->whereNull('deleted_at')->where('trucker_id', $trucker->id)
+            ->whereNotNull('email')->where('email', '!=', '')->orderBy('name')->get(['name', 'role', 'email']) as $driver) {
+            $known[] = ['email' => $driver->email, 'name' => $driver->name, 'note' => $driver->role];
+        }
+
+        $known = collect($known)->unique(fn (array $row) => strtolower($row['email']))->values();
+        $taken = array_flip(User::takenEmails($known->map(fn (array $row) => strtolower($row['email']))->all()));
+        $pending = array_flip(Invitation::pending()->pluck('email')->map(fn ($email) => strtolower($email))->all());
+
+        return $known
+            ->reject(fn (array $row) => isset($taken[strtolower($row['email'])]))
+            ->map(fn (array $row) => ['email' => strtolower($row['email']), 'name' => $row['name'], 'note' => $row['note'], 'pending' => isset($pending[strtolower($row['email'])])])
+            ->values()
+            ->all();
     }
 
     public function store(Request $request, $id)

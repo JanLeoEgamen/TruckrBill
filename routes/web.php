@@ -142,6 +142,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     // Which accounts sign in for a trucking company. Permission: edit users.
     Route::get('/truckers/{id}/accounts', [TruckerAccountController::class, 'index'])->whereNumber('id')->name('truckers.accounts');
     Route::post('/truckers/{id}/accounts', [TruckerAccountController::class, 'store'])->whereNumber('id')->name('truckers.accounts.store');
+    Route::post('/truckers/{id}/accounts/invite', [TruckerAccountController::class, 'invite'])->whereNumber('id')->name('truckers.accounts.invite');
     Route::delete('/truckers/{id}/accounts/{user}', [TruckerAccountController::class, 'destroy'])->whereNumber(['id', 'user'])->name('truckers.accounts.destroy');
 
     // Upload the delivery schedule. Permission: upload trips.

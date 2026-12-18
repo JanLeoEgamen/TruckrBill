@@ -42,9 +42,25 @@
             </ul>
         @endif
 
+        @can('create users')
+            <x-work.card :title="__('Invite someone')">
+                <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">
+                    {{ __('Pick an address saved for this company (its contact, drivers and crew) or type another. They get an email with a sign-up link, and sign in for :company as soon as they register.', ['company' => $trucker->company_name]) }}
+                </p>
+                <form method="POST" action="{{ route('truckers.accounts.invite', $trucker->id) }}" class="flex flex-wrap gap-2">
+                    @csrf
+                    <div class="min-w-0 flex-1">
+                        <label for="invite-email" class="sr-only">{{ __('Email address') }}</label>
+                        <x-ui.email-picker id="invite-email" name="email" :items="$emails" :value="old('email', '')" />
+                    </div>
+                    <x-work.button>{{ __('Send invite') }}</x-work.button>
+                </form>
+            </x-work.card>
+        @endcan
+
         <x-work.card :title="__('Link an account')">
             <x-work.steps class="mb-4" :items="[
-                __('Add the person on the Users page, or invite them, with the Trucker role.'),
+                __('Add the person on the Users page with the Trucker role (or invite them above).'),
                 __('Pick them below and press Link.'),
                 __('They sign in and confirm trips and bills for this company.'),
             ]" />

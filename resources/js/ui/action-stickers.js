@@ -11,6 +11,9 @@
  *     does the same, and when nothing is left the whole corner goes. The way in is the landing of each sticker;
  *   - when a sticker is new, or its count went up, the corner opens by itself and that sticker wiggles; the first
  *     answer of a page load never does (what was already there is not news);
+ *   - it rests a little faint (so it never shouts over the page), goes fainter still while the person is busy
+ *     with the page (scrolling, or typing in a field), and is fully there when pointed at, when it is picked up,
+ *     for a few seconds after it appears and when new work arrives;
  *   - the horn is the handle: drag it anywhere (a finger too); the place is kept in this browser and
  *     always kept on screen. A click folds the list into the horn with the total, a click again opens it
  *     (remembered too). Arrow keys move it when it has focus (Shift = bigger steps);
@@ -75,7 +78,7 @@ const readPosition = () => {
     try {
         const saved = JSON.parse(localStorage.getItem(POSITION_KEY) ?? 'null');
 
-        return saved && Number.isFinite(saved.x) && Number.isFinite(saved.y) ? saved : null;
+        return saved && Number.isFinite(saved.fx) && Number.isFinite(saved.fy) ? saved : null;
     } catch (error) {
         return null;
     }
@@ -90,6 +93,10 @@ const writePosition = (position) => {
 };
 // More than this and the rest is a "+N more" link, so the corner never covers the page.
 const MAX_SHOWN = 5;
+// How long the page must be still (no scrolling, no field in use) before the corner comes forward again.
+const CALM_MS = 900;
+// How long new work keeps the corner forward while the person is still busy.
+const ALERT_MS = 4000;
 // How long the way out of a sticker (or of the whole corner) takes: `sticker-leave` in app.css.
 const LEAVE_MS = 260;
 
@@ -305,6 +312,8 @@ const start = () => {
             // The horn pops in.
             root.classList.add('is-entering');
             setTimeout(() => root.classList.remove('is-entering'), 600);
+            // Shown in full for a few seconds, so it is seen before it settles down.
+            noticeWork();
         }
     };
 
@@ -364,6 +373,7 @@ const start = () => {
                 // Something needs the person: open the corner and make the button hard to miss.
                 folded = false;
                 wiggle(toggle);
+                noticeWork();
             }
 
             applyFolded();
@@ -423,74 +433,64 @@ const start = () => {
     };
 
     // ---- Moving the horn -------------------------------------------------------------------------------------
-    // The place is kept as a distance from the nearest side (left or right, top or bottom), so a resized window or
-    // a sidebar that folds never leaves it off screen, and the stickers open towards the middle of the page.
+    // The corner IS the horn: a fixed box of its size, placed with `left` and `top` only (nothing is measured from the
+    // right or bottom edge, so the page's scrollbar cannot nudge it). The list hangs off it: above it, or below when
+    // the horn is in the upper half, and lined up to its right edge when the horn is in the right half. The place is
+    // kept as a share of the room there is, so a resized window or a sidebar that folds keeps it on screen.
     let dragged = false;
+    let moved = null;
+    // The last place, as { fx, fy } (0 to 1 across the free room).
+    let where = null;
 
-    const place = (position) => {
-        const style = root.style;
-        const right = position.x > 0.5;
-        // The upper half is anchored by its top edge, the lower half by its bottom edge (the corner's default).
-        const top = position.y <= 0.5;
-
-        // x / y: where the horn's centre is, as a share of the window; dx / dy: its distance from the side it is
-        // anchored to (the right edge when x > 0.5, the bottom edge when y > 0.5).
-        style.left = right ? 'auto' : position.dx + 'px';
-        style.right = right ? position.dx + 'px' : 'auto';
-        style.top = top ? position.dy + 'px' : 'auto';
-        style.bottom = top ? 'auto' : position.dy + 'px';
-
-        root.classList.toggle('is-right', right);
-        root.classList.toggle('is-top', top);
-    };
-
-    // The room a fixed element is placed in. NOT window.innerWidth: that counts the page's scrollbar, `right` does
-    // not, so a horn kept from the right edge would slip left by the scrollbar's width at every placing.
-    const viewWidth = () => document.documentElement.clientWidth;
+    // The room a fixed box can use. html's own box is what is left of the window when the page has a scrollbar.
+    const viewWidth = () => Math.min(document.documentElement.clientWidth, document.documentElement.getBoundingClientRect().width || Infinity);
     const viewHeight = () => document.documentElement.clientHeight;
+    const hornSize = () => root.offsetWidth || 56;
 
     // Keeps the horn inside the window, whatever it was told.
-    const clamp = (left, top) => {
-        const size = toggle.offsetWidth || 56;
+    const clamp = (left, top) => [
+        Math.min(Math.max(left, EDGE_PX), Math.max(EDGE_PX, viewWidth() - hornSize() - EDGE_PX)),
+        Math.min(Math.max(top, EDGE_PX), Math.max(EDGE_PX, viewHeight() - hornSize() - EDGE_PX)),
+    ];
 
-        return [
-            Math.min(Math.max(left, EDGE_PX), Math.max(EDGE_PX, viewWidth() - size - EDGE_PX)),
-            Math.min(Math.max(top, EDGE_PX), Math.max(EDGE_PX, viewHeight() - size - EDGE_PX)),
-        ];
+    const room = () => [
+        Math.max(1, viewWidth() - hornSize() - 2 * EDGE_PX),
+        Math.max(1, viewHeight() - hornSize() - 2 * EDGE_PX),
+    ];
+
+    const place = (position) => {
+        const [roomX, roomY] = room();
+        const left = EDGE_PX + position.fx * roomX;
+        const top = EDGE_PX + position.fy * roomY;
+
+        root.style.left = left + 'px';
+        root.style.top = top + 'px';
+        root.style.right = 'auto';
+        root.style.bottom = 'auto';
+
+        // Which way the list opens: towards the middle of the page.
+        root.classList.toggle('is-right', left + hornSize() / 2 > viewWidth() / 2);
+        root.classList.toggle('is-top', top + hornSize() / 2 <= viewHeight() / 2);
     };
 
-    // The horn's top left corner on the screen -> a saved position, placed and kept.
+    // The horn's top left corner on the screen -> a saved place, put there and kept.
     const settle = (left, top, save = true) => {
-        const size = toggle.offsetWidth || 56;
         const [x, y] = clamp(left, top);
-        const centreX = x + size / 2;
-        const centreY = y + size / 2;
-        const position = {
-            x: centreX / viewWidth(),
-            y: centreY / viewHeight(),
-            dx: Math.round(centreX / viewWidth() > 0.5 ? viewWidth() - x - size : x),
-            dy: Math.round(centreY / viewHeight() > 0.5 ? viewHeight() - y - size : y),
-        };
+        const [roomX, roomY] = room();
 
-        place(position);
+        where = { fx: (x - EDGE_PX) / roomX, fy: (y - EDGE_PX) / roomY };
+        place(where);
 
         if (save) {
-            writePosition(position);
+            writePosition(where);
         }
     };
 
-    let moved = null;
-
-    // After the list changes size, a horn that was placed by hand may sit where the window no longer reaches.
+    // After a resize, or when the corner was hidden and is shown again: put it where it belongs for the room there is.
+    // The same place gives the same pixels, so this never nudges a horn that is fine.
     const keepOnScreen = () => {
-        if (moved && !root.classList.contains('hidden')) {
-            const box = toggle.getBoundingClientRect();
-            const [left, top] = clamp(box.left, box.top);
-
-            // Only when it really is off screen: a horn that is fine is left exactly where it is.
-            if (Math.abs(left - box.left) > 1 || Math.abs(top - box.top) > 1) {
-                settle(left, top, false);
-            }
+        if (where && !root.classList.contains('hidden')) {
+            place(where);
         }
     };
 
@@ -499,12 +499,15 @@ const start = () => {
             return;
         }
 
-        const box = toggle.getBoundingClientRect();
+        // Captured from the first moment: a quick drag leaves the button before any later capture could start, and
+        // the moves would then go to whatever is under the pointer.
+        toggle.setPointerCapture?.(event.pointerId);
+
+        const box = root.getBoundingClientRect();
         const originX = event.clientX;
         const originY = event.clientY;
         let moving = false;
         let listWasShown = false;
-        // Where the horn was last put while carried: the corner is only the horn then, so this is its own corner.
         let lastLeft = box.left;
         let lastTop = box.top;
 
@@ -517,10 +520,9 @@ const start = () => {
                 moving = true;
                 dragged = true;
                 root.classList.add('is-dragging');
-                // The list stays behind while the horn is carried: the corner is only the horn for now.
+                // The list stays behind while the horn is carried.
                 listWasShown = !list.classList.contains('hidden');
                 list.classList.add('hidden');
-                toggle.setPointerCapture?.(event.pointerId);
             }
 
             const [left, top] = clamp(box.left + next.clientX - originX, box.top + next.clientY - originY);
@@ -531,7 +533,6 @@ const start = () => {
             root.style.top = top + 'px';
             root.style.right = 'auto';
             root.style.bottom = 'auto';
-            root.classList.remove('is-right', 'is-top');
         };
 
         const finish = () => {
@@ -546,8 +547,6 @@ const start = () => {
             root.classList.remove('is-dragging');
             list.classList.toggle('hidden', !listWasShown);
 
-            // Where it was dropped, not where it is measured now: with the list back the corner is taller and the
-            // horn's box has moved with it.
             moved = true;
             settle(lastLeft, lastTop);
             // The click that ends this press is not a click on the horn.
@@ -580,7 +579,7 @@ const start = () => {
 
         event.preventDefault();
 
-        const box = toggle.getBoundingClientRect();
+        const box = root.getBoundingClientRect();
 
         moved = true;
         settle(box.left + delta[0], box.top + delta[1]);
@@ -592,8 +591,77 @@ const start = () => {
 
     if (saved) {
         moved = true;
+        where = saved;
         place(saved);
     }
+
+    // The place is only right once the corner is on screen and has its size: showCorner() calls keepOnScreen().
+    // ---- Fading while the person is busy ---------------------------------------------------------------
+    // Scrolling (any scrolling box, so a table or a drawer counts) or typing in a field: the corner fades so it
+    // does not sit on what they are reading. Pointing at it (or tabbing to it) brings it back, as does new work; a
+    // moment of calm does too.
+    let calm = null;
+    let alerted = false;
+
+    const fieldInUse = () => {
+        const active = document.activeElement;
+
+        return !!active && !root.contains(active) && active.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable="true"]');
+    };
+
+    const pointedAt = () => root.matches(':hover') || !!root.querySelector(':focus-visible');
+
+    const comeForward = () => root.classList.remove('is-receded');
+
+    const stepBack = () => {
+        if (!alerted && !pointedAt() && !root.classList.contains('is-dragging')) {
+            root.classList.add('is-receded');
+        }
+    };
+
+    const occupied = () => {
+        stepBack();
+        clearTimeout(calm);
+        calm = setTimeout(() => {
+            // Still typing: it stays back until the field is left.
+            if (!fieldInUse()) {
+                comeForward();
+            }
+        }, CALM_MS);
+    };
+
+    // New work: forward and noticed, and back again after a while if the person is still busy.
+    const noticeWork = () => {
+        comeForward();
+        alerted = true;
+        root.classList.add('is-alert');
+        clearTimeout(calm);
+        calm = setTimeout(() => {
+            alerted = false;
+            root.classList.remove('is-alert');
+
+            if (fieldInUse()) {
+                stepBack();
+            }
+        }, ALERT_MS);
+    };
+
+    // `true` catches the scroll of every box, not only the window's (scroll does not bubble).
+    document.addEventListener('scroll', occupied, { capture: true, passive: true });
+    document.addEventListener('focusin', () => {
+        if (fieldInUse()) {
+            occupied();
+        }
+    });
+    document.addEventListener('focusout', () => {
+        clearTimeout(calm);
+        calm = setTimeout(() => {
+            if (!fieldInUse()) {
+                comeForward();
+            }
+        }, CALM_MS);
+    });
+    root.addEventListener('pointerenter', comeForward);
 
     document.addEventListener('soft-nav:load', refreshSoon);
     document.addEventListener('notif-arrived', refreshSoon);

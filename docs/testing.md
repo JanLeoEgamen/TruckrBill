@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-18: 725 tests, FlexibleDateTest and MapsTest included)
+php artisan test                      # all (baseline 2026-12-18: 728 tests, FlexibleDateTest and MapsTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -34,6 +34,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | `unsaved-changes.spec.js` | the "Discard changes?" prompt on drawers, modals, forms and Settings: closing, leaving by link and Back, saved changes are not asked again |
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
 | `access-rules.spec.js` | the Roles and Users pages for a non Super Admin manager: locked permission chips with Select all / View only, the Customer name, hidden buttons, the offered roles |
+| `action-stickers.spec.js` | the floating horn: rests faint, fully there when pointed at, fainter while the page scrolls or a field is in use, a quick drag lands where it was dropped (also after a click and on the next page) |
 | `quick-links.spec.js` | the page search: typing a name and Enter opens the page; on a phone the top bar's icon opens it over the bar and Escape closes it; the list holds only the pages the person may open |
 | `sidebar.spec.js` | the circle in the menu collapses and expands the sidebar; the choice stays after a soft visit and a reload; a page that is not in the menu keeps the button; the highlight slides to the next page and the temporary pill is removed |
 | `pwa.spec.js` | the manifest is linked and every icon it names loads; the service worker takes control and, with the network off, shows the offline page, storing only `/offline` and `/build/*`; the *Install app* row of the account menu appears only after `beforeinstallprompt` and runs the prompt; the floating install banner of the landing page appears the same way, *Not now* keeps it away across a reload, and Install runs the prompt |
@@ -70,7 +71,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Reporting an incident with photos, who is told, resolve / reopen, another company's 404, refused reports keep no file, per-action 403s, the permission migration; charges from a report (waiting, billed, carried to the next bill, who may add and see them); the report's GL account (kept, shown, preselected in *Add charge*, ignored without `adjust bills`) | `IncidentTest` |
 | Our own trucks: upload confirmed and priced from the salary matrix, helpers and extras, the pay form and its permissions, the three *after close* settings (summary page, billed, only shown), the settings, the spreadsheet import, the separate *Internal truckers* list and its permissions | `InternalTruckingTest` |
 | GL accounts: add, edit, delete, the charge dropdown, the copy kept on a charge, 403 without `edit masterlists` | `GlAccountTest` |
-| The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, per-action 403s | `MasterlistTest` |
+| The master data lists, server paging and search, CRUD, in-use refusal, linking trucker accounts, inviting by email from a company's Accounts page (suggested addresses, sign-up links the company), per-action 403s | `MasterlistTest` |
 | **Platform smoke:** every page opens as a guest, a Super Admin and a Customer and answers what its gate says; every table feed answers; each staff page needs exactly its permission; the sidebar links only pages that exist | `PlatformSmokeTest` |
 | Full `DatabaseSeeder` (the owner from config becomes Super Admin; a random password is shown once when none is set; no developer account outside local / testing; an existing or deleted account with the owner's email is never touched or promoted; `PermissionSeeder` re-run keeps accounts' roles) | `DatabaseSeederTest` |
 | Rate history: the list holds one row per place at the price in effect (all rows and paged), deleting it brings back the one before; only real price changes, with who; every start date of the same place and no other; the import records who added and changed; `view masterlists` is enough, without it 403; in a browser `rate-history.spec.js` | `RateHistoryTest` |

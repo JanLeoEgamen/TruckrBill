@@ -4,6 +4,8 @@ A web app that runs a trucking process from delivery schedule to payment: schedu
 confirmation, dispatch and delivery, weekly billing, two approvals, invoice and payment. Built with Laravel 12
 on the platform shell of the Cucina ordering system. The process and business rules: [docs/plan.md](docs/plan.md).
 
+The formal requirements (SRS): [TruckrBill.md](TruckrBill.md) / [TruckrBill.pdf](TruckrBill.pdf).
+
 Start with [CLAUDE.md](CLAUDE.md) (commands, conventions, traps) and [docs/README.md](docs/README.md).
 
 ## Run it
@@ -20,6 +22,7 @@ php artisan schedule:work           # the weekly billing run
 php artisan test                    # PHPUnit
 npm run test:browser                # Playwright (an installed Chrome / Edge), throwaway database
 php scripts/harness.php             # docs drift check + tests
+node scripts/build-srs.mjs          # rebuild TruckrBill.pdf from TruckrBill.md (the SRS)
 ```
 
 Laravel's own documentation is at <https://laravel.com/docs>.
