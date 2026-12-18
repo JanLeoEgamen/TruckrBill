@@ -133,6 +133,7 @@ return [
         'bills.charges.store' => 'Added a charge to a bill',
         'bills.charges.destroy' => 'Removed a charge from a bill',
         'truckers.accounts.store' => 'Linked an account to a trucker',
+        'truckers.accounts.invite' => 'Invited someone to sign in for a trucker',
         'truckers.accounts.destroy' => 'Unlinked an account from a trucker',
         'truckers.store' => 'Added a trucker',
         'truckers.update' => 'Edited a trucker',

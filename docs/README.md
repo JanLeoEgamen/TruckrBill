@@ -13,4 +13,6 @@
 | [known-issues.md](known-issues.md) | Open gaps and roadmap | a gap is found or fixed |
 | [changelog.md](changelog.md) | Every feature / fix / error | **every change** |
 
+The formal requirements document is [../TruckrBill.md](../TruckrBill.md) (PDF: `../TruckrBill.pdf`, rebuilt with `node scripts/build-srs.mjs`). Update it when a business rule, role, workflow or quality target changes.
+
 Check sync: `php scripts/harness.php --docs`.

@@ -1674,17 +1674,21 @@ form[data-sending] .dropzone[data-picked]::after {
     animation: sticker-ring 2.4s ease-out infinite;
 }
 
-/* The corner can be dragged anywhere (ui/action-stickers.js): near the right edge its stickers line up to the
-   right of the wheel, near the top they open below it. */
-.action-stickers.is-right,
+/* The corner is only the horn and can be dragged anywhere (ui/action-stickers.js); the list hangs off it. It opens
+   upwards, or downwards when the horn is in the upper half, and lines up with the horn's right edge when the horn is
+   in the right half of the page. */
 .action-stickers.is-right [data-stickers-list] {
+    left: auto;
+    right: 0;
     align-items: flex-end;
 }
 
-.action-stickers.is-top {
-    flex-direction: column-reverse;
+.action-stickers.is-top [data-stickers-list] {
+    top: 100%;
+    bottom: auto;
+    margin-top: 0.75rem;
+    margin-bottom: 0;
 }
-
 /* The sticker itself: glossy like a die-cut vinyl one (a light edge on top, a shade underneath), and it squishes
    when pressed. `html` in front so these beat the utility classes of the button. */
 html .action-stickers-fab {
@@ -1748,6 +1752,29 @@ html .action-stickers-fab:active {
     --out-y: 18px;
 }
 
+/* How strong the corner is (ui/action-stickers.js). It rests a little faint so it never shouts over the page; fainter
+   still while the person scrolls or types (`is-receded`); fully there when pointed at, picked up, for a few seconds
+   after it appears and when new work arrives (`is-alert`). The later rules win. */
+.action-stickers {
+    opacity: 0.6;
+    transition: opacity 0.35s ease;
+}
+
+.action-stickers.is-receded {
+    opacity: 0.3;
+}
+
+.action-stickers.is-alert,
+.action-stickers:hover,
+.action-stickers:has(:focus-visible),
+.action-stickers.is-dragging {
+    opacity: 1;
+}
+
+.action-stickers.is-receded:hover,
+.action-stickers.is-receded:has(:focus-visible) {
+    opacity: 1;
+}
 .action-stickers.is-top {
     --out-y: -18px;
 }

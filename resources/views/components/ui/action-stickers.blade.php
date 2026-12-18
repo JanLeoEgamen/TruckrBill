@@ -15,8 +15,9 @@
        data-more-text="{{ __('See everything on the dashboard') }}"
        data-soft-nav
        aria-label="{{ __('Needs your action') }}"
-       class="action-stickers pointer-events-none fixed bottom-4 left-4 z-[55] hidden max-w-[calc(100vw-2rem)] flex-col items-start gap-3 [&:not(.hidden)]:flex">
-    <ul data-stickers-list class="flex flex-col items-start gap-2.5 p-0"></ul>
+       class="action-stickers pointer-events-none fixed bottom-4 left-4 z-[55] hidden h-14 w-14 [&:not(.hidden)]:block">
+    {{-- The list hangs off the horn (absolute): the corner itself is only the horn, so it can be placed with left / top alone. --}}
+    <ul data-stickers-list class="absolute bottom-full left-0 mb-3 flex w-max max-w-[calc(100vw-2rem)] flex-col items-start gap-2.5 p-0"></ul>
 
     {{-- A round bulb-horn sticker (it honks when there is new work) with a white die-cut edge. touch-action: none lets a finger drag it. --}}
     <button type="button" data-stickers-toggle aria-expanded="true"

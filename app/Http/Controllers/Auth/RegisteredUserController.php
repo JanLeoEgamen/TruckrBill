@@ -79,9 +79,12 @@ class RegisteredUserController extends Controller
             ]);
 
             // Invited people get the role of their invite. Everyone else gets the self-registration role.
-            $invite
-                ? User::syncUserRoles((int) $user->id, [(int) $invite->role_id])
-                : User::giveCustomerRole((int) $user->id);
+            if ($invite) {
+                User::syncUserRoles((int) $user->id, [(int) $invite->role_id]);
+                Invitation::linkCompany($invite, (int) $user->id);
+            } else {
+                User::giveCustomerRole((int) $user->id);
+            }
 
             return $user;
         });

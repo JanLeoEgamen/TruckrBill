@@ -115,9 +115,12 @@ class GoogleAuthController extends Controller
                 ]);
                 $user->save();
 
-                $invite
-                    ? User::syncUserRoles((int) $user->id, [(int) $invite->role_id])
-                    : User::giveCustomerRole((int) $user->id);
+                if ($invite) {
+                    User::syncUserRoles((int) $user->id, [(int) $invite->role_id]);
+                    Invitation::linkCompany($invite, (int) $user->id);
+                } else {
+                    User::giveCustomerRole((int) $user->id);
+                }
 
                 return $user;
             });

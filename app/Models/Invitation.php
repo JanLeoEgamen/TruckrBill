@@ -20,7 +20,8 @@ class Invitation
 
     // One new invite per address, replacing any earlier one (its link stops working).
     // Returns [email => token]; only the token's hash is stored.
-    public static function issue(array $emails, int $roleId, int $inviterId): array
+    // $truckerId: the company the person will sign in for (invites from a trucker's Accounts page).
+    public static function issue(array $emails, int $roleId, int $inviterId, ?int $truckerId = null): array
     {
         $tokens = [];
         $rows = [];
@@ -31,6 +32,7 @@ class Invitation
                 'email' => $email,
                 'token_hash' => hash('sha256', $tokens[$email]),
                 'role_id' => $roleId,
+                'trucker_id' => $truckerId,
                 'invited_by' => $inviterId,
                 'expires_at' => now()->addDays(self::DAYS),
             ];
@@ -71,6 +73,22 @@ class Invitation
         return $inviter && $inviter->can('create users') && AccessGuard::for($inviter)->coversRole((int) $invite->role_id)
             ? $invite
             : null;
+    }
+
+    // Called inside the sign-up transaction, after the account exists: an invite from a company's
+    // Accounts page makes the new account sign in for that company. A company deleted meanwhile
+    // is skipped (the person still gets the role; staff can link them later).
+    public static function linkCompany(object $invite, int $userId): void
+    {
+        if (empty($invite->trucker_id)) {
+            return;
+        }
+
+        $alive = DB::table('truckers')->where('id', $invite->trucker_id)->whereNull('deleted_at')->exists();
+
+        if ($alive) {
+            DB::table('users')->where('id', $userId)->update(['trucker_id' => $invite->trucker_id, 'updated_at' => now()]);
+        }
     }
 
     // Invites nobody has used yet, expired ones too, newest first. One whose address got an
