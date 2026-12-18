@@ -14,4 +14,15 @@ export default defineConfig({
             refresh: true,
         }),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                // MapLibre's worker (resources/js/ui/map.js) is a .mjs file, and a browser only starts a module worker
+                // from a file served as JavaScript: not every web server (XAMPP's Apache) knows .mjs, every one knows .js.
+                assetFileNames: (asset) => (asset.names ?? [asset.name]).some((name) => name?.endsWith('.mjs'))
+                    ? 'assets/[name]-[hash].js'
+                    : 'assets/[name]-[hash][extname]',
+            },
+        },
+    },
 });

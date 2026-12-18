@@ -8,6 +8,8 @@
  * The delivery results while the truck is out: "Mark the rest served", the count of each answer, and Close trip,
  * which stays off until every store has an answer (it saves the answers itself).
  *
+ * The tracking link: "Copy link" puts it on the clipboard.
+ *
  * The files of each stop: sent and removed in the background, one request a file, and only that stop's list is
  * drawn again, so answers not saved yet stay on the page. A large picture is made smaller before it is sent, a
  * few files go at once, and each has its own spinner and progress while it does.
@@ -391,10 +393,30 @@ const deliveryResults = (bar) => {
     });
 };
 
+// Without https there is no clipboard: the link is then left selected, to be copied by hand.
+const shareLink = (button) => {
+    const field = button.closest('section').querySelector('[data-share-url]');
+
+    button.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(field.value);
+            showToast('Link copied.', 'success');
+        } catch {
+            field.select();
+            showToast('Copy the selected link by hand.', 'warning');
+        }
+    });
+};
+
 const start = () => {
+    const copy = document.querySelector('#page-root [data-share-copy]');
     const form = document.querySelector('#page-root [data-signature-form]');
     const bar = document.querySelector('#page-root [data-results]');
     const stops = document.querySelector('#page-root [data-stops]');
+
+    if (copy) {
+        shareLink(copy);
+    }
 
     if (stops) {
         stopDocuments(stops);

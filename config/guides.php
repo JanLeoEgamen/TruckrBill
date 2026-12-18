@@ -75,6 +75,9 @@ return [
             ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
             ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
             ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
+            ['See where the stores are', 'The Map card shows the depot and the stores in order, with a check on the ones served and a cross on a backload. A store without a pin is listed under the map: place it in Master Data, Stores.', 'Map', ['card', 'Map', null, ['On the map|2', 'Not placed yet|1'], null], null, 'maps'],
+            ['Watch the truck', 'While the trip is on the road, the map shows a dark round pin where the driver\'s phone last said the truck was, and a solid line for the way it drove. Under the map it says how long ago that was: if the phone goes quiet it reads "last seen 12 min ago" instead of pretending to be live. Where a driver pressed I arrived, the stop says when.', 'Map', ['card', 'Map', null, ['Truck|last seen 2 min ago', 'Stop 1|Arrived 9:42 AM'], null], 'view trips', 'live'],
+            ['Let someone follow the trip', 'Press Create link, then Copy link and send it. Whoever has it sees the status and the stores without signing in, never the rate. Turn it off at any time.', 'Create link', ['card', 'Tracking link', null, ['Status|On the road', 'Stores|2'], 'Link created'], 'share trips'],
         ],
     ],
 
@@ -84,6 +87,7 @@ return [
             ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload. Press Backload or Unassigned to see only those.', 'Backload', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Unassigned'], null]],
             ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
             ['Move several at once', 'Press Select and tick the stores of one depot (or Select all). Pick the trip in the bar at the bottom, then press Assign selected.', 'Select', ['card', 'Sta. Rosa', null, ['Taguig store|Ticked', 'Imus store|Ticked'], 'Stops assigned']],
+            ['Use the map', 'The map shows where the listed stores are, so you can see which ones lie on the same road. Press a pin to find its stop in the list. While you are selecting, press a pin to tick or drop that store; a store waiting for several days is ticked once for all of them. Stores without a pin are only in the list: place them in Master Data, Stores.', 'Select', ['card', 'Map', null, ['On the map|2', 'Ticked|1'], null], null, 'maps'],
         ],
     ],
 
@@ -164,7 +168,8 @@ return [
         ['Add many at once', 'Import takes an Excel file: download the current list or a blank template, fill it in, then check the file. It says what will change before you confirm, and nothing is deleted.', 'Import', ['card', 'Import drivers and crew', null, ['To add|12', 'To change|5'], null], 'edit masterlists']),
 
     'stores.index' => $masterlist('Stores', 'Add store', 'Taguig store', 'Metro Manila',
-        ['Get them from the customer list', 'Sync adds new stores from the company customer list and updates yours. It says what will change before you confirm, and a blank there never erases anything here.', 'Sync', ['card', 'Sync stores', null, ['To add|12', 'To update|5'], null], 'edit masterlists']),
+        ['Get them from the customer list', 'Sync adds new stores from the company customer list and updates yours. It says what will change before you confirm, and a blank there never erases anything here.', 'Sync', ['card', 'Sync stores', null, ['To add|12', 'To update|5'], null], 'edit masterlists'],
+        ['Put a store on the map', 'In the add or edit form, click the map where the store is, or drag the pin. The coordinates fill in by themselves. A store without a pin is left off the trip maps. To find the ones still to place, open Filters and choose No pin under Map pin.', 'Edit', ['form', 'Edit store', null, ['Latitude|14.5176', 'Longitude|121.0509'], 'Saved'], 'edit masterlists', 'maps']),
 
     'rates.index' => $masterlist('Rates', 'Add rate', 'Cavite, L300', '₱4,400.00',
         ['A price change', 'Add the new price with the date it starts. Trips that already have a rate keep it.', 'Add rate', ['form', 'Add rate', null, ['Amount|₱4,600.00', 'Starts|January 1'], 'Saved'], 'edit masterlists'],
@@ -184,7 +189,18 @@ return [
         ],
     ],
 
-    'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna'),
+    'my-drivers.index' => [
+        'title' => 'My Drivers',
+        'steps' => [
+            ['Add your people', 'Press Add driver, type the name, pick Driver or Crew and save. Logistics sees them right away.', 'Add driver', ['form', 'Add driver', null, ['Name|Juan Cruz', 'Role|Driver'], 'Saved']],
+            ['Keep them up to date', 'Press Edit to change a name or number. Remove takes someone off your list. The usual driver of a truck cannot be removed until Logistics changes the truck.', 'Edit', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Driver'], null]],
+            ['Let drivers see their trips', 'Press Create link and send the one link to your drivers. On each driver press Give a PIN, then type 4 to 6 numbers or press Generate for a random one, and tell it to the driver: you will not see it again. The driver opens the link, taps their name, types the PIN, then sees their own trips and stores, never the rates.', 'Create link', ['card', 'Driver login link', null, ['Link|On', 'Drivers|2 can sign in'], 'Link ready']],
+            ['If something goes wrong', 'Change PIN signs the driver out. Unlock lets a driver try again after five wrong PINs. Turn off stops one driver. Sign everyone out makes every driver type the PIN again. New link replaces the link if it got to the wrong person.', 'Unlock', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Locked'], null]],
+        ],
+    ],
+
+    'depots.index' => $masterlist('Depots', 'Add depot', 'Sta Rosa', 'Laguna',
+        ['Put the depot on the map', 'In the add or edit form, click the map where the depot is. The trip page then draws the route from it. The tracking link never shows it.', 'Edit', ['form', 'Edit depot', null, ['Latitude|14.3122', 'Longitude|121.1114'], 'Saved'], 'edit masterlists', 'maps']),
 
     'truck-types.index' => $masterlist('Truck types', 'Add truck type', 'CLOSE VAN', 'Truck type',
         ['How they are used', 'Every truck and every rate has a truck type, and a trip is priced with the rates of its type. A type in use cannot be deleted.', 'Search', ['list', 'L300', 'top', ['L300|Truck type'], null]]),
@@ -226,6 +242,8 @@ return [
         'steps' => [
             ['Make it yours', 'Branding sets the app name, the logo and the colour theme. The change shows on every page after you save.', 'Branding', ['tabs', 'Notifications|Public pages', null, ['App name|Acme', 'Theme|Emerald'], null]],
             ['Set notices', 'Notifications says how updates are delivered and who else gets a copy. Public pages holds the help, privacy and terms texts.', 'Notifications', ['tabs', 'Branding|Public pages', null, ['Email|On', 'Watchers|2'], null]],
+            ['Follow the trucks', 'Live position is off until you turn it on. When it is on, a driver presses Start driving on their phone page and the truck\'s place is sent every number of seconds you set, while the trip is on the road. Choose who sees it: staff only, or also the trucker of that trip. Leave Show it on the tracking link off unless customers really need it: it tells strangers where a loaded truck is. The trail is deleted after the days you set. I arrived button lets the driver mark each store.', 'Maps', ['tabs', 'Branding|Notifications', null, ['Record truck position|Off', 'Keep the trail for|7 days'], null]],
+            ['Choose the map', 'Maps switches maps on or off, says whether the tracking link shows one, and sets which map style is drawn. Leave the style empty for the built-in map.', 'Maps', ['tabs', 'Branding|Notifications', null, ['Show maps|On', 'Tracking link|On'], null]],
             ['Undo a mistake', 'A setting you changed is marked Edited and shows its old value. Press Undo to put just that one back before you save.', 'Undo', ['card', 'App name', 'Edited', ['Was|Acme', 'Now|Acme Freight'], 'Restored'], 'edit settings'],
             ['Save', 'One button saves the changes of every tab together. If something is wrong, the page opens the tab with the problem and tells you what to fix.', 'Save Configuration', ['card', 'Unsaved changes', '2', ['Theme|Edited', 'Email|Edited'], 'Saved'], 'edit settings'],
         ],

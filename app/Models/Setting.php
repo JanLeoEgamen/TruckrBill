@@ -112,6 +112,34 @@ class Setting
         'show' => 'Only show it on the trip',
     ];
 
+    // Maps (config/maps.php holds what each falls back to). Off = no map is drawn anywhere and nothing is
+    // asked of the tile server. `public` = the tracking link also shows one. The style is the address of a
+    // MapLibre style JSON; empty = the one in config/maps.php.
+    public const MAPS_ENABLED = 'maps.enabled';
+
+    public const MAPS_PUBLIC_TRACKING = 'maps.public_tracking';
+
+    public const MAPS_STYLE = 'maps.style';
+
+    public const MAPS_CENTER_LAT = 'maps.center_lat';
+
+    public const MAPS_CENTER_LNG = 'maps.center_lng';
+
+    // Live position (see Setting::live()): the driver's phone reports where the truck is while its trip is on the road.
+    public const MAPS_LIVE = 'maps.live';
+
+    public const MAPS_LIVE_INTERVAL = 'maps.live_interval';
+
+    public const MAPS_LIVE_AUDIENCE = 'maps.live_audience';
+
+    public const MAPS_LIVE_PUBLIC = 'maps.live_public';
+
+    public const MAPS_LIVE_KEEP_DAYS = 'maps.live_keep_days';
+
+    public const MAPS_ARRIVED = 'maps.arrived';
+
+    public const LIVE_AUDIENCES = ['staff' => 'Staff only', 'company' => 'Staff and the trucker\'s own company'];
+
     public const WEEKDAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
 
     public const DEFAULTS = [
@@ -139,6 +167,18 @@ class Setting
         self::APP_LOGO => '',
         // The original ink look until an admin picks a colour (an unknown value also reads as this).
         self::THEME_ACCENT => 'emerald',
+        self::MAPS_ENABLED => '1',
+        self::MAPS_PUBLIC_TRACKING => '1',
+        self::MAPS_STYLE => '',
+        self::MAPS_CENTER_LAT => '',
+        self::MAPS_CENTER_LNG => '',
+        // Recording where people are is opt in: all off until an admin turns it on.
+        self::MAPS_LIVE => '0',
+        self::MAPS_LIVE_INTERVAL => '60',
+        self::MAPS_LIVE_AUDIENCE => 'staff',
+        self::MAPS_LIVE_PUBLIC => '0',
+        self::MAPS_LIVE_KEEP_DAYS => '7',
+        self::MAPS_ARRIVED => '0',
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',
@@ -387,6 +427,47 @@ class Setting
     public static function setBilling(string $key, string $value): void
     {
         self::set($key, $value);
+    }
+
+    // How maps are drawn: ['enabled', 'public', 'style', 'lat', 'lng', 'zoom']. A bad or empty saved value
+    // reads as the config default, so a typo in the settings can never leave a blank map or a thrown error.
+    public static function maps(): array
+    {
+        $fallback = config('maps.center');
+        $style = trim((string) self::get(self::MAPS_STYLE));
+        $lat = self::get(self::MAPS_CENTER_LAT);
+        $lng = self::get(self::MAPS_CENTER_LNG);
+        $centered = is_numeric($lat) && is_numeric($lng) && abs((float) $lat) <= 90 && abs((float) $lng) <= 180;
+
+        return [
+            'enabled' => self::get(self::MAPS_ENABLED) === '1',
+            'public' => self::get(self::MAPS_PUBLIC_TRACKING) === '1',
+            'style' => str_starts_with($style, 'https://') ? $style : (string) config('maps.style'),
+            'lat' => $centered ? (float) $lat : (float) $fallback['lat'],
+            'lng' => $centered ? (float) $lng : (float) $fallback['lng'],
+            // A custom centre is a place a person looked at, so it is closer than the whole country.
+            'zoom' => $centered ? 8 : (int) $fallback['zoom'],
+        ];
+    }
+
+    // Live position and the "I arrived" button: ['enabled', 'interval' (seconds), 'audience', 'public', 'keep' (days, 0 = only the latest
+    // point), 'arrived']. Both are part of the maps, so with *Show maps* off they are off too (off means off: no button, no
+    // point accepted). A bad saved value reads as its default.
+    public static function live(): array
+    {
+        $maps = self::get(self::MAPS_ENABLED) === '1';
+        $interval = self::get(self::MAPS_LIVE_INTERVAL);
+        $keep = self::get(self::MAPS_LIVE_KEEP_DAYS);
+        $audience = (string) self::get(self::MAPS_LIVE_AUDIENCE);
+
+        return [
+            'enabled' => $maps && self::get(self::MAPS_LIVE) === '1',
+            'interval' => is_numeric($interval) ? max(30, min(300, (int) $interval)) : 60,
+            'audience' => isset(self::LIVE_AUDIENCES[$audience]) ? $audience : 'staff',
+            'public' => self::get(self::MAPS_LIVE_PUBLIC) === '1',
+            'keep' => is_numeric($keep) ? max(0, min(90, (int) $keep)) : 7,
+            'arrived' => $maps && self::get(self::MAPS_ARRIVED) === '1',
+        ];
     }
 
     // Switch the email copy of notifications on or off.

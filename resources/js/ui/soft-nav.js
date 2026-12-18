@@ -34,7 +34,6 @@
 
 import { moveNavIndicator } from './nav-indicator';
 import { slideChips, slideHighlight } from './nav-slide';
-import { isLite, watchFrames } from './perf';
 import { showToast } from './toast';
 import { confirmDiscard, forgetChanges, hasUnsavedChanges } from './unsaved-guard';
 
@@ -219,9 +218,6 @@ const ENTER_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const LEAVE_PX = 18;
 const ENTER_PX = 40;
 const WAIT_FOR_ROWS_MS = 900;
-const WAIT_FOR_ROWS_LITE_MS = 350;
-// The lite tier fades the page in and nothing more: opacity is the one thing every browser animates on the GPU.
-const LITE_ENTER_MS = 180;
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -255,8 +251,7 @@ const shifted = ({ axis }, pixels) => 'translate' + axis + '(' + pixels + 'px)';
  * a background tab.
  */
 const leave = async (element, way) => {
-    // A phone does not wait 140 ms for a fade-out: the page is swapped at once and the new one fades in.
-    if (reducedMotion() || isLite()) {
+    if (reducedMotion()) {
         return () => {};
     }
 
@@ -281,8 +276,7 @@ const unfinished = (root) => [...root.querySelectorAll('table[data-endpoint]')].
  * table that jumps into shape. A slow server is not waited for: the table then shows its own "Loading...".
  */
 const settled = async (root, signal) => {
-    // The page is invisible while it waits: on a phone the table shows its own "Loading..." sooner.
-    const until = Date.now() + (isLite() ? WAIT_FOR_ROWS_LITE_MS : WAIT_FOR_ROWS_MS);
+    const until = Date.now() + WAIT_FOR_ROWS_MS;
 
     while (!signal.aborted && Date.now() < until && unfinished(root)) {
         await sleep(30);
@@ -293,12 +287,6 @@ const reveal = (element, way) => {
     element.style.opacity = '';
 
     if (reducedMotion()) {
-        return;
-    }
-
-    if (isLite()) {
-        element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LITE_ENTER_MS, easing: 'ease-out' });
-
         return;
     }
 
@@ -326,8 +314,7 @@ const refresh = (root, { filtered, typing }) => {
         return;
     }
 
-    const lite = isLite();
-    const options = { duration: lite ? LITE_ENTER_MS : ENTER_MS, easing: ENTER_EASING };
+    const options = { duration: ENTER_MS, easing: ENTER_EASING };
     const list = [];
 
     // Not while someone types in the search box: a list that jumps at every pause is tiring.
@@ -340,9 +327,7 @@ const refresh = (root, { filtered, typing }) => {
     }
 
     for (const part of list) {
-        part.animate(lite
-            ? [{ opacity: 0 }, { opacity: 1 }]
-            : [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], options);
+        part.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], options);
     }
 
     if (!list.length) {
@@ -400,11 +385,6 @@ const show = async (doc, destination, { push, mine, scrollY = 0, quiet = false, 
 
     // Worked out now: the old page's address is gone after the swap.
     const way = quiet ? null : direction(destination);
-
-    // Times the frames of this page change; two choppy ones in a row drop the device to the lite tier.
-    if (!quiet) {
-        watchFrames();
-    }
 
     const appear = quiet ? () => {} : await leave(outgoing, way);
 
@@ -814,5 +794,15 @@ if (document.getElementById(ROOT_ID)) {
         document.addEventListener('DOMContentLoaded', first);
     } else {
         first();
+    }
+} else {
+    // A public page has no #page-root, so there is no soft navigation. A module it names (the tracking link's
+    // map) still starts, once, when the page has loaded; nothing ends it, because the page is never swapped.
+    const once = () => mount(namesIn(document));
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', once);
+    } else {
+        once();
     }
 }

@@ -20,11 +20,8 @@
  *     button), and again when something new arrives while it is open: `?recent=1`.
  */
 import { leaveToLogin } from './session-guard';
-import { isLite } from './perf';
 
 const POLL_MS = 1000;
-// A phone asks less often: each answer wakes its radio and its main thread, and three seconds is still prompt.
-const POLL_LITE_MS = 3000;
 // How long the popup of a new arrival stays (longer while pointed at or focused).
 const POPUP_MS = 7000;
 // How often the bell swings again while something is unread.
@@ -226,6 +223,9 @@ const start = () => {
             if (items.length > 0) {
                 ring();
 
+                // Something new usually means something new to do: the stickers ask again at once.
+                document.dispatchEvent(new CustomEvent('notif-arrived'));
+
                 // With the panel open, the new one shows in it; otherwise it pops up under the bell.
                 if (panelOpened && panelIsOpen()) {
                     loadRecent();
@@ -248,7 +248,7 @@ const start = () => {
         timer = setTimeout(async () => {
             await refresh();
             schedule();
-        }, (isLite() ? POLL_LITE_MS : POLL_MS) + Math.random() * 300);
+        }, POLL_MS + Math.random() * 300);
     };
 
     // "Mark all as read" in the panel: one POST, then the badge and the list are repainted.

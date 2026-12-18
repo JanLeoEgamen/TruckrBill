@@ -12,6 +12,7 @@
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
             'billing' => [__('Billing'), __('Billing days, own trucks')],
+            'maps' => [__('Maps'), __('Map style, tracking link')],
             'notifications' => [__('Notifications'), __('Email, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -275,6 +276,83 @@
                         <x-settings.section :title="__('Taxes')"
                             :description="__('Tax rates are not set here. Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes.')">
                             <a href="{{ route('tax-codes.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Tax Codes') }}</a>
+                        </x-settings.section>
+                    </x-settings.panel>
+
+                    {{-- Maps (resources/js/ui/map.js). The pins themselves are on Master Data, Stores and Depots. --}}
+                    <x-settings.panel id="maps" :title="__('Maps')"
+                        :description="__('Where the stores and depots are drawn: on a trip, on its tracking link and when a pin is placed in Master Data.')">
+                        <x-settings.section :title="__('Show maps')"
+                            :description="__('Maps are drawn by the visitor\'s own browser, which asks the map style\'s server for the pictures of the map.')">
+                            <x-settings.field :label="__('Show maps')" for="maps-enabled" switch
+                                :hint="__('Off: no map is drawn anywhere and nothing is asked of the map server.')"
+                                :detail="__('The pins saved on stores and depots are kept either way. Turn it back on and the maps are there again.')">
+                                <x-settings.switch name="maps_enabled" id="maps-enabled" :checked="$maps['enabled']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Map on the tracking link')" for="maps-public-tracking" switch
+                                :hint="__('Anyone with a trip\'s tracking link sees where its stores are.')"
+                                :detail="__('Only the stores of the trip, as numbered pins. Never the depot, the rate or the driver. The visitor\'s browser then asks the map server for pictures, so that server sees their address.')">
+                                <x-settings.switch name="maps_public_tracking" id="maps-public-tracking" :checked="$maps['public']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        {{-- Live position (pages/driver-live.js on the driver's page, pages/trip-map.js for whoever watches). Opt in: all off. --}}
+                        <x-settings.section :title="__('Live position')"
+                            :description="__('The driver\'s phone reports where the truck is while its trip is on the road. The driver turns it on with Start driving and can stop it at any time. It only works while the driver\'s page is open on the phone with the screen on.')">
+                            <x-settings.field :label="__('Record truck position')" for="maps-live" switch
+                                :hint="__('Off: there is no Start driving button and no position is accepted.')"
+                                :detail="__('Needs Show maps. Only the trip being driven is recorded, only while it is on the road, and only after the driver presses Start driving and allows location on the phone.')">
+                                <x-settings.switch name="maps_live" id="maps-live" :checked="$live['live_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Send every (seconds)')" for="maps-live-interval"
+                                :hint="__('30 to 300. Shorter is more exact and uses more battery and data.')">
+                                <input type="number" name="maps_live_interval" id="maps-live-interval" min="30" max="300" step="1" required value="{{ $live['interval'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Who sees the truck')" for="maps-live-audience"
+                                :hint="__('On the trip page. Staff are everyone who can see all trips.')">
+                                <select name="maps_live_audience" id="maps-live-audience" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::LIVE_AUDIENCES as $value => $label)
+                                        <option value="{{ $value }}" @selected($live['audience'] === $value)>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Show it on the tracking link')" for="maps-live-public" switch
+                                :hint="__('Anyone with a trip\'s tracking link then sees roughly where its truck is.')"
+                                :detail="__('Only while the trip is on the road, rounded to about 100 metres, with no trail. Needs Map on the tracking link. Leave it off unless customers really need it: it tells strangers where a loaded truck is.')">
+                                <x-settings.switch name="maps_live_public" id="maps-live-public" :checked="$live['public']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('Keep the trail for (days)')" for="maps-live-keep-days"
+                                :hint="__('0 keeps only the latest point of a trip. Older points are deleted every night.')">
+                                <input type="number" name="maps_live_keep_days" id="maps-live-keep-days" min="0" max="90" step="1" required value="{{ $live['keep'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            <x-settings.field :label="__('I arrived button')" for="maps-arrived" switch
+                                :hint="__('The driver presses it at each store. The time and place are kept with the stop.')"
+                                :detail="__('Works without Record truck position. The place is only read at the moment of the press, if the driver allows it.')">
+                                <x-settings.switch name="maps_arrived" id="maps-arrived" :checked="$live['arrived_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                        </x-settings.section>
+                        <x-settings.section :title="__('Map style')"
+                            :description="__('Which map is drawn. The default is OpenFreeMap (OpenStreetMap data, free, no key).')">
+                            <x-settings.field :label="__('Style address')" for="maps-style"
+                                :hint="__('A MapLibre style JSON address starting with https://. Empty = the built-in map.')"
+                                :detail="__('Use it to move to a map server of your own, or another provider, without a code change. The built-in one is :style', ['style' => $maps['style_default']])">
+                                <input type="url" name="maps_style" id="maps-style" maxlength="300" value="{{ $maps['style_saved'] }}" placeholder="{{ $maps['style_default'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+
+                            @foreach ([
+                                ['maps_center_lat', 'maps-center-lat', __('Map centre latitude'), $maps['lat_saved'], '12.8797'],
+                                ['maps_center_lng', 'maps-center-lng', __('Map centre longitude'), $maps['lng_saved'], '121.774'],
+                            ] as [$name, $id, $label, $value, $example])
+                                <x-settings.field :label="$label" :for="$id" :hint="$loop->first ? __('Where an empty map looks first. Both empty = the Philippines.') : null">
+                                    <input type="number" name="{{ $name }}" id="{{ $id }}" step="any" value="{{ $value }}" placeholder="{{ $example }}" @disabled(! $canEdit) class="{{ $input }}">
+                                </x-settings.field>
+                            @endforeach
                         </x-settings.section>
                     </x-settings.panel>
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\Bill;
 use App\Models\Masterlist;
 use App\Models\StopDocument;
+use App\Models\Trip;
 use App\Support\BillFlow;
 use App\Support\BillStatement;
 use App\Support\BosExport;
@@ -294,7 +295,7 @@ class BillController extends Controller implements HasMiddleware
 
     public function tripRate(Request $request, $id, $trip)
     {
-        $rate = (float) $request->validate(['rate' => ['required', 'numeric', 'min:1', 'max:99999999']])['rate'];
+        $rate = (float) $request->validate(['rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE]], [], ['rate' => 'trip rate'])['rate'];
 
         return $this->edit((int) $id, function () use ($request, $id, $trip, $rate) {
             $row = $this->tripOnBill((int) $id, (int) $trip);

@@ -45,7 +45,7 @@ class SettingTest extends TestCase
     // and the form must not let the browser refuse a submit over a field in a hidden tab.
     public function test_the_page_is_tabs_in_one_form_and_every_panel_is_in_it(): void
     {
-        $tabs = ['branding', 'billing', 'notifications', 'public-pages'];
+        $tabs = ['branding', 'billing', 'maps', 'notifications', 'public-pages'];
 
         foreach ([$this->userWith('view settings'), $this->userWith('view settings', 'edit settings')] as $user) {
             $html = $this->actingAs($user)->get(route('settings.index'))->assertOk()->getContent();

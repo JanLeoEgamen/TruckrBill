@@ -14,7 +14,12 @@
 //            where (with from): only the rows with these values; with: a second column in the dropdown
 //            unique: true = no two records may share the value
 //            default: chosen in the add form, and stored when the field is left empty
+//            min / max (number): the least and most the form takes
 //   upper    columns kept in upper case, besides plate_number and code
+//   pin      [latitude column, longitude column]: the form draws a map to drop the pin on (App\Support\MapPins).
+//            The table also needs a geo_source column: it says whether a person placed the pin.
+//            The list gets a Map pin filter (No pin, ...). geocoded: true = truckrbill:geocode fills this list too, so
+//            the filter also offers the sources it writes (address, city)
 //   revive   a unique column: adding the value of a deleted record brings that record back
 //   history  true = price history (App\Models\RateHistory, rates only): the list shows one row per place
 //            (the price in effect) with a History button for the other dates, and every change is kept
@@ -89,7 +94,7 @@ return [
         ],
 
         'stores' => [
-            'table' => 'stores', 'title' => 'Stores', 'singular' => 'Store', 'order' => 'name', 'paged' => true,
+            'table' => 'stores', 'title' => 'Stores', 'singular' => 'Store', 'order' => 'name', 'paged' => true, 'pin' => ['latitude', 'longitude'], 'geocoded' => true,
             'fields' => [
                 'code' => ['label' => 'Store code', 'type' => 'text', 'rules' => 'required|string|max:30', 'list' => true, 'unique' => true],
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:200', 'list' => true],
@@ -98,6 +103,8 @@ return [
                 'province' => ['label' => 'Province', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true, 'filter' => true],
                 'location' => ['label' => 'Area', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
                 'sale_type' => ['label' => 'Sale type', 'type' => 'text', 'rules' => 'nullable|string|max:30', 'list' => true, 'filter' => true],
+                'latitude' => ['label' => 'Latitude', 'type' => 'number', 'min' => -90, 'max' => 90, 'rules' => 'nullable|numeric|between:-90,90'],
+                'longitude' => ['label' => 'Longitude', 'type' => 'number', 'min' => -180, 'max' => 180, 'rules' => 'nullable|numeric|between:-180,180'],
             ],
         ],
 
@@ -129,10 +136,12 @@ return [
         ],
 
         'depots' => [
-            'table' => 'depots', 'title' => 'Depots', 'singular' => 'Depot', 'order' => 'name',
+            'table' => 'depots', 'title' => 'Depots', 'singular' => 'Depot', 'order' => 'name', 'pin' => ['latitude', 'longitude'],
             'fields' => [
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:60', 'list' => true, 'unique' => true],
                 'profit_center' => ['label' => 'Profit center', 'type' => 'text', 'rules' => 'nullable|string|max:40', 'list' => true],
+                'latitude' => ['label' => 'Latitude', 'type' => 'number', 'min' => -90, 'max' => 90, 'rules' => 'nullable|numeric|between:-90,90'],
+                'longitude' => ['label' => 'Longitude', 'type' => 'number', 'min' => -180, 'max' => 180, 'rules' => 'nullable|numeric|between:-180,180'],
             ],
         ],
 

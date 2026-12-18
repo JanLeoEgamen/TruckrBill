@@ -28,8 +28,8 @@ A module added later documents its endpoints in its own section below, in the sa
 
 | Endpoint | Permission | Notes |
 |---|---|---|
-| `` `GET /settings` `` | `view settings` | Page (four tabs in one form; *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`), and for our own trucks `internal_after_close` (`summary` / `bill` / `show`), the pay period of the summary `internal_pay_period` (`weekly` / `biweekly` / `monthly`) with `internal_pay_weekday` (1 to 7), `internal_pay_anchor` (`Y-m-d`) and `internal_pay_month_day` (1 to 28), `internal_driver_allowance`, `internal_crew_allowance` (0 to 99999), `internal_backload_deduction` (percent, 0 to 100); tax rates are on the [Tax codes](#tax-codes--view-settings-page-and-feed-edit-settings-the-rest) page). Read only (no Save button) without `edit settings`. |
-| `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
+| `` `GET /settings` `` | `view settings` | Page (five tabs in one form; *Maps* posts `maps_enabled` / `maps_public_tracking` (`0` / `1`), `maps_style`, the pair `maps_center_lat` / `maps_center_lng`, and the live position options `maps_live`, `maps_live_public`, `maps_arrived` (`0` / `1`), `maps_live_interval` (30 to 300 seconds), `maps_live_audience` (`staff` / `company`) and `maps_live_keep_days` (0 to 90) (see PUT); *Billing* posts `bill_run_day`, `bill_from_day`, `bill_to_day` (1 = Monday … 7 = Sunday), `bill_include_older` (`0` / `1`), and for our own trucks `internal_after_close` (`summary` / `bill` / `show`), the pay period of the summary `internal_pay_period` (`weekly` / `biweekly` / `monthly`) with `internal_pay_weekday` (1 to 7), `internal_pay_anchor` (`Y-m-d`) and `internal_pay_month_day` (1 to 28), `internal_driver_allowance`, `internal_crew_allowance` (0 to 99999), `internal_backload_deduction` (percent, 0 to 100); tax rates are on the [Tax codes](#tax-codes--view-settings-page-and-feed-edit-settings-the-rest) page). Read only (no Save button) without `edit settings`. |
+| `` `PUT /settings` `` | `edit settings` | **Multipart** (the form carries a file). Every key is optional and a caller that leaves one out changes nothing; a refused save stores nothing (the whole save is validated first). `app_name` (string, trimmed, 1–60), `app_logo` (file: **JPG / PNG / WebP only, ≤ 2 MB**, so SVG and GIF are 422; stored on the `public` disk under `branding/` with a generated name; the old file is deleted only after the new one is saved), `remove_app_logo` (`1`: back to the built-in mark; ignored when a new file is sent), `maps_enabled`, `maps_public_tracking` (`0` / `1`: maps anywhere / a map on the tracking link), `maps_style` (a MapLibre style address, **https only**, ≤ 300 characters; empty = the built-in OpenFreeMap style), `maps_center_lat` + `maps_center_lng` (where an empty map looks first; **both or neither**, -90 to 90 and -180 to 180; unlike the other keys these two are always validated, so a lone one is 422), `theme_accent` (a key of `config/themes.php`; anything else is 422), `notification_watchers[]` (ids of existing, non-deleted users who get a copy of notifications; the form always sends an empty entry so un-picking everybody saves "nobody"), `email_notifications` (`0` / `1`), `support_content` (Markdown, ≤ 15,000), `support_email` (≤ 120), `support_phone` (≤ 40, digits, spaces and `+ ( ) - .`), `support_hours` (≤ 120), `privacy_policy_content` / `terms_of_service_content` (Markdown, ≤ 15,000; empty or exactly the built-in text is stored as empty = follow the built-in file) and `privacy_policy_contact_email` / `terms_of_service_contact_email` (≤ 120). A value that did not change is not rewritten, so a page's "Last updated" only moves with a real edit. |
 
 ## Notifications — no permission (every query is scoped to the signed-in user)
 
@@ -38,7 +38,8 @@ A person's own in-app notifications; see [architecture.md](architecture.md) for 
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `` `GET /notifications` `` | — (own) | Page: the user's notifications, newest first, 20 a page (numbered pagination, `?page=N`; a page past the end redirects to the last), unread ones highlighted, *Mark all as read*. `?show=unread` lists only the unread. |
-| `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, every 3 s on the lite device tier, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
+| `` `GET /notifications/feed` `` | — (own) | What the bell polls (about every second, only while the tab is visible; `Cache-Control: no-store`). Without `after`: `{"status":"success","unread":N,"latest_id":N,"items":[]}`. With `?after=ID`: also `items`, what arrived after ID, oldest first, at most 10: `{id, type, title, body, open_url}`. With `?recent=1` (the bell's panel was opened): also `recent`, the person's latest 6, newest first: `{id, title, body, open_url, unread, time}`. |
+| `` `GET /action-stickers` `` | `view work-queue` | What the floating stickers draw (`Cache-Control: no-store`; keeps the flash message like the bell's feed). The signed-in person's own work queue, the same lines and counts as the dashboard card *Waiting for you*, approvals first: `{"status":"success","total":N,"stickers":[{key, icon, title, group, count, urgent, url}]}`. `icon` is a name ui/action-stickers.js draws as a line icon (never an emoji); `key` is `<Group>.<status>` (`Bills.for_manager`), `url` the list filtered to that status. A trucker account only counts its own company. |
 | `` `GET /notifications/{id}/open` `` | — (own) | Marks the notification read (only the first time) and **redirects** to its `url`; a notification without a link, or whose url is not a local path (anything not starting with a single `/`), goes back to the list. **404** for an id that is not the caller's. |
 | `` `POST /notifications/read-all` `` | — (own) | Marks all of the caller's unread notifications read with one UPDATE. Redirects to the list; `{status,message}` for an AJAX request. |
 
@@ -92,7 +93,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /schedule/drafts` `` | `token` (a preview), optional `draft` (id of the draft it was opened from). **Save as draft**: keeps the rows as read (problem rows too; the check runs again on opening) under the file name. Updates the draft when `draft` is the sender's own, else adds one; at most 20 per person (422 `file` beyond that). Nothing is made. `upload trips`. |
 | `` `GET /schedule/drafts/{id}` `` | Opens a draft: a new preview token, redirect to `/schedule?preview=<token>&draft=<id>`. 404 unless it is the signed-in person's own. |
 | `` `DELETE /schedule/drafts/{id}` `` | Deletes a draft. 404 unless it is the person's own. |
-| `` `GET /trips/new` `` | **Add trip** form: delivery date, depot, truck, store codes, and optional call time, group number, boxes, pieces, helper. |
+| `` `GET /trips/new` `` | **Add trip** form: delivery date, depot, truck, store codes (one box per code; sent as one hidden `store_codes`), and optional call time, group number, boxes, pieces, helper. |
 | `` `POST /trips` `` | `delivery_date` (Y-m-d), `depot_id`, `truck_id`, `store_codes` (one per line or comma separated, ≤ 100, repeats combined), optional `call_time`, `group_number`, `total_boxes`, `total_pcs`, `helper`. Builds the rows of a one-truck schedule and runs them through the same `ScheduleImport` checks and pricing as the CSV (unknown store: error on `store_codes`; the truck already has a trip that day: error on `truck_id`, a second trip needs a group number). Saves at once, tells the outside trucker, redirects to the new trip. |
 
 ## Trips
@@ -100,29 +101,44 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | Endpoint | Permission | Notes |
 |---|---|---|
 | `` `GET /trips` `` | `view trips` or `confirm trips` | Cards. Filters, all optional, junk is ignored: `status`, `search` (plate or trucker), `from` / `to` (delivery dates), `depot` (id), `trucker` (id, staff only), `rate=none` (trips without a rate). |
-| `` `GET /trips/{id}` `` | `view trips` or `confirm trips` | One trip: stops, progress, the actions this person has. |
+| `` `GET /trips/{id}` `` | `view trips` or `confirm trips` | One trip: stops, progress, the actions this person has, and a **Map** card (the depot and the stores that have a pin, `MapPins::forTrip`; left out when maps are switched off or the trip is cancelled). |
 | `` `GET /trips/{id}/signature` `` | `view trips` or `confirm trips` | The driver's signature (PNG, private disk). |
 | `` `POST /trips/{id}/confirm` `` | `confirm trips` | From *Pending*. |
 | `` `POST /trips/confirm` `` | `confirm trips` | `trips[]` (ids, at most 500). Confirms those still *Pending* in one update; the others, and another company's, are left as they are (the message counts them). None confirmed = an error. |
 | `` `POST /trips/{id}/decline` `` | `confirm trips` | `reason`. From *Pending* / *Rate requested*. Also logged in `trip_declines`, which a later reassign leaves alone. |
-| `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate`, `reason`. From *Pending*. |
+| `` `POST /trips/{id}/ask-rate` `` | `confirm trips` | `requested_rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals), `reason`. From *Pending*. |
 | `` `POST /trips/{id}/answer-rate` `` | `manage trips` | `answer` = `accept` / `keep`. |
-| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate`. Refused once the trip is on a bill, and on our own trucks (use `pay`). |
+| `` `POST /trips/{id}/rate` `` | `manage trips` | `rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals). Refused once the trip is on a bill, and on our own trucks (use `pay`). |
 | `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. To an *Internal* truck: *Confirmed*, priced from the salary matrix. |
-| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops go to the waiting list. |
+| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops stay on the cancelled trip; they do not go to the waiting list. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
 | `` `GET /trips/{id}/stops/{stop}/documents` `` | `view trips` or `confirm trips` | The stop's file list as HTML (the trip page redraws it with this). |
 | `` `POST /trips/{id}/stops/{stop}/documents` `` | `manage trips` or `dispatch trips` | AJAX: `document` (one file: jpg, png, webp, pdf, ≤ 8 MB). Up to 10 per stop, only on a *Confirmed*, *Dispatched* or *Closed* trip. `{status,message}`. |
 | `` `GET /trips/{id}/stops/{stop}/documents/{document}` `` | `view trips` or `confirm trips` | The file (private disk, shown inline). |
 | `` `DELETE /trips/{id}/stops/{stop}/documents/{document}` `` | `manage trips` or `dispatch trips` | AJAX. Only on a *Confirmed*, *Dispatched* or *Closed* trip. Once the trip is billed only `manage trips` (else **422**). |
-| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code), `kind` (`backload` = came back from a closed trip, `unassigned` = the rest; anything else = both). |
+| `` `GET /trips/unassigned` `` | `manage trips` | Stops waiting for a truck. Optional `depot` (id), `search` (store name or code), `kind` (`backload` = came back from a closed trip, `unassigned` = the rest; anything else = both). With *Show maps* on, a **map of the listed stops** (one pin per store and depot, in `data-pins`: name, depot id, latitude, longitude, the store's stop ids, whether one is a backload, whether the pin is approximate; nothing else) and a line for the stores with no pin. No new route: the map reads what the page already lists. |
 | `` `POST /stops/{id}/assign` `` | `manage trips` | `trip_id` (same depot). |
 | `` `POST /stops/assign` `` | `manage trips` | `trip_id`, `stops[]` (ids, at most 300). Puts those still waiting, of the trip's depot, on a *Pending* / *Confirmed* trip and reprices it once; the others are left as they are (the message counts them). None moved is an error. |
 | `` `POST /trips/{id}/dispatch` `` | `dispatch trips` | `signature` (PNG data URL, checked by its bytes). From *Confirmed*. |
 | `` `POST /trips/{id}/results` `` | `dispatch trips` | `results[stopId]` = `served` / `backload`, `remarks[stopId]`. May cover only some stops. |
 | `` `POST /trips/{id}/close` `` | `dispatch trips` | Optional `results` / `remarks` as above, saved first; then every stop needs a result. A backload becomes a new waiting stop. On our own truck the *after close* setting is copied onto the trip (`pay_mode`). |
 | `` `POST /trips/{id}/pay` `` | `manage trips` or `dispatch trips` | Our own trucks only, not once billed or cancelled: `driver_id` (a driver of that trucker), `helper`, `allowance`, `backload_refused` (both `0` / `1`; left out = off), and with `manage trips` `driver_pay` + `crew_pay` (ignored otherwise). |
+| `` `POST /trips/{id}/share` `` | `share trips` | Makes the trip's tracking link; a second call keeps it. Refused on a *Cancelled* trip and once the link would already have ended. A trucker account: own company only. |
+| `` `DELETE /trips/{id}/share` `` | `share trips` | Turns the link off. A new one gets a new address. |
+| `` `GET /track/{token}` `` | **public** | The trip followed by its link (40 characters), `throttle:60,1`. Status (*Scheduled* / *Confirmed* / *On the road* / *Completed* / *Cancelled*), plate, truck type, depot, date, call time, departure and completion time, each store with city, province and *Waiting* / *Delivered* / *Not delivered* (no store once cancelled). Also, when *Show maps* and *Map on the tracking link* are both on and the trip is not cancelled, the **store pins** as JSON in `data-pins` (stop number, store name, latitude, longitude, result, whether the pin is only approximate): **never the depot**. With *Show it on the tracking link* on as well, `truck` holds the last place **rounded to about 100 m** and when, only while the trip is *Dispatched* and **never a trail** (the page refreshes itself every minute; there is no polling endpoint). **404** for an unknown or turned off link, and 7 days after the trip is completed or cancelled. |
+
+## Maps — no routes of their own
+
+Maps add no endpoint: the data travels on the pages above.
+
+- **Settings** (`PUT /settings`, `edit settings`): `maps_enabled`, `maps_public_tracking`, `maps_style`, `maps_center_lat`, `maps_center_lng` (see System configuration). Read through `Setting::maps()`, which falls back to `config/maps.php` for an empty or invalid value.
+- **Live position** (`Setting::live()`; every part is off until an admin turns it on, and all of it is off while *Show maps* is off): the driver's phone posts to `POST /driver/trips/{id}/position` and `POST /driver/stops/{id}/arrived` (driver pass table above); staff read `GET /trips/{id}/position`. The trip page also carries the same truck and trail in `data-pins` (`truck`, `trail`).
+- `GET /trips/{id}/position` (`view trips` or `confirm trips`, same scope as the trip: a trucker gets 404 for another company's trip): JSON `{status, onRoad, truck: {lat, lng, at (ISO 8601)} | null, trail: [[lng, lat], ...]}` (the latest 300 points, oldest first), `Cache-Control: no-store, private`. **404** unless *Show maps* and *Record truck position* are on and the viewer may watch (staff, i.e. anyone with `view trips`; a trucker account only when *Who sees the truck* is *Staff and the trucker's own company*). The trip page's map polls it every interval while the tab is visible and the trip is on the road; it calls `reflash()` so the poll cannot eat a flash message.
+- Console: `php artisan positions:prune [--days=N]` deletes points older than the days kept (default: the setting; at least 1), scheduled daily at 03:30, and runs while live position is off too.
+- **Pins** (`PUT /stores/{id}`, `PUT /depots/{id}`, `edit masterlists`): `latitude`, `longitude`; the add and edit forms draw a map to drop the pin on when maps are on (`masterlists/partials/pin-picker`).
+- **Trip page and tracking link:** the pins are one JSON in a `data-pins` attribute of `<x-trip-map>`: `{stops: [{n, name, lat, lng, result, rough}], depot: {name, lat, lng}|null, missing: N}`. The depot is only in the signed-in trip page.
+- **Command** `php artisan truckrbill:geocode [--limit=N] [--retry] [--dry-run]`: asks Nominatim (about one request a second) for the stores with no pin, address first, then the city; see [architecture.md](architecture.md).
 
 ## Crew pay — permission `view crew-pay`
 
@@ -130,6 +146,34 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 |---|---|
 | `` `GET /crew-pay` `` | Pay per driver and helper of the closed internal trips marked for the pay summary. `from` / `to` (delivery dates) and `period` (`weekly` / `biweekly` / `monthly`, else the setting); without `from` the last pay period that is over, without `to` the end of the period that holds `from`. |
 | `` `GET /crew-pay/download` `` | The same days as an Excel file. |
+
+## My Drivers — permission `manage drivers`, the account's own company only
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /my-drivers` `` | The drivers and helpers of `users.trucker_id`, with the plates each usually drives. An account with no company gets the page with an explanation and nothing else. |
+| `` `POST /my-drivers` `` | `name` (required), `role` (`Driver` / `Crew`), `mobile`, `email`. The company is the account's and the code is made by the app (`<company code>-D001`); either one in the request is ignored. 403 for an account with no company. |
+| `` `PUT /my-drivers/{id}` `` | The same fields. 404 for another company's driver. |
+| `` `DELETE /my-drivers/{id}` `` | Soft delete. Refused (redirect with an error) while the driver is a truck's usual driver. 404 for another company's driver. |
+| `` `POST /my-drivers/link` `` | Makes the company's **driver login link** (a 40 character token in `driver_links`), or replaces it: the old address stops working at once, phones already signed in stay signed in. 403 for an account with no company. |
+| `` `DELETE /my-drivers/link` `` | Turns the link off (nobody new can sign in; signed-in phones stay). |
+| `` `POST /my-drivers/sign-out` `` | Signs every driver of the company out on every phone (`driver_pins.session_version` + 1). Their PINs keep working. |
+| `` `PUT /my-drivers/{id}/pin` `` | `pin`: 4 to 6 digits, not an easy one (`0000`, `1234`, `4321`, `1212`, `123123`: `DriverPass::weak`). Gives the driver a sign in, or changes it (which signs every phone of that driver out) and clears a lock. Stored hashed, never shown again, never flashed back. Refused for a helper (role *Crew*). 404 for another company's driver. |
+| `` `DELETE /my-drivers/{id}/pin` `` | Turns that driver's sign in off and signs their phones out. |
+| `` `POST /my-drivers/{id}/unlock` `` | Lets a locked driver try again (after five wrong PINs). |
+
+## Driver pass — **public** (no account: the company's link plus the driver's PIN)
+
+A driver is not a user. The company's page lists the drivers who have a PIN, the driver taps their name and types the PIN, and the phone keeps an encrypted cookie (`truckrbill_driver`, 30 days). Every reply is `Cache-Control: no-store, private`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`. Nothing here is audited (there is no user); *My Drivers* shows the last sign in and a lock.
+
+| Endpoint | Notes |
+|---|---|
+| `` `GET /driver-login/{token}` `` | The company's page (`throttle:60,1`): its name and the drivers that have a PIN, as a short name ("Juan C."; the driver's code is added when two are the same). **404** for an unknown or turned off link and for a deleted company. A phone already signed in for this company is sent to `/driver`. |
+| `` `POST /driver-login/{token}` `` | `driver` (id) and `pin` (4 to 6 digits), `throttle:20,5` per phone. A name that is not on the list (another company, a helper, a deleted or switched off driver) answers like a wrong PIN. Five wrong PINs in a row lock that driver for 15 minutes (the right PIN is refused too; the trucker can unlock). Success sets the cookie and redirects to `/driver`; a refusal redirects back with a flashed error and the name, never the PIN. |
+| `` `GET /driver` `` | The signed-in driver's own trips: confirmed ones from today on (cancelled ones too, marked), any that are out, and completed ones of the last 14 days (at most 60), each with plate, truck type, depot, call time and its stores in order (name, address, city, province, *Delivered* / *Not delivered*, an "Open in Maps" link). Never a rate, pay, helper, signature, file or note. **401** with a short explanation when the phone is not signed in. The phone's cookie is checked in one query: the PIN must still be on with the same version, the driver must still be a *Driver* of a company that is not deleted, and it must be under 30 days old. |
+| `` `POST /driver/sign-out` `` | Forgets the phone's cookie and goes back to the company's page. |
+| `` `POST /driver/trips/{id}/position` `` | the driver's cookie (public) | JSON `latitude`, `longitude`, optional `accuracy` (metres); `throttle:60,1`. The phone's page sends it about once per interval after *Start driving*. Saves a point of the driver's **own** trip while it is *Dispatched* (a point sooner than half the interval after the last one is ignored: `saved:false`); with *Keep the trail* at 0 days the older points of the trip go. Answers `{status, message, saved, every}`; a refusal carries `stop:true` (**401** not signed in, **403** live position or maps off, **409** not the driver's trip or not on the road) so the phone ends its watch, and a position that cannot be read is **422** with `stop:false`. |
+| `` `POST /driver/stops/{id}/arrived` `` | the driver's cookie (public) | *I arrived*. A plain form post (`latitude` / `longitude` optional, filled in by the page's script): marks a stop of the driver's own trip on the road that has no result and no arrival yet; the first press stands; a place that makes no sense is dropped and the time kept. Redirects to `driver.trips` by name (flash `driver_notice` when the button is off). `throttle:30,1`. Needs *Show maps* and *I arrived button*. |
 
 ## Incidents
 
@@ -177,7 +221,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 | `` `POST /bills/{id}/resubmit` `` | `adjust bills` | `reason`. Returned → Waiting for trucker. |
 | `` `POST /bills/{id}/return-invoice` `` | `process bills` | `reason`. For process → Awaiting SI. |
 | `` `POST /bills/{id}/not-received` `` | `confirm bills` | `reason`. For closing → For release. |
-| `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate`. Only a *Returned* bill. |
+| `` `POST /bills/{id}/trips/{trip}/rate` `` | `adjust bills` | `rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals). Only a *Returned* bill. |
 | `` `DELETE /bills/{id}/trips/{trip}` `` | `adjust bills` | Only a *Returned* bill; the trip can be billed again. |
 | `` `POST /bills/{id}/adjustment` `` | `adjust bills` | `adjustment_amount`, `adjustment_remarks`. Recorded beside the total. |
 | `` `POST /bills/{id}/charges` `` | `adjust bills` | `gl_account_id` (a GL account), `kind` (`add` / `deduct`), `amount` (0.01 to 99,999,999, 2 decimals), optional `remarks` (≤ 255). Any status. No tax; refused if the total would go below zero. |
@@ -185,7 +229,7 @@ Each button of a bill is `POST /bills/{id}/<step>`. The permission depends on th
 
 ## Master data — `view masterlists` (page and feed), `edit masterlists` (the rest)
 
-AJAX CRUD like Users and Roles. The feed sends text unescaped (`pages/masterlists.js` escapes it). Deleting is a soft delete and is refused (422) while another record uses it. The feed takes `filter[column]=value` for the columns marked `filter` in `config/masterlists.php`.
+AJAX CRUD like Users and Roles. **Stores and Depots** also take `latitude` (-90 to 90) and `longitude` (-180 to 180), both optional, 422 outside the range; the server keeps `geo_source` itself (`manual` when a pin is new or moved, empty when it is cleared, unchanged when the same pin is saved again), never the request. The feed sends text unescaped (`pages/masterlists.js` escapes it). Deleting is a soft delete and is refused (422) while another record uses it. The feed takes `filter[column]=value` for the columns marked `filter` in `config/masterlists.php`. **Stores and Depots** also take `filter[pin]` = `none` (no pin, or half of one), `manual`, and for Stores `address` / `city` (`MapPins::filterOptions`); any other value is ignored, never an error.
 
 | List | Endpoints |
 |---|---|

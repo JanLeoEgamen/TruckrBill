@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\StopDocument;
 use App\Models\Trip;
 use App\Support\CrewPay;
+use App\Support\MapPins;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
 use App\Support\TableCache;
@@ -33,7 +34,7 @@ class TripController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature']),
+            new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature', 'position']),
             new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
             new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany']),
             new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
@@ -82,9 +83,20 @@ class TripController extends Controller implements HasMiddleware
         $canManage = $user->can('manage trips');
 
         $stops = Trip::stops((int) $trip->id);
+        $maps = Setting::maps();
+        $mapPins = $maps['enabled'] && $trip->status !== 'cancelled' ? MapPins::forTrip($trip, $stops, true) : null;
+        $live = $mapPins && $this->mayWatch($user) ? Setting::live() : null;
 
         return view('trips.show', [
             'trip' => $trip,
+            // The map: picked fields only (MapPins::forTrip), and none at all when maps are off in the settings.
+            // The truck and its trail are added only when live position is on and this viewer's kind may see it.
+            'maps' => $maps,
+            'mapPins' => $live && $live['enabled'] ? MapPins::withLive($mapPins, $trip, true) : $mapPins,
+            'liveUrl' => $live && $live['enabled'] && $trip->status === 'dispatched' ? route('trips.position', $trip->id) : null,
+            'liveEvery' => $live['interval'] ?? 60,
+            // When the driver pressed I arrived (and where): shown to whoever may watch the truck, while that button is on.
+            'arrivals' => $this->mayWatch($user) && Setting::live()['arrived'],
             // Internal trips: the pay, who can be the driver, and what happens to the pay after closing.
             'pay' => $trip->is_internal ? CrewPay::amounts($trip) : null,
             'drivers' => $trip->is_internal && $user->canAny(['manage trips', 'dispatch trips'])
@@ -152,7 +164,7 @@ class TripController extends Controller implements HasMiddleware
     {
         $trip = $this->trip($request, (int) $id);
         $validated = $request->validate([
-            'requested_rate' => ['required', 'numeric', 'min:1', 'max:99999999'],
+            'requested_rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE],
             'reason' => ['required', 'string', 'max:500'],
         ], [], ['requested_rate' => 'new rate']);
 
@@ -184,7 +196,7 @@ class TripController extends Controller implements HasMiddleware
     public function rate(Request $request, $id)
     {
         $this->trip($request, (int) $id);
-        $rate = $request->validate(['rate' => ['required', 'numeric', 'min:1', 'max:99999999']])['rate'];
+        $rate = $request->validate(['rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE]], [], ['rate' => 'trip rate'])['rate'];
 
         return $this->attempt((int) $id, [...Trip::OPEN, 'dispatched', 'closed'], function (object $locked) use ($id, $rate) {
             if ($locked->bill_id) {
@@ -226,7 +238,7 @@ class TripController extends Controller implements HasMiddleware
             $internal ? null : fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
     }
 
-    // The trip will not happen: its stores go back to the waiting list.
+    // The trip will not happen. Its stores stay on it, as a record: they are not waiting for a truck.
     public function cancel(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
@@ -234,8 +246,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $reason) {
             Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
-            DB::table('trip_stops')->where('trip_id', (int) $id)->update(['trip_id' => null, 'updated_at' => now()]);
-        }, 'Trip cancelled. Its stores are waiting for a truck.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toWaitingStops($request));
+        }, 'Trip cancelled.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toTrips($request));
     }
 
     // Internal trips: who drove and helped, the allowance, the backload deduction, and (Logistics)
@@ -337,9 +348,13 @@ class TripController extends Controller implements HasMiddleware
         $kind = $this->queryText($request, 'kind');
         $kind = isset(Trip::WAITING[$kind]) ? $kind : null;
         $stops = Trip::unassignedStops($depot, $search, $kind);
+        $maps = Setting::maps();
 
         return view('trips.unassigned', [
             'stops' => $stops,
+            // The map of what is listed (picked fields: MapPins::forWaiting); none at all when maps are off.
+            'maps' => $maps,
+            'mapPins' => $maps['enabled'] ? MapPins::forWaiting($stops) : null,
             'depot' => $depot,
             'search' => $search,
             'kind' => $kind,
@@ -348,6 +363,33 @@ class TripController extends Controller implements HasMiddleware
             'tripsByDepot' => $stops->pluck('depot_id')->unique()
                 ->mapWithKeys(fn ($depotId) => [$depotId => Trip::openForDepot((int) $depotId)]),
         ]);
+    }
+
+    // The truck's place and the route it drove, as JSON, for the trip page's map to poll while the trip is on the road.
+    // 404 unless live position is on and this viewer may see it (staff, or also the trip's own company: System Configuration).
+    public function position(Request $request, $id)
+    {
+        // The map polls: it must not eat a flash message that is waiting for the next page.
+        $request->session()->reflash();
+
+        $trip = $this->trip($request, (int) $id);
+
+        abort_unless(Setting::maps()['enabled'] && Setting::live()['enabled'] && $this->mayWatch($request->user()), 404);
+
+        $pins = MapPins::withLive(['truck' => null, 'trail' => []], $trip, true);
+
+        return response()->json([
+            'status' => 'success',
+            'onRoad' => $trip->status === 'dispatched',
+            'truck' => $pins['truck'],
+            'trail' => $pins['trail'],
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    // Staff (everyone who can see all trips) may watch the truck; a trucker's account only when the setting says so.
+    private function mayWatch(\App\Models\User $user): bool
+    {
+        return $this->truckerScope($user, 'view trips') === null || Setting::live()['audience'] === 'company';
     }
 
     public function assign(Request $request, $id)

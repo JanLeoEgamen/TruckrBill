@@ -5,7 +5,9 @@ This policy explains what personal information {app_name} collects when you crea
 - **Your account:** your first and last name, your email address and a password. The password is stored scrambled (hashed); nobody, including our staff, can read it.
 - **Invitations:** if our staff invite you by email, we keep your email address and the role you were invited with until you use the link, or for a limited time after it expires.
 - **Google sign-in:** if you sign in with Google we receive your name, your email address and your Google account ID. We never see your Google password.
+- **Drivers:** if your trucking company gives you a PIN so you can see your trips, we keep that PIN scrambled (hashed; nobody can read it), when you last signed in and how many wrong PINs were typed. You do not need an account for this.
 - **Notifications:** the messages we send you about what happens in the service, and whether you have read them.
+- **Maps:** trips and stores are shown on a map. The map pictures come from a map service (OpenFreeMap, built on OpenStreetMap data, unless our staff chose another), so your browser contacts it when a page with a map opens and it can see your IP address and browser, as any website you visit does. We send it no account details. Staff who add a pin to a store also use a map. We do not track where you are unless you are a driver and press **Start driving** (or **I arrived**) on your trip page and allow your phone to share its location. Then your phone's position is sent to us about every minute while that trip is on the road, so dispatch and, if they allow it, your trucking company can see where the truck is; it stops when you press Stop or the trip is closed. We keep that trail for a few days (7 by default) and then delete it. **I arrived** keeps the time, and the place if you allow it, with that stop. Your location is never read at any other time.
 - **Activity records:** to keep the service safe and to settle disputes, we record who did what and when (for example signing in or changing a record), together with the IP address and the browser used.
 
 ## How we use it
@@ -19,12 +21,12 @@ We do not sell your information and we do not use it for advertising.
 ## Who can see it
 
 - **Our staff** can see the information they need to do their work. What each person can see depends on their role.
-- **Service providers** that make the service work for us: the hosting of this website, the email service that delivers our messages, and Google when you sign in with Google. They only get what they need for that purpose.
+- **Service providers** that make the service work for us: the hosting of this website, the email service that delivers our messages, the map service that draws our maps, and Google when you sign in with Google. They only get what they need for that purpose.
 - **Anyone else** only if the law requires us to share it.
 
 ## Cookies and what your browser keeps
 
-We use a session cookie to keep you signed in and a security cookie that protects forms from forgery. Your browser also remembers your light or dark theme and the layout of the menu. We do not use advertising or tracking cookies.
+We use a session cookie to keep you signed in and a security cookie that protects forms from forgery. A driver's phone also keeps a cookie for 30 days so the PIN is not asked every day. Your browser also remembers your light or dark theme and the layout of the menu. We do not use advertising or tracking cookies.
 
 ## How long we keep it
 

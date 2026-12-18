@@ -37,9 +37,44 @@
                     </x-work.field>
                 </div>
 
-                <x-work.field :label="__('Stores')" :hint="__('Store codes, one per line or separated by commas. Each is one stop; the trip takes the highest rate of them.')">
-                    <textarea name="store_codes" required rows="5" maxlength="5000" placeholder="10000675&#10;10000712" class="work-input font-mono">{{ old('store_codes') }}</textarea>
-                </x-work.field>
+                {{-- One box per store, like the invite rows of the Users page (resources/js/pages/trip-create.js).
+                     The boxes have no name: the script keeps the hidden store_codes in step, one code per line,
+                     which is what the server has always read. Not a <label>: it would hold only the first box. --}}
+                <div id="trip-stores" data-max="{{ \App\Http\Controllers\ScheduleController::MAX_STOPS }}"
+                     data-initial="{{ json_encode(preg_split('/[\s,;]+/', trim((string) old('store_codes')), -1, PREG_SPLIT_NO_EMPTY)) }}">
+                    <div class="mb-1 flex items-baseline justify-between gap-2">
+                        <span id="trip-stores-label" class="block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Stores') }}</span>
+                        <span data-stores-count class="text-xs text-gray-500 dark:text-gray-400" aria-live="polite"></span>
+                    </div>
+
+                    <input type="hidden" name="store_codes" value="{{ old('store_codes') }}">
+
+                    <div data-stores-rows class="space-y-2" role="group" aria-labelledby="trip-stores-label"></div>
+
+                    <template data-stores-row>
+                        <div class="flex items-center gap-2">
+                            <input type="text" data-field="store" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false"
+                                   aria-label="{{ __('Store code') }}" placeholder="{{ __('Store code, e.g. 10000675') }}" class="work-input font-mono">
+                            <button type="button" data-remove-row
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:invisible dark:hover:bg-red-900/30 dark:focus:ring-indigo-400/30">
+                                <span class="sr-only">{{ __('Remove this store') }}</span>
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </template>
+
+                    <button type="button" data-stores-add
+                            class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:ring-indigo-400/30">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M12 4v16m8-8H4" />
+                        </svg>
+                        {{ __('Add another store') }}
+                    </button>
+
+                    <p class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ __('One store code per box; Enter adds the next. Paste a list (one per line or separated by commas) and it fills the boxes. Each is one stop; the trip takes the highest rate of them.') }}</p>
+                </div>
 
                 <details class="rounded-2xl border border-gray-200 px-4 py-3 dark:border-gray-700" @if (old('call_time') || old('group_number') || old('total_boxes') || old('total_pcs') || old('helper')) open @endif>
                     <summary class="cursor-pointer text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('More details (optional)') }}</summary>
@@ -69,4 +104,8 @@
             </form>
         </x-work.card>
     </div>
+
+    @push('scripts')
+        <x-page-module name="trip-create" />
+    @endpush
 </x-app-layout>

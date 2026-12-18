@@ -9,8 +9,6 @@
  *
  * On a phone or a tablet: "More" opens a sheet with the pages that do not fit in the bottom bar.
  */
-import { isLite } from './perf';
-
 const COLLAPSED = 'truckrbill-sidebar-collapsed';
 const STORED = 'truckrbill.sidebar.collapsed';
 const CLOSED = 'truckrbill.nav.closed';
@@ -41,8 +39,7 @@ const hideWhileReading = () => {
     let last = place();
     // The top bar is small as soon as the page has left the top, and full size only back there. Two marks, so
     // it does not flicker on the line between them.
-    // Resizing the sticky bar re-lays out the whole page under it, so the lite tier keeps the bar one size.
-    const shrink = () => root.classList.toggle('page-scrolled', !isLite() && window.scrollY > (root.classList.contains('page-scrolled') ? 4 : 24));
+    const shrink = () => root.classList.toggle('page-scrolled', window.scrollY > (root.classList.contains('page-scrolled') ? 4 : 24));
 
     shrink();
 

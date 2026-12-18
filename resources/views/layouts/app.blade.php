@@ -94,6 +94,12 @@
             </div>
 
             @include('components.ui.notification')
+
+            {{-- Floating stickers: what this person has to act on, a click away on every page (ui/action-stickers.js).
+                 In the shell, outside #page-root, so a soft navigation keeps it. --}}
+            @can('view work-queue')
+                <x-ui.action-stickers />
+            @endcan
         </div>
 
         <x-ui.image-viewer />

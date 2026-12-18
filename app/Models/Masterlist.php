@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MapPins;
 use App\Support\ServerTable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -74,8 +75,17 @@ class Masterlist
     // Only the rows with these values: column => value, for the fields marked `filter`.
     protected static function narrow(Builder $query, string $type, array $filters): Builder
     {
+        $definition = self::definition($type);
+
         foreach ($filters as $column => $value) {
-            $query->where(self::definition($type)['table'] . '.' . $column, $value);
+            // `pin` is not a column: it is the Map pin filter of a list that has pins (MapPins::narrow).
+            if ($column === 'pin' && isset($definition['pin'])) {
+                MapPins::narrow($query, $definition, (string) $value);
+
+                continue;
+            }
+
+            $query->where($definition['table'] . '.' . $column, $value);
         }
 
         return $query;

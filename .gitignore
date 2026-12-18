@@ -26,3 +26,6 @@ yarn-error.log
 service-account*.json
 *-credentials.json
 /storage/app/private/*.json
+
+# Compiled Blade views of a test run (VIEW_COMPILED_PATH)
+/storage/framework/views-test

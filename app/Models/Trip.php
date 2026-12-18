@@ -9,6 +9,7 @@ use App\Support\SalaryFinder;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -34,19 +35,30 @@ class Trip
         'declined' => 'Waiting for Logistics to give it to another truck, or cancel it.',
         'dispatched' => 'The truck is out. The depot marks each store, then closes the trip.',
         'closed' => 'Delivered. It goes on the next weekly bill.',
-        'cancelled' => 'This trip will not happen. Its stores are waiting for another truck.',
+        'cancelled' => 'This trip will not happen, and its stores do not go to the waiting stops.',
     ];
+
+    // The most a person can type as one trip's rate: a slipped key (3,600,000 for 3,600) is refused.
+    public const MAX_RATE = 1000000;
 
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
-    // Why a stop waits for a truck: it came back from a trip, or it was taken off one (or its trip
-    // was cancelled).
+    // Why a stop waits for a truck: it came back from a trip, or it was taken off one. The stops of
+    // a cancelled trip stay on it and do not wait.
     public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
 
     // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what
     // tells the two kinds apart.
     public const BACKLOAD_NOTE = 'Backload: ';
+
+    // A tracking link stops working this many days after the trip is completed or cancelled.
+    public const SHARE_DAYS = 7;
+
+    // A driver's page shows completed trips of this many days back, and at most DRIVER_MAX trips.
+    public const DRIVER_PAST_DAYS = 14;
+
+    public const DRIVER_MAX = 60;
 
     // The most trips one bulk confirm takes.
     public const CONFIRM_MAX = 500;
@@ -66,12 +78,60 @@ class Trip
             ->select([
                 'trips.*', 'trucks.plate_number', 'truck_types.name as truck_type', 'truckers.company_name',
                 'depots.name as depot_name', 'drivers.name as driver_name',
+                'depots.latitude as depot_latitude', 'depots.longitude as depot_longitude',
             ]);
     }
 
     public static function find(int $id): ?object
     {
         return self::query()->where('trips.id', $id)->first();
+    }
+
+    public static function findByShareToken(string $token): ?object
+    {
+        return self::query()->where('trips.share_token', $token)->first();
+    }
+
+    // A cancelled trip takes no more changes, so its last one is when it was cancelled.
+    public static function shareEnded(object $trip): bool
+    {
+        $over = match ($trip->status) {
+            'closed' => $trip->closed_at,
+            'cancelled' => $trip->updated_at,
+            default => null,
+        };
+
+        return $over !== null && Carbon::parse($over)->addDays(self::SHARE_DAYS)->isPast();
+    }
+
+    // The trips a driver may see on their phone: confirmed ones from today on (a cancelled one too, so
+    // nobody drives for nothing), any that are out, and the last DRIVER_PAST_DAYS days of completed ones.
+    // A trip nobody has confirmed yet is not for the driver. Rows hold the rate: the caller picks fields.
+    public static function forDriver(int $driverId): Collection
+    {
+        $today = today()->toDateString();
+        $since = today()->subDays(self::DRIVER_PAST_DAYS)->toDateString();
+
+        return self::query()
+            ->where('trips.driver_id', $driverId)
+            ->where(fn (Builder $any) => $any
+                ->where(fn (Builder $next) => $next->whereIn('trips.status', ['confirmed', 'dispatched', 'cancelled'])->whereDate('trips.delivery_date', '>=', $today))
+                ->orWhere('trips.status', 'dispatched')
+                ->orWhere(fn (Builder $done) => $done->where('trips.status', 'closed')->whereDate('trips.delivery_date', '>=', $since)))
+            ->orderBy('trips.delivery_date')
+            ->orderBy('trips.id')
+            ->limit(self::DRIVER_MAX)
+            ->get();
+    }
+
+    // The stops of several trips in ONE query: trip id => its stops, in order.
+    public static function stopsOf(array $tripIds): Collection
+    {
+        if ($tripIds === []) {
+            return collect();
+        }
+
+        return self::stopQuery()->whereIn('trip_stops.trip_id', $tripIds)->orderBy('trip_stops.id')->get()->groupBy('trip_id');
     }
 
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
@@ -165,6 +225,7 @@ class Trip
             ->select([
                 'trip_stops.*', 'stores.code as store_code', 'stores.name as store_name', 'stores.address',
                 'stores.city', 'stores.province', 'stores.location', 'stores.sale_type', 'depots.name as depot_name',
+                'stores.latitude', 'stores.longitude', 'stores.geo_source',
             ]);
     }
 

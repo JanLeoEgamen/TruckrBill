@@ -18,7 +18,7 @@ use Illuminate\Validation\Rule;
 // A single trip can also be added by hand (createTrip / storeTrip).
 class ScheduleController extends Controller implements HasMiddleware
 {
-    private const MAX_STOPS = 100;
+    public const MAX_STOPS = 100;
 
     public static function middleware(): array
     {

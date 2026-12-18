@@ -26,3 +26,6 @@ Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:10')->onOneServ
 Schedule::command('bills:generate')->dailyAt('06:00')
     ->when(fn () => now()->dayOfWeekIso === \App\Models\Setting::billingRunDay())
     ->onOneServer();
+
+// The truck's trail is kept for the days set in System Configuration -> Maps (default 7), then deleted.
+Schedule::command('positions:prune')->dailyAt('03:30')->onOneServer();

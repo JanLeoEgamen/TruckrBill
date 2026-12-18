@@ -21,7 +21,9 @@
         };
         $canChange = $user->can('manage trips') && ! $trip->bill_id && $trip->status !== 'cancelled';
         // Without anything for the side column, the trip takes the whole width.
-        $aside = $canChange || $trip->signature_path;
+        // A running link can always be turned off; a new one only while there is something to follow.
+        $canShare = $user->can('share trips') && ! \App\Models\Trip::shareEnded($trip) && ($trip->share_token || $trip->status !== 'cancelled');
+        $aside = $canChange || $canShare || $trip->signature_path;
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
         $date = \Illuminate\Support\Carbon::parse($trip->delivery_date);
         // What the person reading has to do now; null = nothing, so they are told what happens next.
@@ -113,7 +115,7 @@
                     <x-work.dialog name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
                                    :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
                         <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
-                            <input type="number" step="0.01" min="1" name="requested_rate" required value="{{ old('requested_rate') }}" class="work-input">
+                            <input type="number" step="0.01" min="1" name="requested_rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ old('requested_rate') }}" class="work-input">
                         </x-work.field>
                         <x-work.field :label="__('Why?')">
                             <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
@@ -225,6 +227,14 @@
                                 @endif
                                 <span>{{ __('Code') }} {{ $stop->store_code }}</span>
                             </p>
+                            @if ($arrivals && $stop->arrived_at)
+                                <p class="mt-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                                    {{ __('Driver arrived :time', ['time' => \Illuminate\Support\Carbon::parse($stop->arrived_at)->format('g:i A')]) }}
+                                    @if (\App\Support\MapPins::valid($stop->arrived_latitude, $stop->arrived_longitude))
+                                        &middot; <a href="https://www.google.com/maps/search/?api=1&amp;query={{ round((float) $stop->arrived_latitude, 6) }},{{ round((float) $stop->arrived_longitude, 6) }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">{{ __('where') }}</a>
+                                    @endif
+                                </p>
+                            @endif
                         </div>
 
                         {{-- With a Remove button they sit side by side, so the row stays low. --}}
@@ -315,6 +325,13 @@
             @endif
         </x-work.card>
 
+        {{-- Where the stores are (MapPins::forTrip). Nothing is drawn for a trip whose stores have no pin yet. --}}
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl || $mapPins['missing']))
+            <x-work.card :title="__('Map')">
+                <x-trip-map :pins="$mapPins" :maps="$maps" :live-url="$liveUrl" :live-every="$liveEvery" />
+            </x-work.card>
+        @endif
+
         @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
             <x-work.card :title="__('Dispatch')" class="border-2 border-indigo-500">
                 <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
@@ -360,16 +377,22 @@
 
         @if ($aside)
             <div class="space-y-4">
+                @if ($canShare)
+                    @include('trips.partials.share-card')
+                @endif
+
                 @if ($canChange)
                     <x-work.card :title="__('Change this trip')">
                         <div class="space-y-4">
                             @if (! $trip->is_internal)
-                            <form method="POST" action="{{ route('trips.rate', $trip->id) }}">
+                            <form method="POST" action="{{ route('trips.rate', $trip->id) }}" data-confirm-amount="rate"
+                                  data-confirm="{{ $trip->rate === null ? __('The trip rate is set to :new.') : __('The trip rate changes from :old to :new.', ['old' => $money($trip->rate)]) }}"
+                                  data-confirm-title="{{ __('Set this rate?') }}" data-confirm-yes="{{ __('Set rate') }}">
                                 @csrf
                                 <label for="trip-rate" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Trip rate (₱)') }}</label>
                                 <div class="flex flex-wrap gap-2">
                                     <div class="min-w-[8rem] flex-1">
-                                        <input id="trip-rate" type="number" step="0.01" min="1" name="rate" required value="{{ $trip->rate }}" class="work-input">
+                                        <input id="trip-rate" type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ $trip->rate }}" class="work-input">
                                     </div>
                                     <x-work.button variant="secondary">{{ __('Set rate') }}</x-work.button>
                                 </div>
@@ -396,7 +419,7 @@
 
                                 <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
                                     <x-work.dialog name="cancel-trip" variant="danger" :title="__('Cancel this trip')" :submit="__('Cancel trip')" :dismiss="__('Keep the trip')"
-                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told, and the stores go back to the waiting stops. This cannot be undone.')"
+                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told. The stores are cancelled with the trip and do not go to the waiting stops. This cannot be undone.')"
                                                    class="w-full">
                                         <x-work.field :label="__('Why is it cancelled?')">
                                             <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'cancel-trip' ? old('reason') : '' }}</textarea>
@@ -420,5 +443,8 @@
 
     @push('scripts')
         <x-page-module name="trip" />
+        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl))
+            <x-page-module name="trip-map" />
+        @endif
     @endpush
 </x-app-layout>

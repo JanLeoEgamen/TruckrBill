@@ -109,9 +109,11 @@
 
                                 @if ($editable)
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="flex gap-2">
+                                        <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="flex gap-2" data-confirm-amount="rate"
+                                              data-confirm="{{ __('The rate of the :date trip (:plate) changes from :old to :new, and the bill total is worked out again.', ['date' => \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j'), 'plate' => $trip->plate_number, 'old' => $money($trip->rate)]) }}"
+                                              data-confirm-title="{{ __('Save this rate?') }}" data-confirm-yes="{{ __('Save rate') }}">
                                             @csrf
-                                            <input type="number" step="0.01" min="1" name="rate" value="{{ $trip->rate }}" required aria-label="{{ __('Rate') }}" class="work-input !w-32">
+                                            <input type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" value="{{ $trip->rate }}" required aria-label="{{ __('Rate') }}" class="work-input !w-32">
                                             <x-work.button variant="secondary">{{ __('Save rate') }}</x-work.button>
                                         </form>
                                         <form method="POST" action="{{ route('bills.trips.destroy', [$bill->id, $trip->id]) }}"

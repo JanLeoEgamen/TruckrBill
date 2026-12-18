@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActionStickerController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
@@ -9,11 +10,15 @@ use App\Http\Controllers\Masterlists\StoreSyncController;
 use App\Http\Controllers\Masterlists\TruckerAccountController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\TripController;
+use App\Http\Controllers\TripTrackingController;
 use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DriverAccessController;
+use App\Http\Controllers\DriverPassController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
+use App\Http\Controllers\MyDriverController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\ProfileController;
@@ -43,6 +48,23 @@ Route::get('/support', SupportController::class)->name('support');
 Route::get('/privacy-policy', [LegalPageController::class, 'show'])->defaults('page', 'privacy-policy')->name('privacy-policy');
 Route::get('/terms-of-service', [LegalPageController::class, 'show'])->defaults('page', 'terms-of-service')->name('terms-of-service');
 
+// A trip followed by its tracking link: public, the random token is what lets someone in.
+Route::get('/track/{token}', [TripTrackingController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,trip-track')->name('track.show');
+
+// The driver pass: a trucking company's login link, and a driver's own trips. Public on purpose (a driver
+// has no account): the link and the PIN are the key. Wrong PINs lock one driver (DriverPass::check) and
+// the sign in is also limited per phone.
+Route::get('/driver-login/{token}', [DriverPassController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1,driver-page')->name('driver.login');
+Route::post('/driver-login/{token}', [DriverPassController::class, 'signIn'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,5,driver-pin')->name('driver.sign-in');
+Route::get('/driver', [DriverPassController::class, 'trips'])->middleware('throttle:60,1,driver-page')->name('driver.trips');
+// The live position of the truck and "I arrived": the driver's phone, by the same cookie. Both refuse unless System Configuration -> Maps allows them.
+Route::post('/driver/trips/{id}/position', [DriverPassController::class, 'position'])->whereNumber('id')->middleware('throttle:60,1,driver-live')->name('driver.position');
+Route::post('/driver/stops/{id}/arrived', [DriverPassController::class, 'arrive'])->whereNumber('id')->middleware('throttle:30,1,driver-live')->name('driver.arrived');
+Route::post('/driver/sign-out', [DriverPassController::class, 'signOut'])->middleware('throttle:20,1,driver-page')->name('driver.sign-out');
+
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'profile.complete', 'verified'])->name('dashboard');
 
@@ -64,6 +86,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifications/{id}/open', [NotificationController::class, 'open'])
         ->whereNumber('id')->name('notifications.open');
+
+    // The floating stickers (what this person has to act on now, JSON): view work-queue, like the dashboard card.
+    Route::get('/action-stickers', [ActionStickerController::class, 'index'])->name('action-stickers.index');
 
     // System configuration (branding, theme, notifications, legal and support pages): view settings / edit settings.
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
@@ -142,6 +167,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::prefix('/trips/{id}')->whereNumber('id')->name('trips.')->group(function () {
         Route::get('/', [TripController::class, 'show'])->name('show');
         Route::get('/signature', [TripController::class, 'signature'])->name('signature');
+        // Where the truck is now and the route it drove: the trip page's map polls it while the trip is on the road.
+        Route::get('/position', [TripController::class, 'position'])->name('position');
         Route::post('/confirm', [TripController::class, 'confirm'])->name('confirm');
         Route::post('/decline', [TripController::class, 'decline'])->name('decline');
         Route::post('/ask-rate', [TripController::class, 'askRate'])->name('ask-rate');
@@ -161,6 +188,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/results', [TripController::class, 'results'])->name('results');
         Route::post('/close', [TripController::class, 'close'])->name('close');
         Route::post('/pay', [TripController::class, 'pay'])->name('pay');
+        Route::post('/share', [TripTrackingController::class, 'store'])->name('share.store');
+        Route::delete('/share', [TripTrackingController::class, 'destroy'])->name('share.destroy');
         Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
     });
 
@@ -174,6 +203,20 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
+
+    // A trucker's own drivers and helpers. Permission: manage drivers; only the account's company.
+    Route::get('/my-drivers', [MyDriverController::class, 'index'])->name('my-drivers.index');
+    Route::post('/my-drivers', [MyDriverController::class, 'store'])->name('my-drivers.store');
+    Route::put('/my-drivers/{id}', [MyDriverController::class, 'update'])->whereNumber('id')->name('my-drivers.update');
+    Route::delete('/my-drivers/{id}', [MyDriverController::class, 'destroy'])->whereNumber('id')->name('my-drivers.destroy');
+
+    // The driver pass of that company: its one login link and each driver's PIN. Permission: manage drivers.
+    Route::post('/my-drivers/link', [DriverAccessController::class, 'storeLink'])->name('my-drivers.link.store');
+    Route::delete('/my-drivers/link', [DriverAccessController::class, 'destroyLink'])->name('my-drivers.link.destroy');
+    Route::post('/my-drivers/sign-out', [DriverAccessController::class, 'signOutAll'])->name('my-drivers.sign-out');
+    Route::put('/my-drivers/{id}/pin', [DriverAccessController::class, 'setPin'])->whereNumber('id')->name('my-drivers.pin.update');
+    Route::delete('/my-drivers/{id}/pin', [DriverAccessController::class, 'turnOff'])->whereNumber('id')->name('my-drivers.pin.destroy');
+    Route::post('/my-drivers/{id}/unlock', [DriverAccessController::class, 'unlock'])->whereNumber('id')->name('my-drivers.pin.unlock');
 
     // Weekly pay of our own drivers and helpers. Permission: view crew-pay.
     Route::get('/crew-pay', [CrewPayController::class, 'index'])->name('crew-pay.index');

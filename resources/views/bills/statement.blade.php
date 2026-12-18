@@ -30,10 +30,15 @@
         .summary .total td { font-size: 11pt; font-weight: bold; }
         .summary .adjustment td { background: #fff2cc; }
         .lines-total td { font-weight: bold; }
-        .store + .store { margin-top: 3px; }
+        /* One line per store: the cell has no padding so the lines run edge to edge, each store pads itself. */
+        .lines td.stores { padding: 0; }
+        .store { padding: 4px 6px; }
+        .store + .store { border-top: 1px solid #999; }
         .signatures { margin-top: 18px; table-layout: fixed; page-break-inside: avoid; }
         .signatures td { border: 1px solid #999; padding: 8px 10px; }
-        .signatures .signed { margin-top: 30px; font-size: 8pt; }
+        /* Room to sign, then the name and time on a line. The title says what the box is. */
+        .footnote { margin: 14px 0 0; text-align: center; font-size: 7.5pt; font-style: italic; color: #666; }
+        .signatures .signed { margin-top: 34px; padding-bottom: 3px; border-bottom: 1px solid #1a1a1a; font-size: 8pt; }
         @if ($screen)
         .sheet { max-width: 190mm; margin: 0 auto; padding: 16px; }
         .bar { margin-bottom: 14px; text-align: right; }
@@ -83,7 +88,7 @@
                     <td>{{ $line['plate'] }}</td>
                     <td>{{ $line['type'] }}</td>
                     <td>{{ $line['depot'] }}</td>
-                    <td>
+                    <td class="stores">
                         @foreach ($line['stores'] as $store)
                             <div class="store">{{ $store }}</div>
                         @endforeach
@@ -122,11 +127,12 @@
                     <strong>{{ mb_strtoupper(__($title)) }}</strong>
                     {{-- A long name pushes the whole time to the next line, never half of it. --}}
                     <div class="signed">{{ $signed['name'] }} <span style="white-space: nowrap">{{ $signed['at'] }}</span>&nbsp;</div>
-                    <div>{{ __('Name & Timestamp') }}</div>
                 </td>
             @endforeach
         </tr>
     </table>
+
+    <p class="footnote">{{ __('This is a system-generated document.') }}</p>
 </div>
 
 @if ($screen)

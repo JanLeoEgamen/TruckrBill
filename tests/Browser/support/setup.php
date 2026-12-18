@@ -48,6 +48,11 @@ $trip = DB::table('trips')->insertGetId([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// A trucker account of that company (my-drivers.spec.js).
+(new Database\Seeders\BusinessRoleSeeder)->run();
+$person('trucker@example.com', 'Tracy', Role::TRUCKER);
+DB::table('users')->where('email', 'trucker@example.com')->update(['trucker_id' => $trucker]);
+
 // One price and one salary rate (rate-import.spec.js): downloaded and sent back.
 DB::table('rates')->insert([
     'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'truck_type_id' => $type, 'province' => 'Cavite',
@@ -86,6 +91,17 @@ foreach (['BRW000001', 'BRW000002'] as $number) {
     ]);
 }
 
+// A returned bill with one trip, for fixing its rate (trip-rate.spec.js).
+$returned = DB::table('bills')->insertGetId([
+    'number' => 'BRW000003', 'trucker_id' => $trucker, 'status' => 'returned', 'total' => 4312,
+    'period_start' => now()->toDateString(), 'period_end' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trips')->insert([
+    'delivery_date' => now()->subDays(3)->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => $truck, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'closed', 'rate' => 3850, 'bill_id' => $returned,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
 // A truck that is out, with one store (stop-documents.spec.js).
 $out = DB::table('trucks')->insertGetId(['plate_number' => 'DOC 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
 $outTrip = DB::table('trips')->insertGetId([
@@ -108,10 +124,11 @@ $confirmedTrip = DB::table('trips')->insertGetId([
     'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
     'created_at' => now(), 'updated_at' => now(),
 ]);
-foreach (['BLK1' => 'First Waiting Store', 'BLK2' => 'Second Waiting Store'] as $code => $name) {
+// The first one has a map pin and the second has none (maps.spec.js reads the waiting stops map; nothing there changes them).
+foreach (['BLK1' => ['First Waiting Store', 14.6000000, 121.0000000], 'BLK2' => ['Second Waiting Store', null, null]] as $code => [$name, $lat, $lng]) {
     DB::table('trip_stops')->insert([
         'trip_id' => null, 'depot_id' => $bulkDepot, 'delivery_date' => now()->toDateString(),
-        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name]),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name, 'latitude' => $lat, 'longitude' => $lng, 'geo_source' => $lat ? 'manual' : null]),
         'created_at' => now(), 'updated_at' => now(),
     ]);
 }
@@ -126,14 +143,57 @@ DB::table('trips')->insert([
 ]);
 DB::table('trip_stops')->insert([
     'trip_id' => null, 'depot_id' => $otherDepot, 'delivery_date' => now()->toDateString(),
-    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store']),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'OTH1', 'name' => 'Other Depot Store', 'latitude' => 10.3000000, 'longitude' => 123.9000000, 'geo_source' => 'manual']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+
+// A truck that is out with two pinned stores, a pinned depot and a tracking link (maps.spec.js). Its own depot
+// and stores, so that no other spec's trip changes.
+$mapDepot = DB::table('depots')->insertGetId(['name' => 'MAP DEPOT', 'latitude' => 14.2300000, 'longitude' => 121.1300000, 'geo_source' => 'manual']);
+$mapShare = str_repeat('k', 40);
+$mapTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => $mapDepot,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'MAP 5000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850, 'share_token' => $mapShare,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+foreach (['MAP1' => ['Pinned Store One', 14.5500000, 121.0500000], 'MAP2' => ['Pinned Store Two', 14.1000000, 120.9600000], 'MAP3' => ['Unpinned Store', null, null]] as $code => [$name, $lat, $lng]) {
+    DB::table('trip_stops')->insert([
+        'trip_id' => $mapTrip, 'depot_id' => $mapDepot, 'delivery_date' => now()->toDateString(),
+        'store_id' => DB::table('stores')->insertGetId(['code' => $code, 'name' => $name, 'latitude' => $lat, 'longitude' => $lng, 'geo_source' => $lat ? 'manual' : null]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
+// A driver who can sign in, with a truck on the road and one pinned store (live-position.spec.js). Its own depot and
+// company, so that no other spec's trip, driver list or map changes.
+$liveCompany = DB::table('truckers')->insertGetId(['code' => 'LIV', 'company_name' => 'Live Trucking']);
+$liveLink = str_repeat('m', 40);
+DB::table('driver_links')->insert(['trucker_id' => $liveCompany, 'token' => $liveLink, 'created_at' => now(), 'updated_at' => now()]);
+$liveDriver = DB::table('drivers')->insertGetId(['code' => 'LIV-D01', 'trucker_id' => $liveCompany, 'name' => 'Lito Livecruz', 'role' => 'Driver']);
+App\Models\DriverPass::setPin($liveDriver, '4829');
+$liveDepot = DB::table('depots')->insertGetId(['name' => 'LIVE DEPOT', 'latitude' => 14.2300000, 'longitude' => 121.1300000, 'geo_source' => 'manual']);
+$liveTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => $liveDepot, 'driver_id' => $liveDriver,
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'LIV 7000', 'trucker_id' => $liveCompany, 'truck_type_id' => $type]),
+    'trucker_id' => $liveCompany, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $liveTrip, 'depot_id' => $liveDepot, 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'LIV1', 'name' => 'Live Store One', 'latitude' => 14.5500000, 'longitude' => 121.0500000, 'geo_source' => 'manual']),
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
 file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
+    'liveTrip' => $liveTrip,
+    'liveLink' => $liveLink,
     'trip' => $trip,
+    'mapTrip' => $mapTrip,
+    'mapShare' => $mapShare,
     'outTrip' => $outTrip,
     'confirmedTrip' => $confirmedTrip,
+    'returnedBill' => $returned,
     'roles' => DB::table('roles')->pluck('id', 'name'),
     'users' => DB::table('users')->pluck('id', 'email'),
     'permissions' => DB::table('permissions')->pluck('id', 'name'),

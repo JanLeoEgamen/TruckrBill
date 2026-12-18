@@ -474,8 +474,13 @@ class BillingFlowTest extends TestCase
         $excel = $this->get(route('bills.excel', $id))->assertOk()->assertDownload('Billing_TST000001.xlsx');
         $sheet = IOFactory::load($excel->getFile()->getPathname())->getActiveSheet();
         $rows = collect($sheet->toArray(null, false, false))->keyBy(0);
-        // One store to a line.
-        $this->assertContains("Taguig Store\nTagaytay Store", array_column($sheet->toArray(null, false, false), 4));
+        // One store to a row (so each has its own line), the trip's other columns merged down beside them.
+        $stores = array_column($sheet->toArray(null, false, false), 4);
+        $this->assertContains('Taguig Store', $stores);
+        $this->assertContains('Tagaytay Store', $stores);
+        $this->assertSame(1, array_search('Tagaytay Store', $stores) - array_search('Taguig Store', $stores));
+        $row = array_search('Taguig Store', $stores) + 1;
+        $this->assertContains('G' . $row . ':G' . ($row + 1), array_values($sheet->getMergeCells()));
         $this->assertEquals(528, $rows['VAT (12%, VATINP-S)'][6]);
         $this->assertEquals(88, $rows['Withholding (2%, WC160)'][6]);
         $this->assertEquals(5028, $rows['Total'][6]);
