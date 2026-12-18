@@ -38,9 +38,9 @@
 
         <h1 class="relative mt-1 text-4xl font-bold tracking-tight">{{ $plate }}</h1>
         <p class="relative mt-2 text-sm text-white/75">
-            {{ \Illuminate\Support\Carbon::parse($date)->format('D, M j, Y') }}
+            <span class="whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($date)->format('D, M j, Y') }}</span>
             @foreach (array_filter([$depot, $truckType, $callTime]) as $fact)
-                <span class="mx-1 text-white/40" aria-hidden="true">·</span>{{ $fact }}
+                <span class="whitespace-nowrap"><span class="mx-1 text-white/40" aria-hidden="true">·</span>{{ $fact }}</span>
             @endforeach
         </p>
 

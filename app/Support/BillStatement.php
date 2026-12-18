@@ -215,15 +215,26 @@ class BillStatement
 
         $sheet->getStyle("A{$head}:G{$head}")->applyFromArray(['font' => ['bold' => true]] + $filled('E8E6E1'));
 
+        // One row per store, so each store has its own line; the trip's own columns are merged down beside them.
         foreach ($data['lines'] as $line) {
-            $at++;
-            $text('A' . $at, $line['date']);
-            $text('B' . $at, $line['plate']);
-            $text('C' . $at, $line['type']);
-            $text('D' . $at, $line['depot']);
-            $text('E' . $at, implode("\n", $line['stores']));
-            $sheet->setCellValue('F' . $at, $line['stops']);
-            $amount('G' . $at, $line['amount']);
+            $first = $at + 1;
+            $at += max(1, count($line['stores']));
+            $text('A' . $first, $line['date']);
+            $text('B' . $first, $line['plate']);
+            $text('C' . $first, $line['type']);
+            $text('D' . $first, $line['depot']);
+            $sheet->setCellValue('F' . $first, $line['stops']);
+            $amount('G' . $first, $line['amount']);
+
+            foreach ($line['stores'] as $i => $store) {
+                $text('E' . ($first + $i), $store);
+            }
+
+            if ($at > $first) {
+                foreach (['A', 'B', 'C', 'D', 'F', 'G'] as $column) {
+                    $sheet->mergeCells("{$column}{$first}:{$column}{$at}");
+                }
+            }
         }
 
         $at++;
@@ -259,21 +270,29 @@ class BillStatement
 
         $sheet->getStyle("A{$first}:G{$at}")->applyFromArray($boxed);
 
-        // Three boxes side by side: the title, room to sign, the name and time, and what that line is.
+        // Three boxes side by side: the title, room to sign, and the name and time on a line.
         $top = $at + 2;
 
         foreach (array_map(null, [['A', 'B'], ['C', 'E'], ['F', 'G']], array_keys($data['signatures']), array_values($data['signatures'])) as [[$from, $to], $title, $signed]) {
-            foreach ([mb_strtoupper($title), '', trim($signed['name'] . ' ' . $signed['at']), 'Name & Timestamp'] as $i => $value) {
+            foreach ([mb_strtoupper($title), '', trim($signed['name'] . ' ' . $signed['at'])] as $i => $value) {
                 $line = $top + $i;
                 $sheet->mergeCells("{$from}{$line}:{$to}{$line}");
                 $text($from . $line, $value);
             }
 
             $sheet->getStyle($from . $top)->getFont()->setBold(true);
-            $sheet->getStyle("{$from}{$top}:{$to}" . ($top + 3))->applyFromArray(['borders' => ['outline' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '808080']]]]);
+            // The name and time sit on a line, as on paper.
+            $sheet->getStyle("{$from}" . ($top + 2) . ":{$to}" . ($top + 2))->applyFromArray(['borders' => ['bottom' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '1A1A1A']]]]);
+            $sheet->getStyle("{$from}{$top}:{$to}" . ($top + 2))->applyFromArray(['borders' => ['outline' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '808080']]]]);
         }
 
         $sheet->getRowDimension($top + 1)->setRowHeight(30);
+
+        $note = $top + 4;
+        $sheet->mergeCells("A{$note}:G{$note}");
+        $text('A' . $note, 'This is a system-generated document.');
+        $sheet->getStyle('A' . $note)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('A' . $note)->getFont()->setItalic(true)->setSize(8)->getColor()->setRGB('666666');
 
         foreach (['A' => 15, 'B' => 24, 'C' => 13, 'D' => 16, 'E' => 46, 'F' => 8, 'G' => 18] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
