@@ -61,6 +61,7 @@ class SettingController extends Controller implements HasMiddleware
                 // What is saved, not what it is cut down to while *Show maps* is off.
                 'live_saved' => Setting::get(Setting::MAPS_LIVE) === '1',
                 'arrived_saved' => Setting::get(Setting::MAPS_ARRIVED) === '1',
+                'started_saved' => Setting::get(Setting::MAPS_STARTED) === '1',
             ],
             'maps' => Setting::maps() + [
                 // What is typed, not what it falls back to: an empty box means "the built-in map".
@@ -128,6 +129,7 @@ class SettingController extends Controller implements HasMiddleware
             'maps_live' => ['sometimes', 'boolean'],
             'maps_live_public' => ['sometimes', 'boolean'],
             'maps_arrived' => ['sometimes', 'boolean'],
+            'maps_started' => ['sometimes', 'boolean'],
             'maps_live_interval' => ['sometimes', 'integer', 'between:30,300'],
             'maps_live_audience' => ['sometimes', Rule::in(array_keys(Setting::LIVE_AUDIENCES))],
             'maps_live_keep_days' => ['sometimes', 'integer', 'between:0,90'],
@@ -249,7 +251,7 @@ class SettingController extends Controller implements HasMiddleware
                 }
             }
 
-            foreach (['maps_live' => Setting::MAPS_LIVE, 'maps_live_public' => Setting::MAPS_LIVE_PUBLIC, 'maps_arrived' => Setting::MAPS_ARRIVED] as $field => $key) {
+            foreach (['maps_live' => Setting::MAPS_LIVE, 'maps_live_public' => Setting::MAPS_LIVE_PUBLIC, 'maps_arrived' => Setting::MAPS_ARRIVED, 'maps_started' => Setting::MAPS_STARTED] as $field => $key) {
                 if ($request->has($field)) {
                     Setting::set($key, $request->boolean($field) ? '1' : '0');
                 }

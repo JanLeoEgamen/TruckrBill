@@ -94,6 +94,7 @@ return [
         'trips.ask-rate' => 'Asked for another trip rate',
         'trips.answer-rate' => 'Answered a rate request',
         'trips.rate' => 'Set a trip rate',
+        'trips.driver' => 'Named the driver of a trip',
         'trips.reassign' => 'Changed the truck of a trip',
         'trips.cancel' => 'Cancelled a trip',
         'trips.share.store' => 'Created the tracking link of a trip',

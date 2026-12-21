@@ -35,10 +35,6 @@
             $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
             default => null,
         };
-        // The store whose rate the trip takes is marked, when the stores differ and nobody typed the rate.
-        $topRate = ! $delivering && ! $trip->rate_locked && $trip->rate !== null && $stops->pluck('rate')->filter()->unique()->count() > 1
-            ? (float) $stops->max('rate')
-            : null;
     @endphp
 
     <x-slot name="header">
@@ -58,6 +54,14 @@
                         {{ $date->format('l, M j, Y') }}{{ $trip->call_time ? ' · ' . $trip->call_time : '' }}
                         · {{ $trip->depot_name }} · {{ $trip->truck_type }}
                     </p>
+                    @if ($startedShown && $trip->started_at)
+                        <p class="text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+                            {{ __('Driver started the trip :time', ['time' => \Illuminate\Support\Carbon::parse($trip->started_at)->format('M j, g:i A')]) }}
+                            @if (\App\Support\MapPins::valid($trip->started_latitude, $trip->started_longitude))
+                                &middot; <a href="https://www.google.com/maps/search/?api=1&amp;query={{ round((float) $trip->started_latitude, 6) }},{{ round((float) $trip->started_longitude, 6) }}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">{{ __('where') }}</a>
+                            @endif
+                        </p>
+                    @endif
                     <p class="text-sm text-gray-500 dark:text-gray-400">
                         {{ __('Driver') }}: {{ $trip->driver_name ?: '—' }}{{ $trip->helper ? ' · ' . __('Helper') . ': ' . $trip->helper : '' }}
                         @if ($trip->total_boxes) · {{ number_format($trip->total_boxes) }} {{ __('boxes') }} @endif
@@ -100,6 +104,10 @@
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div class="space-y-4 {{ $aside ? 'lg:col-span-2' : 'lg:col-span-3' }}">
+
+        @if ($driverChoices !== null)
+            @include('trips.partials.driver-card')
+        @endif
 
         @php
             $showMap = $mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl || $mapPins['missing']);
@@ -146,7 +154,7 @@
                     </span>
                 </div>
             @elseif ($stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
-                <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest of its stores. The store rates are not added up.') }}</p>
+                <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest rate among its stores, shown at the top. The store rates are not added up.') }}</p>
             @endif
 
             {{-- Drawn as a route: the depot, then a dashed line down through the stores. Outside the list,
@@ -166,7 +174,7 @@
                 </div>
             @endif
 
-            {{-- A marker, the store, then its rate and result on the right (under the store on a phone). --}}
+            {{-- A marker, the store, then its result on the right (under the store on a phone). --}}
             <ol data-stagger data-stops>
                 @forelse ($stops as $stop)
                     <li class="relative grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[2rem_minmax(0,1fr)_auto] {{ $loop->last ? 'pb-1' : 'pb-6' }}">
@@ -198,15 +206,6 @@
 
                         {{-- With a Remove button they sit side by side, so the row stays low. --}}
                         <div class="col-start-2 mt-2 flex flex-wrap items-center justify-between gap-2 sm:col-start-3 sm:row-start-1 sm:mt-0 {{ $canEditStops && ! $stop->result ? 'sm:flex-row-reverse sm:justify-start sm:gap-4' : 'sm:flex-col sm:items-end' }}">
-                            <div class="sm:text-right">
-                                <p class="font-semibold tabular-nums {{ $stop->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
-                                    {{ $stop->rate === null ? __('No rate') : $money($stop->rate) }}
-                                </p>
-                                @if ($topRate !== null && (float) $stop->rate === $topRate)
-                                    <p class="text-xs font-medium text-indigo-700 dark:text-indigo-300">{{ __('Sets the trip rate') }}</p>
-                                @endif
-                            </div>
-
                             @if (! $delivering && $stop->result)
                                 <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
                             @elseif (! $delivering && $canEditStops)
@@ -392,10 +391,10 @@
                         <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
                         {{ __('Close the trip') }}
                     </span>
-                    <span data-close-note data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
-                          class="mt-1 block text-sm font-normal text-gray-500 dark:text-gray-400">{{ $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}</span>
+                    <span data-close-note data-needs-start="{{ __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') }}" data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
+                          class="mt-1 block text-sm font-normal text-gray-500 dark:text-gray-400">{{ $awaitsStart ? __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') : $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}</span>
                 </x-slot:title>
-                <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0"
+                <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0 || $awaitsStart" :data-needs-start="$awaitsStart ? '1' : null"
                                :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
                                :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
                 <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>

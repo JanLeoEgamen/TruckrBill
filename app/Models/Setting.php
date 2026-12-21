@@ -138,6 +138,8 @@ class Setting
 
     public const MAPS_ARRIVED = 'maps.arrived';
 
+    public const MAPS_STARTED = 'maps.started';
+
     public const LIVE_AUDIENCES = ['staff' => 'Staff only', 'company' => 'Staff and the trucker\'s own company'];
 
     public const WEEKDAYS = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
@@ -179,6 +181,7 @@ class Setting
         self::MAPS_LIVE_PUBLIC => '0',
         self::MAPS_LIVE_KEEP_DAYS => '7',
         self::MAPS_ARRIVED => '0',
+        self::MAPS_STARTED => '0',
         self::NOTIFICATION_WATCHERS => '[]',
         // Off until an admin turns it on: mail has to be set up in .env first.
         self::EMAIL_NOTIFICATIONS => '0',
@@ -467,6 +470,8 @@ class Setting
             'public' => self::get(self::MAPS_LIVE_PUBLIC) === '1',
             'keep' => is_numeric($keep) ? max(0, min(90, (int) $keep)) : 7,
             'arrived' => $maps && self::get(self::MAPS_ARRIVED) === '1',
+            // The Start trip button: the time and place the driver left are kept with the trip.
+            'started' => $maps && self::get(self::MAPS_STARTED) === '1',
         ];
     }
 

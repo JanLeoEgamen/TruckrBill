@@ -18,6 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
 // (DriverAccessController). A driver never sees a rate, a bill, pay, a file or a note.
 class DriverPassController extends Controller
 {
+    // The most trips on one page that draw a map (each is a WebGL canvas, and a phone only has so many).
+    private const MAPS_MAX = 3;
+
     public function show(Request $request, string $token)
     {
         $company = DriverPass::companyOfLink($token) ?? abort(404);
@@ -86,9 +89,12 @@ class DriverPassController extends Controller
         $trips = Trip::forDriver((int) $driver->id);
         $stops = Trip::stopsOf($trips->pluck('id')->all());
         $live = Setting::live();
+        $maps = Setting::maps();
+        // A map is a WebGL canvas: only the first few trips that are still to drive get one (the others keep their Open in Maps links).
+        $mapsLeft = $maps['enabled'] ? self::MAPS_MAX : 0;
 
         // Only what is picked here reaches the page: never the rate, the pay, the signature, a file or a note.
-        $rows = $trips->map(function (object $trip) use ($stops, $live) {
+        $rows = $trips->map(function (object $trip) use ($stops, $live, &$mapsLeft) {
             [$status, $label] = match ($trip->status) {
                 'dispatched' => ['dispatched', 'On the road'],
                 'closed' => ['closed', 'Completed'],
@@ -96,8 +102,17 @@ class DriverPassController extends Controller
                 default => ['confirmed', 'Ready'],
             };
 
+            // The stores of the trip as pins: picked fields only (MapPins::forTrip), and never the depot.
+            $pins = null;
+
+            if ($mapsLeft > 0 && in_array($status, ['confirmed', 'dispatched'], true)) {
+                $pins = MapPins::forTrip($trip, $stops->get($trip->id) ?? collect(), false);
+                $mapsLeft--;
+            }
+
             return (object) [
                 'id' => (int) $trip->id,
+                'pins' => $pins,
                 'date' => $trip->delivery_date,
                 'plate' => $trip->plate_number,
                 'truckType' => $trip->truck_type,
@@ -107,6 +122,9 @@ class DriverPassController extends Controller
                 'label' => $label,
                 // Start driving and I arrived exist only while the trip is on the road and the switches are on.
                 'live' => $live['enabled'] && $status === 'dispatched',
+                // Start trip: pressed once while the trip is on the road. Only the time is handed to the page, never the place.
+                'canStart' => $live['started'] && $status === 'dispatched' && ! $trip->started_at,
+                'startedAt' => $live['started'] ? $trip->started_at : null,
                 'stops' => $status === 'cancelled' ? collect() : ($stops->get($trip->id) ?? collect())->map(fn (object $stop) => (object) [
                     'id' => (int) $stop->id,
                     'canArrive' => $live['arrived'] && $status === 'dispatched' && ! $stop->result && ! $stop->arrived_at,
@@ -129,6 +147,7 @@ class DriverPassController extends Controller
             'next' => $rows->where('status', '!=', 'closed')->values(),
             'done' => $done,
             'live' => $live,
+            'maps' => $maps,
             'notice' => session('driver_notice'),
             'welcome' => (bool) session('driver_welcome'),
         ]));
@@ -175,6 +194,29 @@ class DriverPassController extends Controller
         );
 
         return $this->noStore(response()->json(['status' => 'success', 'message' => __('Position sent.'), 'saved' => $saved, 'every' => $live['interval']]));
+    }
+
+    // "Start trip": the time, and the place when the phone gave one, kept with the trip. Same shape as arrive(): a form post
+    // the page's script fills with the place, answered with a redirect by route name (never back(): no referrer is sent).
+    public function startTrip(Request $request, $id)
+    {
+        $driver = DriverPass::fromRequest($request);
+
+        if (! $driver) {
+            return $this->noStore(response()->view('driver.closed', [], 401));
+        }
+
+        $notice = null;
+
+        if (! Setting::live()['started']) {
+            $notice = __('The Start trip button is turned off.');
+        } else {
+            $lat = $request->input('latitude');
+            $lng = $request->input('longitude');
+            TripPosition::start((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
+        }
+
+        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice));
     }
 
     // "I arrived" at a store: the time, and the place when the phone gave one. A plain form post (the page's script only

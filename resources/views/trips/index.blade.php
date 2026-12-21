@@ -5,8 +5,29 @@
                 <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}</x-work.button>
             @endcan
             @can('upload trips')
-                <x-work.button variant="secondary" :href="route('trips.create')">{{ __('Add trip') }}</x-work.button>
-                <x-work.button :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+                {{-- From sm up the two actions sit in the header; on a phone they fold into the round plus below. --}}
+                <x-work.button variant="secondary" class="max-sm:hidden" :href="route('trips.create')">{{ __('Add trip') }}</x-work.button>
+                <x-work.button class="max-sm:hidden" :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+
+                {{-- The page's floating round plus (data-fab: app.css lifts it above the menu bar and leaves room under the
+                     list). The wrapper is the fixed element so the two choices open right above the button. --}}
+                <div data-fab x-data="{ open: false }" x-on:keydown.escape.window="open = false" x-on:click.outside="open = false"
+                     class="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-5 z-40 sm:hidden">
+                    <div id="trip-add-menu" x-show="open" x-cloak
+                         x-transition:enter="transition duration-150 ease-out" x-transition:enter-start="translate-y-2 opacity-0" x-transition:enter-end="translate-y-0 opacity-100"
+                         x-transition:leave="transition duration-100 ease-in" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+                         class="absolute bottom-full right-0 mb-3 flex flex-col items-end gap-2 whitespace-nowrap">
+                        <x-work.button variant="secondary" class="shadow-card-lift" :href="route('trips.create')">{{ __('Add trip') }}</x-work.button>
+                        <x-work.button class="shadow-card-lift" :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+                    </div>
+                    <button type="button" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-controls="trip-add-menu"
+                            aria-label="{{ __('Add trip or upload schedule') }}" title="{{ __('Add trip or upload schedule') }}"
+                            class="inline-flex h-14 w-14 animate-pop items-center justify-center rounded-full border border-accent bg-accent text-accent-on shadow-card-lift transition duration-200 hover:bg-accent-hover focus:outline-none focus:ring-4 focus:ring-gray-300 dark:focus:ring-gray-600">
+                        <svg class="h-6 w-6 transition-transform duration-200" x-bind:class="open && 'rotate-45'" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M12 4v16m8-8H4" />
+                        </svg>
+                    </button>
+                </div>
             @endcan
         </x-page-header>
     </x-slot>

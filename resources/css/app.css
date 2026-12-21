@@ -3430,6 +3430,12 @@ details[open] > :not(summary) {
     background-color: rgb(var(--brand-50));
 }
 
+/* A map a sheet slides over (the driver's page): the attribution moves up so the sheet does not hide it. */
+.map-flush .maplibregl-ctrl-bottom-right,
+.map-flush .maplibregl-ctrl-bottom-left {
+    margin-bottom: 1.75rem;
+}
+
 .map-failed {
     @apply absolute inset-x-0 bottom-0 z-10 bg-white/90 px-3 py-2 text-center text-xs text-gray-600 dark:bg-gray-800/90 dark:text-gray-300;
 }

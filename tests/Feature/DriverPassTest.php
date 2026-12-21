@@ -583,6 +583,48 @@ class DriverPassTest extends TestCase
             ->assertDontSee('OLD 77')->assertDontSee('MISSED 88');
     }
 
+    public function test_a_driver_sees_a_map_of_the_stores_of_a_trip_still_to_drive_and_never_the_depot(): void
+    {
+        $this->link();
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+        DB::table('stores')->where('code', '100')->update(['latitude' => 14.5176, 'longitude' => 121.0509, 'geo_source' => 'address']);
+        DB::table('depots')->where('id', $this->depotId)->update(['latitude' => 14.2812, 'longitude' => 121.1111]);
+        $mine = $this->booked(['driver_id' => $id, 'rate' => 3850]);
+        $this->stop($mine, '100');
+        $done = $this->booked(['driver_id' => $id, 'status' => 'closed', 'truck_id' => $this->secondTruck('DONE 66'), 'delivery_date' => today()->subDay()->toDateString()]);
+        $this->stop($done, '100');
+
+        $this->signOutPhone();
+        $this->signIn($id);
+        $page = $this->get(route('driver.trips'))->assertOk();
+
+        // One map (the closed trip has none), with the store's pin and a map module to draw it.
+        $this->assertSame(1, substr_count($page->getContent(), 'data-trip-map'));
+        $page->assertSee('14.5176', false)->assertSee('Map of the stores of this trip')
+            ->assertDontSee('14.2812', false)->assertDontSee('121.1111', false)
+            ->assertDontSee('Place them in Master Data')->assertDontSee('3850');
+    }
+
+    public function test_the_drivers_map_is_off_when_maps_are_off_and_has_a_limit(): void
+    {
+        $this->link();
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+        DB::table('stores')->where('code', '100')->update(['latitude' => 14.5176, 'longitude' => 121.0509]);
+
+        foreach (['A 1', 'B 2', 'C 3', 'D 4', 'E 5'] as $plate) {
+            $this->stop($this->booked(['driver_id' => $id, 'truck_id' => $this->secondTruck($plate)]), '100');
+        }
+
+        $this->signOutPhone();
+        $this->signIn($id);
+
+        // A phone only has so many canvases: the first three trips get one.
+        $this->assertSame(3, substr_count($this->get(route('driver.trips'))->getContent(), 'data-trip-map '));
+
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_ENABLED, '0');
+        $this->get(route('driver.trips'))->assertOk()->assertDontSee('data-trip-map', false)->assertSee('Open in Maps');
+    }
+
     public function test_the_page_never_shows_money_or_notes_and_the_map_link_is_for_the_store(): void
     {
         $this->link();
