@@ -36,6 +36,7 @@ class TripController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature', 'position']),
             new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
+            new Middleware('permission:confirm trips|manage trips', only: ['driver']),
             new Middleware('permission:manage trips', only: ['answerRate', 'rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany']),
             new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
             new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
@@ -97,6 +98,10 @@ class TripController extends Controller implements HasMiddleware
             'liveEvery' => $live['interval'] ?? 60,
             // When the driver pressed I arrived (and where): shown to whoever may watch the truck, while that button is on.
             'arrivals' => $this->mayWatch($user) && Setting::live()['arrived'],
+            // The Close trip button waits for the driver's Start trip while that button is on (Trip::awaitsStart).
+            'awaitsStart' => Trip::awaitsStart($trip),
+            // When the driver pressed Start trip (and where): the same people, while that button is on.
+            'startedShown' => $this->mayWatch($user) && Setting::live()['started'],
             // Internal trips: the pay, who can be the driver, and what happens to the pay after closing.
             'pay' => $trip->is_internal ? CrewPay::amounts($trip) : null,
             'drivers' => $trip->is_internal && $user->canAny(['manage trips', 'dispatch trips'])
@@ -110,6 +115,10 @@ class TripController extends Controller implements HasMiddleware
             'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
                 ? Incident::forTrip((int) $trip->id, $this->truckerScope($user, 'view incidents'))
                 : collect(),
+            // The pick on the trip of an outside trucker: its own company's drivers, for the trucker and for Logistics.
+            'driverChoices' => ! $trip->is_internal && in_array($trip->status, Trip::DRIVER_EDITABLE, true) && $user->canAny(['confirm trips', 'manage trips'])
+                ? DB::table('drivers')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)->where('role', 'Driver')->orderBy('name')->pluck('name', 'id')
+                : null,
             'trucks' => $canManage && in_array($trip->status, Trip::OPEN, true)
                 ? DB::table('trucks')->whereNull('deleted_at')->orderBy('plate_number')->pluck('plate_number', 'id')
                 : collect(),
@@ -171,6 +180,25 @@ class TripController extends Controller implements HasMiddleware
         return $this->attempt((int) $id, ['pending'], function () use ($id, $validated) {
             Trip::update((int) $id, ['status' => 'rate_requested'] + $validated);
         }, 'Your rate request was sent.', fn () => $this->tellStaff($trip, 'trip_rate_requested', 'asked for another rate', $validated['reason']), fn () => $this->toTrips($request));
+    }
+
+    // Who drives this trip. A trip starts with its truck's usual driver; the trucker (own company) or Logistics
+    // can pick another driver of the company for this trip only, so a driver who covers another truck still
+    // sees it on their phone. Our own trucks name the driver on the pay form.
+    public function driver(Request $request, $id)
+    {
+        $trip = $this->trip($request, (int) $id);
+        $data = $request->validate([
+            'driver_id' => ['nullable', 'integer', Rule::exists('drivers', 'id')->whereNull('deleted_at')->where('role', 'Driver')->where('trucker_id', $trip->trucker_id)],
+        ], [], ['driver_id' => 'driver']);
+
+        return $this->attempt((int) $id, Trip::DRIVER_EDITABLE, function (object $locked) use ($data) {
+            if ($locked->is_internal) {
+                throw new RuleViolation('This is our own truck. Name the driver in the pay card instead.');
+            }
+
+            Trip::update((int) $locked->id, ['driver_id' => $data['driver_id'] ?? null]);
+        }, 'Driver saved.');
     }
 
     /* -------- Logistics -------- */
@@ -493,7 +521,12 @@ class TripController extends Controller implements HasMiddleware
         $this->trip($request, (int) $id);
         $answers = $this->deliveryAnswers($request);
 
-        return $this->attempt((int) $id, ['dispatched'], function () use ($request, $id, $answers) {
+        return $this->attempt((int) $id, ['dispatched'], function (object $locked) use ($request, $id, $answers) {
+            // A trip that was never started cannot end. Checked first, so the answers are not saved for a refused close.
+            if (Trip::awaitsStart($locked)) {
+                throw new RuleViolation('The driver has not pressed Start trip yet. A trip cannot be closed before it is started.');
+            }
+
             $this->saveAnswers((int) $id, $answers);
             $stops = DB::table('trip_stops')->where('trip_id', (int) $id)->get();
 

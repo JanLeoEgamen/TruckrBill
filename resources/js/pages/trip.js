@@ -371,9 +371,14 @@ const deliveryResults = (bar) => {
 
         counts.textContent = say(counts.dataset.text);
         allBox.hidden = waiting === 0;
-        close.disabled = waiting > 0;
+        // A trip the driver has not started cannot be closed, whatever the answers say (the server refuses it too).
+        const locked = close.hasAttribute('data-needs-start');
+
+        close.disabled = waiting > 0 || locked;
         close.dataset.confirm = say(close.dataset.template);
-        note.textContent = say(waiting ? note.dataset.waiting : note.dataset.ready + (backload ? ' ' + note.dataset.back : ''));
+        note.textContent = locked
+            ? note.dataset.needsStart
+            : say(waiting ? note.dataset.waiting : note.dataset.ready + (backload ? ' ' + note.dataset.back : ''));
     };
 
     radios.forEach((radio) => radio.addEventListener('change', changed));

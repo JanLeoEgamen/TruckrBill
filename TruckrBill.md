@@ -372,7 +372,7 @@ EXCEPTIONS
 | UC-10 | Check, export and pay a bill | Finance | FIN-01 to FIN-10 |
 | UC-11 | Add a charge or adjustment | Logistics | CHG-01 to CHG-08 |
 | UC-12 | Report and resolve an incident | Trucker, Depot, Logistics | INC-01 to INC-10 |
-| UC-13 | Sign in as a driver and follow own trips | Driver | DRV-06 to DRV-16 |
+| UC-13 | Sign in as a driver and follow own trips | Driver | DRV-06 to DRV-17 |
 | UC-14 | Share a trip tracking link | Logistics, Depot | TRK-01 to TRK-07 |
 | UC-15 | Review pay of own-fleet crew | Logistics, Finance | INT-01 to INT-10 |
 | UC-16 | Configure the system | Administrator | SET-01 to SET-14 |
@@ -483,6 +483,7 @@ EXCEPTIONS
 | DLV-01 | The Depot shall be able to **dispatch** a *Confirmed* trip by capturing the driver's signature on screen. The signature shall be a real PNG (verified by its bytes, at most 300,000 characters) and kept privately. | M |
 | DLV-02 | While a trip is *Dispatched*, the Depot shall mark each stop **Served** or **Backload** with optional remarks; partial saves are allowed. | M |
 | DLV-03 | **Closing** a trip shall require a result for every stop. A backload shall create a new waiting stop for the same store whose remark starts with *Backload:*. | M |
+| DLV-11 | A trip that has a driver shall not be closed until the driver has pressed *Start trip*, while that button is on in System Configuration (the Close button is disabled with the reason and the server refuses the close). With no driver named, or the button off, the rule does not apply. | M |
 | DLV-04 | The Depot or Logistics shall be able to attach **documents** to a stop (delivery receipts, photos): up to 10 per stop, `jpg`, `png`, `webp` or `pdf`, 8 MB each, only while the trip is *Confirmed*, *Dispatched* or *Closed*. Files are private and served only through authorised routes. | M |
 | DLV-05 | A trucker shall be able to see a stop's documents of their own company but not add or remove them. After the trip is billed only Logistics (`manage trips`) can remove one. | M |
 | DLV-06 | The bill's readers shall be able to open the stop documents of the trips on that bill without a trip permission, limited to those trips. | S |
@@ -594,11 +595,13 @@ EXCEPTIONS
 | DRV-09 | A driver's page shall show only the trips whose driver is theirs: confirmed trips from today on, cancelled ones marked, trips on the road, completed ones of the last 14 days (at most 60), each with plate, truck type, depot, call time and stores in order (name, address, city, province, delivered or not, a link to open the place in a map). | M |
 | DRV-10 | A driver's page shall **never** show a rate, pay, bill, helper, signature, file, remark or reason; the view shall be given picked fields only, never a trip row. | M |
 | DRV-11 | Every driver page reply shall be `no-store`, `noindex` and `no-referrer`; forms shall redirect by route name, never "back". | M |
+| DRV-18 | When maps are on, a driver's page shall draw the stores of each trip still to drive (at most the first 3 on the page) in order, with results; never the depot, a rate or any other field of the trip. | S |
 | DRV-12 | The page shall refresh itself about every 2 minutes (not while live position is on, which would end its timers). | S |
 | DRV-13 | A driver shall be able to sign out of the phone. | M |
 | DRV-14 | The driver's sign-in shall not be audited (the audit trail records signed-in users); the trucker's own actions on the pass shall be. | M |
-| DRV-15 | A trip shall belong to a driver through the trip's driver (the truck's usual driver, or the pay form on own-fleet trucks). | M |
-| DRV-16 | Not built: the trucker cannot say who drives a given trip; drivers cannot report problems, add delivery photos or mark a store; there is no push or SMS; helpers cannot sign in (§9.4, T15, T16). | — |
+| DRV-15 | A trip shall belong to a driver through the trip's driver. It starts as the truck's usual driver (or comes from the pay form on own-fleet trucks). | M |
+| DRV-16 | Not built: drivers cannot report problems, add delivery photos or mark a store; there is no push or SMS; helpers cannot sign in (§9.4, T16). | — |
+| DRV-17 | A trucker (own company) or Logistics shall be able to name another driver of that company on a single outside trip that is *Pending*, *Rate requested*, *Confirmed* or *Dispatched*; the truck's usual driver shall not change. A helper or another company's driver shall be refused. | M |
 
 ### 4.16 Tracking link (TRK)
 
@@ -630,6 +633,8 @@ EXCEPTIONS
 | MAP-12 | *I arrived* shall keep a time and, if allowed, one place on the stop, shown to whoever may watch the truck while the button is on. | S |
 | MAP-13 | Location shall not be read in the background; a locked phone or a closed tab stops it and the trip page shows *last seen N minutes ago* (§9.4, M3). | S |
 | MAP-14 | The privacy text shall state what is read, when and for how long, and shall be updated when what is recorded changes. | M |
+| MAP-15 | *Start trip* (off until an admin turns it on; off with maps) shall let the driver of a trip that is *Dispatched* keep its start time and, if allowed, one place on the trip; the first press stands; staff see it on the trip page, never the tracking link. With live position on, the same press shall also start sharing the truck's place, and the form shall say so. | S |
+| MAP-16 | While the truck is on the road the driver's page shall guide the driver step by step: *Start trip* first (floating at the bottom, asking first), then each store in order; only the store whose turn it is shall have its *I arrived* and map buttons. | S |
 
 ### 4.18 Notifications (NTF)
 
@@ -1004,7 +1009,6 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 
 | ID | Pri | Limitation |
 |---|---|---|
-| T15 | **P2** | A driver sees only trips that carry their name (taken from the truck's usual driver); a trucker cannot say who drives a given trip. |
 | T13 | **P2** | Crew pay has no "paid" mark, so a trip's pay can change after its week was paid. |
 | T11 | **P2** | An incident charge can be left unbilled (trip cancelled or given to another company; a deduction larger than the bill). |
 | T3 | **P2** | A trucker is emailed only through a linked account. |
@@ -1118,7 +1122,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `notifications.email_enabled` | 0 | Email copy of notifications |
 | `maps.enabled`, `maps.public_tracking` | off | Show maps; map on the tracking link |
 | `maps.style`, `maps.center_lat`, `maps.center_lng` | OpenFreeMap, config | Style address (HTTPS) and starting view |
-| `maps.live`, `maps.live_interval`, `maps.live_audience`, `maps.live_public`, `maps.live_keep_days`, `maps.arrived` | all off | Live position options |
+| `maps.live`, `maps.live_interval`, `maps.live_audience`, `maps.live_public`, `maps.live_keep_days`, `maps.arrived`, `maps.started` | all off | Live position options |
 | `support.*`, `privacy_policy.*`, `terms_of_service.*` | built-in text | Public page content and contacts |
 
 ### Appendix D — Scheduled and console jobs

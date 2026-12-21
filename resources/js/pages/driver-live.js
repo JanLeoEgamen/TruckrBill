@@ -7,10 +7,14 @@
  * The choice survives the page reloading (localStorage), so the phone keeps sharing after a refresh without
  * asking again; "Stop", a closed trip or a refusal forgets it.
  *
+ * "Start trip" (the form with data-share-trip) also starts it, when live position is on: the press is the consent.
+ *
  * A web page can only read the location while it is open and the phone is awake, so the page also asks the phone
  * to keep the screen on (Wake Lock) and says so in words. "I arrived" forms get the place filled in just before
  * they are posted; without a place (denied, slow) they are posted anyway: the time still counts.
  */
+import { confirmDialog } from '../ui/confirm-dialog';
+
 const KEY = 'truckrbill.driving';
 
 const remembered = () => {
@@ -50,8 +54,13 @@ const start = ({ signal } = {}) => {
 
     /* ---- "I arrived": the place, then the post ---- */
     arriveForms.forEach((form) => {
-        form.addEventListener('submit', (event) => {
-            event.preventDefault();
+        // The place is read, then the form is posted. Nothing is asked of the phone before the driver has said yes.
+        const send = () => {
+            // Start trip with live position on is also the consent to share the truck's place (the question says so in words): the
+            // choice is remembered like Start driving, and the page that loads after the post carries on by itself.
+            if (form.dataset.shareTrip && blocks.some((block) => block.dataset.liveTrip === form.dataset.shareTrip)) {
+                remember(form.dataset.shareTrip);
+            }
 
             const button = form.querySelector('button');
 
@@ -66,6 +75,28 @@ const start = ({ signal } = {}) => {
                 })
                 .catch(() => {})
                 .finally(() => form.submit());
+        };
+
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+
+            // A press that cannot be undone (the first one stands) asks first, in the same dialog as the rest of the app.
+            if (!form.dataset.confirm) {
+                send();
+
+                return;
+            }
+
+            confirmDialog({
+                title: form.dataset.confirmTitle ?? '',
+                text: form.dataset.confirm,
+                yes: form.dataset.confirmYes ?? 'OK',
+                no: form.dataset.confirmNo ?? 'Cancel',
+            }).then((yes) => {
+                if (yes) {
+                    send();
+                }
+            });
         }, { signal });
     });
 
@@ -141,7 +172,8 @@ const start = ({ signal } = {}) => {
             } catch (error) {
                 if (active === mine) {
                     if (error.code === 1) {
-                        halt(mine.block.dataset.denied);
+                        // A phone never asks on a page that is not https (or localhost): say that, not "allow it in settings".
+                        halt(window.isSecureContext ? mine.block.dataset.denied : mine.block.dataset.insecure);
                     } else {
                         say(mine.block, mine.block.dataset.lost);
                     }

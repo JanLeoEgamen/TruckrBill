@@ -62,6 +62,7 @@ Route::post('/driver-login/{token}', [DriverPassController::class, 'signIn'])
 Route::get('/driver', [DriverPassController::class, 'trips'])->middleware('throttle:60,1,driver-page')->name('driver.trips');
 // The live position of the truck and "I arrived": the driver's phone, by the same cookie. Both refuse unless System Configuration -> Maps allows them.
 Route::post('/driver/trips/{id}/position', [DriverPassController::class, 'position'])->whereNumber('id')->middleware('throttle:60,1,driver-live')->name('driver.position');
+Route::post('/driver/trips/{id}/started', [DriverPassController::class, 'startTrip'])->whereNumber('id')->middleware('throttle:30,1,driver-live')->name('driver.started');
 Route::post('/driver/stops/{id}/arrived', [DriverPassController::class, 'arrive'])->whereNumber('id')->middleware('throttle:30,1,driver-live')->name('driver.arrived');
 Route::post('/driver/sign-out', [DriverPassController::class, 'signOut'])->middleware('throttle:20,1,driver-page')->name('driver.sign-out');
 
@@ -176,6 +177,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/ask-rate', [TripController::class, 'askRate'])->name('ask-rate');
         Route::post('/answer-rate', [TripController::class, 'answerRate'])->name('answer-rate');
         Route::post('/rate', [TripController::class, 'rate'])->name('rate');
+        Route::post('/driver', [TripController::class, 'driver'])->name('driver');
         Route::post('/reassign', [TripController::class, 'reassign'])->name('reassign');
         Route::post('/cancel', [TripController::class, 'cancel'])->name('cancel');
         Route::post('/stops', [TripController::class, 'addStop'])->name('stops.store');

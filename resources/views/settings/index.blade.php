@@ -331,6 +331,12 @@
                                 <input type="number" name="maps_live_keep_days" id="maps-live-keep-days" min="0" max="90" step="1" required value="{{ $live['keep'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
 
+                            <x-settings.field :label="__('Start trip button')" for="maps-started" switch
+                                :hint="__('The driver presses it when the truck leaves. The time and place are kept with the trip.')"
+                                :detail="__('Works without Record truck position. Shown only while the trip is on the road. The place is only read at the moment of the press, if the driver allows it.')">
+                                <x-settings.switch name="maps_started" id="maps-started" :checked="$live['started_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
                             <x-settings.field :label="__('I arrived button')" for="maps-arrived" switch
                                 :hint="__('The driver presses it at each store. The time and place are kept with the stop.')"
                                 :detail="__('Works without Record truck position. The place is only read at the moment of the press, if the driver allows it.')">

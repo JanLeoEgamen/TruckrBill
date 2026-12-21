@@ -44,6 +44,9 @@ class Trip
     // Before the truck leaves: the stops and the truck can still change.
     public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
 
+    // While the trip can still be driven, its driver can be changed (an outside trucker's trip; our own name it on the pay form).
+    public const DRIVER_EDITABLE = ['pending', 'rate_requested', 'confirmed', 'dispatched'];
+
     // Why a stop waits for a truck: it came back from a trip, or it was taken off one. The stops of
     // a cancelled trip stay on it and do not wait.
     public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
@@ -102,6 +105,14 @@ class Trip
         };
 
         return $over !== null && Carbon::parse($over)->addDays(self::SHARE_DAYS)->isPast();
+    }
+
+    // A trip on the road that has a driver and was never started cannot be closed, while the Start trip button is on
+    // (System Configuration -> Maps). With no driver named nobody could press it, and with the button off the rule is off
+    // too, so neither case is ever stuck. Works on a trip row as `find()` and `change()` give it.
+    public static function awaitsStart(object $trip): bool
+    {
+        return $trip->status === 'dispatched' && $trip->driver_id !== null && $trip->started_at === null && Setting::live()['started'];
     }
 
     // The trips a driver may see on their phone: confirmed ones from today on (a cancelled one too, so

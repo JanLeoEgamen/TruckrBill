@@ -19,6 +19,7 @@ Source of truth: `database/migrations/`. `scripts/harness.php` fails if a create
 - `2026_12_16_000002_add_trip_share_token` adds `trips.share_token`; `2026_12_16_000003_add_share_trips_permission` is data only: it gives `share trips` to every role that has `manage trips` or `upload trips`.
 - `2026_12_17_000001_add_manage_drivers_permission` is data only: it gives `manage drivers` to every role that has `confirm trips`.
 - `2026_12_18_000001_create_driver_pass_tables` creates `driver_links` and `driver_pins` (the driver pass). No data migration: it reuses `manage drivers`, so a trucker already has what it needs.
+- `2026_12_21_000001_add_trip_start_record` adds `started_at`, `started_latitude`, `started_longitude` to `trips` (the driver's *Start trip* button; only written while `maps.started` is on).
 - `2026_12_18_000003_create_live_position_tables` creates `trip_positions` and adds `arrived_at`, `arrived_latitude`, `arrived_longitude` to `trip_stops` (live position and *I arrived*). Settings: `maps.live`, `maps.live_interval`, `maps.live_audience`, `maps.live_public`, `maps.live_keep_days`, `maps.arrived` (no migration: defaults in `Setting::DEFAULTS`, all off).
 - Money (when a module has some) is `decimal(10,2)`; copy a price onto the line that uses it.
 

@@ -40,7 +40,7 @@ class LivePositionTest extends TestCase
 
     private function on(array $more = []): void
     {
-        foreach (['live' => Setting::MAPS_LIVE, 'arrived' => Setting::MAPS_ARRIVED] as $name => $key) {
+        foreach (['live' => Setting::MAPS_LIVE, 'arrived' => Setting::MAPS_ARRIVED, 'started' => Setting::MAPS_STARTED] as $name => $key) {
             Setting::set($key, (string) ($more[$name] ?? '1'));
         }
 
@@ -119,6 +119,7 @@ class LivePositionTest extends TestCase
         $this->assertFalse($live['enabled']);
         $this->assertFalse($live['public']);
         $this->assertFalse($live['arrived']);
+        $this->assertFalse($live['started']);
         $this->assertSame(60, $live['interval']);
         $this->assertSame('staff', $live['audience']);
         $this->assertSame(7, $live['keep']);
@@ -152,11 +153,11 @@ class LivePositionTest extends TestCase
     public function test_the_settings_save_the_live_position_options(): void
     {
         $this->actingAs($this->userWith('view settings', 'edit settings'))->putJson(route('settings.update'), [
-            'maps_live' => 1, 'maps_arrived' => 1, 'maps_live_public' => 1,
+            'maps_live' => 1, 'maps_arrived' => 1, 'maps_started' => 1, 'maps_live_public' => 1,
             'maps_live_interval' => 45, 'maps_live_audience' => 'company', 'maps_live_keep_days' => 0,
         ])->assertOk();
 
-        $this->assertSame(['enabled' => true, 'interval' => 45, 'audience' => 'company', 'public' => true, 'keep' => 0, 'arrived' => true], Setting::live());
+        $this->assertSame(['enabled' => true, 'interval' => 45, 'audience' => 'company', 'public' => true, 'keep' => 0, 'arrived' => true, 'started' => true], Setting::live());
 
         $this->putJson(route('settings.update'), ['maps_live' => 0, 'maps_arrived' => 0, 'maps_live_public' => 0])->assertOk();
         $this->assertFalse(Setting::live()['enabled']);
@@ -189,7 +190,7 @@ class LivePositionTest extends TestCase
             ->assertSee('name="maps_live_audience"', false)
             ->assertSee('name="maps_live_public"', false)
             ->assertSee('name="maps_live_keep_days"', false)
-            ->assertSee('name="maps_arrived"', false);
+            ->assertSee('name="maps_arrived"', false)->assertSee('name="maps_started"', false);
     }
 
     /* -------- The driver's phone: position -------- */
@@ -324,7 +325,8 @@ class LivePositionTest extends TestCase
 
         $this->get(route('driver.trips'))->assertDontSee('I arrived');
 
-        $this->on(['live' => '0']);
+        // With the Start trip button off the stores are the only steps, so I arrived is there at once.
+        $this->on(['live' => '0', 'started' => '0']);
         $this->get(route('driver.trips'))->assertSee('I arrived')->assertDontSee('data-live-start', false);
     }
 
@@ -388,6 +390,131 @@ class LivePositionTest extends TestCase
             $this->post(route('driver.arrived', $stop), [])->assertRedirect();
             $this->assertNull(DB::table('trip_stops')->find($stop)->arrived_at);
         }
+    }
+
+    /* -------- The driver's phone: Start trip -------- */
+
+    public function test_a_driver_starts_the_trip_and_the_time_and_place_are_kept_and_shown_to_staff(): void
+    {
+        $this->on();
+        $driver = $this->signedIn();
+        $trip = $this->road($driver);
+
+        $this->get(route('driver.trips'))->assertSee('Start trip');
+        $this->post(route('driver.started', $trip), ['latitude' => '14.5995', 'longitude' => '120.9842'])->assertRedirect(route('driver.trips'));
+
+        $row = DB::table('trips')->find($trip);
+        $this->assertSame('2026-12-18 09:00:00', (string) $row->started_at);
+        $this->assertEqualsWithDelta(14.5995, (float) $row->started_latitude, 0.0000001);
+
+        // The driver is told, and the button is gone. Never the place itself.
+        $this->get(route('driver.trips'))->assertSee('You started at 9:00 AM')->assertDontSee('Start trip')->assertDontSee('14.5995');
+
+        // Staff see it on the trip page, with a link to the place.
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $trip))
+            ->assertOk()->assertSee('Driver started the trip Dec 18, 9:00 AM')->assertSee('14.5995,120.9842', false);
+    }
+
+    public function test_the_trip_goes_step_by_step_start_then_each_store_in_order(): void
+    {
+        $this->on(['live' => '0']);
+        $trip = $this->road($this->signedIn());
+        $first = $this->stop($trip, '100');
+        $second = $this->stop($trip, '200');
+
+        // Step 1: only Start trip (floating at the bottom, with its question). No store has a button yet.
+        $page = $this->get(route('driver.trips'))->assertOk();
+        $page->assertSee('Step 1 of 3')->assertSee('Start the trip when the truck leaves.')->assertSee('data-driver-bar', false)
+            ->assertSee('Start this trip?')->assertDontSee('I arrived')->assertDontSee('Open in Maps');
+        // One Start trip form for the trip, the one at the bottom.
+        $this->assertSame(1, substr_count($page->getContent(), 'action="' . route('driver.started', $trip) . '"'));
+
+        // Step 2: started. The first store is next; the second waits and has no buttons.
+        $this->post(route('driver.started', $trip), [])->assertRedirect();
+        $page = $this->get(route('driver.trips'))->assertOk();
+        $page->assertSee('Step 2 of 3')->assertSee('Go to Taguig Store, then press I arrived.')->assertSee('Your next stop')
+            ->assertDontSee('data-driver-bar', false)->assertSee(route('driver.arrived', $first), false)->assertDontSee(route('driver.arrived', $second), false);
+        $this->assertSame(1, substr_count($page->getContent(), 'Open in Maps'));
+
+        // Step 3: the first store is done, the second is next.
+        $this->post(route('driver.arrived', $first), [])->assertRedirect();
+        $this->get(route('driver.trips'))->assertSee('Step 3 of 3')->assertSee('Go to Tagaytay Store, then press I arrived.')
+            ->assertSee(route('driver.arrived', $second), false)->assertDontSee(route('driver.arrived', $first), false);
+
+        // Every step done.
+        $this->post(route('driver.arrived', $second), [])->assertRedirect();
+        $this->get(route('driver.trips'))->assertSee('All steps done')->assertSee('You have reached every store.');
+    }
+
+    public function test_start_trip_also_starts_sharing_only_when_live_position_is_on(): void
+    {
+        $this->on();
+        $trip = $this->road($this->signedIn());
+
+        // The press is the consent: the form says so in words and names the trip the script may start sharing for.
+        $this->get(route('driver.trips'))->assertSee('data-share-trip="' . $trip . '"', false)->assertSee('Your location is then shared with dispatch');
+
+        $this->on(['live' => '0']);
+        $this->get(route('driver.trips'))->assertSee('Start trip')->assertDontSee('data-share-trip', false)->assertDontSee('Your location is then shared');
+    }
+
+    public function test_starting_works_without_a_place_and_the_first_press_stands(): void
+    {
+        $this->on();
+        $trip = $this->road($this->signedIn());
+
+        $this->post(route('driver.started', $trip), ['latitude' => 'x', 'longitude' => '999'])->assertRedirect();
+        $first = DB::table('trips')->find($trip)->started_at;
+        $this->assertNotNull($first);
+        $this->assertNull(DB::table('trips')->find($trip)->started_latitude);
+
+        Carbon::setTestNow(now()->addMinutes(5));
+        $this->post(route('driver.started', $trip), ['latitude' => 14.5, 'longitude' => 121.0]);
+
+        $this->assertSame($first, DB::table('trips')->find($trip)->started_at);
+        $this->assertNull(DB::table('trips')->find($trip)->started_latitude);
+    }
+
+    public function test_starting_is_refused_for_what_is_not_the_drivers_or_not_on_the_road(): void
+    {
+        $this->on();
+        $me = $this->signedIn();
+        $theirs = $this->road($this->driver());
+        $notOut = $this->road($me, ['status' => 'confirmed']);
+        $done = $this->road($me, ['status' => 'closed']);
+
+        foreach ([$theirs, $notOut, $done] as $trip) {
+            $this->post(route('driver.started', $trip), [])->assertRedirect();
+            $this->assertNull(DB::table('trips')->find($trip)->started_at);
+        }
+
+        // A phone that is not signed in gets nothing either.
+        $this->defaultCookies = [];
+        $this->post(route('driver.started', $theirs), [])->assertUnauthorized();
+    }
+
+    public function test_the_start_button_is_off_until_an_admin_turns_it_on_and_with_maps(): void
+    {
+        $this->on(['started' => '0']);
+        $trip = $this->road($this->signedIn());
+
+        $this->get(route('driver.trips'))->assertDontSee('Start trip');
+        $this->post(route('driver.started', $trip), [])->assertRedirect(route('driver.trips'))->assertSessionHas('driver_notice');
+        $this->assertNull(DB::table('trips')->find($trip)->started_at);
+
+        // Maps off means off, whatever the switch says.
+        $this->on();
+        Setting::set(Setting::MAPS_ENABLED, '0');
+        $this->assertFalse(Setting::live()['started']);
+    }
+
+    public function test_the_start_of_a_trip_is_not_on_the_tracking_link(): void
+    {
+        $this->on();
+        $trip = $this->road($this->signedIn(), ['share_token' => str_repeat('a', 40)]);
+        DB::table('trips')->where('id', $trip)->update(['started_at' => now(), 'started_latitude' => 14.5995, 'started_longitude' => 120.9842]);
+
+        $this->get(route('track.show', str_repeat('a', 40)))->assertOk()->assertDontSee('14.5995')->assertDontSee('started the trip');
     }
 
     public function test_arriving_does_nothing_while_the_button_is_off(): void
