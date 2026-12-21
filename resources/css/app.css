@@ -1752,11 +1752,11 @@ html .action-stickers-fab:active {
     --out-y: 18px;
 }
 
-/* How strong the corner is (ui/action-stickers.js). It rests a little faint so it never shouts over the page; fainter
-   still while the person scrolls or types (`is-receded`); fully there when pointed at, picked up, for a few seconds
-   after it appears and when new work arrives (`is-alert`). The later rules win. */
+/* How strong the corner is (ui/action-stickers.js). With no activity it is fully there; it fades only while the person
+   is busy with the page (scrolling, clicking elsewhere, typing: `is-receded`) and comes back with a moment of calm, when
+   pointed at, picked up, and when new work arrives (`is-alert`). The later rules win. */
 .action-stickers {
-    opacity: 0.6;
+    opacity: 1;
     transition: opacity 0.35s ease;
 }
 
@@ -2717,6 +2717,37 @@ html.dark .shadow-card-lift {
     html.dark #app-sidebar .nav-sheet:not([hidden]) {
         border-color: theme('colors.gray.700');
         background-color: theme('colors.gray.800');
+    }
+
+    /* Many groups make the sheet tall: it scrolls instead of running under the top bar. */
+    #app-sidebar .nav-sheet:not([hidden]) {
+        max-height: calc(100dvh - 13rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* The group's name, across all columns, above its pages. */
+    #app-sidebar .nav-sheet-heading {
+        grid-column: 1 / -1;
+        margin: 0;
+        padding: 0.5rem 0.5rem 0.125rem;
+        border-top: 1px solid theme('colors.gray.100');
+        color: theme('colors.gray.500');
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        line-height: 1rem;
+        text-transform: uppercase;
+    }
+
+    #app-sidebar .nav-sheet-heading:first-child {
+        padding-top: 0.25rem;
+        border-top: 0;
+    }
+
+    html.dark #app-sidebar .nav-sheet-heading {
+        border-top-color: theme('colors.gray.700');
+        color: theme('colors.gray.400');
     }
 
     #app-sidebar .nav-sheet-link {
