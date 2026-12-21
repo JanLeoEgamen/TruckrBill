@@ -60,7 +60,7 @@ const start = ({ signal }) => {
         if (data.depot) {
             const at = [data.depot.lng, data.depot.lat];
 
-            pin(map, at, { kind: 'depot', label: '', title: data.depot.name });
+            pin(map, at, { kind: 'depot', label: '', title: root.dataset.start + ': ' + data.depot.name });
             places.push(at);
         }
 

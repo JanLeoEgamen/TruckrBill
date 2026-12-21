@@ -10,7 +10,8 @@
  * 3. The chosen filter chip is scrolled into view on a phone.
  * 4. A form (or one of its buttons) with `data-confirm="question"` asks first. `data-confirm-title` and
  *    `data-confirm-yes` word the dialog, `data-confirm-danger` makes its button red. `data-confirm-amount`
- *    names a field of the form: its amount, as typed, is written where the question says `:new`.
+ *    names a field of the form: its amount, as typed, is written where the question says `:new`. A link
+ *    (`<a data-confirm>`) asks too, and is followed once the person says yes.
  * 5. <x-work.dialog> opens with the cursor in its first field.
  * 6. Buttons with `data-row-filter` show only the rows of their kind (`data-row-kind`).
  *
@@ -56,6 +57,37 @@ document.addEventListener('submit', (event) => {
         form.removeAttribute('data-confirmed');
     });
 });
+
+// A link with `data-confirm` asks the same way (a print tab, a file download): on Yes the very same link is
+// followed again, so `target`, `download` and `data-soft-nav="off"` keep doing what they say. Capture phase, so
+// the router and anything else listening for clicks never sees the first one.
+document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[data-confirm]') : null;
+
+    if (!link || event.defaultPrevented || link.hasAttribute('data-confirmed')
+        || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    confirmDialog({
+        title: link.dataset.confirmTitle ?? 'Are you sure?',
+        text: link.dataset.confirm,
+        yes: link.dataset.confirmYes ?? 'Yes',
+        no: 'Cancel',
+        danger: link.hasAttribute('data-confirm-danger'),
+    }).then((yes) => {
+        if (!yes) {
+            return;
+        }
+
+        link.setAttribute('data-confirmed', '');
+        link.click();
+        link.removeAttribute('data-confirmed');
+    });
+}, true);
 
 // `window` is last in line, so a script that sends the form itself has already prevented the event.
 window.addEventListener('submit', (event) => {

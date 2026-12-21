@@ -1,5 +1,5 @@
 /**
- * Truck types: a Master Data tab reached by soft visits, and a new type is offered to a truck at once.
+ * Truck types: a Master Data list reached through the sidebar by soft visits, and a new type is offered to a truck at once.
  */
 import { expect, sidebar, signIn, test } from './support/test.js';
 
@@ -7,10 +7,8 @@ test('a truck type is added, offered to trucks and deleted', async ({ page }) =>
     await signIn(page, 'test@example.com');
     await sidebar(page, '/truckers');
 
-    const tab = async (pathname) => {
-        await page.locator(`#page-root nav a[href$="${pathname}"]`).click();
-        await page.waitForURL((url) => url.pathname === pathname);
-    };
+    // The lists have no tabs of their own any more: the sidebar is the way between them.
+    const tab = (pathname) => sidebar(page, pathname);
     const rows = page.locator('#masterlist-table tbody tr');
     const added = rows.filter({ hasText: 'WING VAN' });
     const toast = page.locator('#truckrbill-toast-host [role="status"]');

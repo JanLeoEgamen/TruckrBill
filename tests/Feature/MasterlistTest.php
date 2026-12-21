@@ -32,6 +32,18 @@ class MasterlistTest extends TestCase
         }
     }
 
+    // The search box says what it looks through, from the list's own text columns (not amounts or dates).
+    public function test_the_search_box_names_what_a_list_searches(): void
+    {
+        $this->actingAs($this->superAdmin());
+
+        $this->get(route('stores.index'))->assertSee('placeholder="Search store code, name or city…"', false);
+        $this->get(route('rates.index'))->assertSee('placeholder="Search depot, truck type or area…"', false);
+        $this->get(route('truck-types.index'))->assertSee('placeholder="Search name…"', false);
+        $this->get(route('users.index'))->assertSee('placeholder="Search name, email or role…"', false);
+        $this->get(route('roles.index'))->assertSee('placeholder="Search by role name…"', false);
+    }
+
     // The lists are links of the sidebar's Master Data group, only for someone who may view them.
     public function test_the_sidebar_has_a_master_data_group_with_every_list(): void
     {

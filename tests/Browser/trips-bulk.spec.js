@@ -8,7 +8,7 @@ test('ticked trips are confirmed together', async ({ page }) => {
     // Reached by a soft visit, so the page module has to start without a reload.
     await sidebar(page, '/trips');
     // Only this spec's few trips (the module starts again on the filtered list).
-    await page.getByPlaceholder('Plate or trucker').pressSequentially('BRW 1000');
+    await page.getByPlaceholder('plate number or trucker').pressSequentially('BRW 1000');
     await expect(page).toHaveURL(/search=BRW/);
     await page.getByRole('navigation', { name: 'Trip status' }).getByRole('link', { name: /^Pending/ }).click();
     await expect(page).toHaveURL(/status=pending/);

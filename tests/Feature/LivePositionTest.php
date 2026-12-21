@@ -63,9 +63,9 @@ class LivePositionTest extends TestCase
     {
         $driver = $this->driver();
         DB::table('driver_links')->insert(['trucker_id' => $this->truckerId, 'token' => $this->token, 'created_at' => now(), 'updated_at' => now()]);
-        DriverPass::setPin($driver, '4829');
+        DriverPass::setPin($driver, '482916');
 
-        $cookie = $this->post(route('driver.sign-in', $this->token), ['driver' => $driver, 'pin' => '4829'])->getCookie(DriverPass::COOKIE);
+        $cookie = $this->post(route('driver.sign-in', $this->token), ['driver' => $driver, 'pin' => '482916'])->getCookie(DriverPass::COOKIE);
         $this->withCookie(DriverPass::COOKIE, $cookie->getValue());
 
         return $driver;

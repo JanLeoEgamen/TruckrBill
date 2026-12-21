@@ -117,7 +117,11 @@ class MapPins
             ? ['name' => (string) $trip->depot_name, 'lat' => round((float) $trip->depot_latitude, 6), 'lng' => round((float) $trip->depot_longitude, 6)]
             : null;
 
-        return ['stops' => $pins, 'depot' => $depot, 'missing' => $missing, 'truck' => null, 'trail' => []];
+        // The depot is the trip's starting point: a viewer who may see it is told when it has no pin yet, so the map is
+        // never silently without one. A boolean only; the tracking link never learns anything about the depot.
+        $depotMissing = $withDepot && $depot === null;
+
+        return ['stops' => $pins, 'depot' => $depot, 'depotMissing' => $depotMissing, 'missing' => $missing, 'truck' => null, 'trail' => []];
     }
 
     // Adds where the truck is (`truck`: only while the trip is on the road) and the points it drove (`trail`, only for

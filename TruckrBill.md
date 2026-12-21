@@ -118,7 +118,7 @@ This document specifies the requirements of **TruckrBill**, a web application th
 | **VAT** | Value-added tax (a *VAT code* with a rate is held per trucker). |
 | **Withholding tax** | Expanded withholding tax (a *withholding code* with a rate is held per trucker). |
 | **GL account** | General-ledger account (number and name) chosen for a charge or tax code. |
-| **PIN** | A 4 to 6 digit number a driver types with the company's link. |
+| **PIN** | A 6 digit number a driver presses on a keypad with the company's link. |
 | **PWA** | Progressive web app: a website that can be installed on a phone or computer. |
 | **RBAC** | Role-based access control. |
 | **Soft delete** | A record is marked deleted and hidden, but kept. |
@@ -585,7 +585,7 @@ EXCEPTIONS
 |---|---|---|
 | DRV-01 | A driver shall **not** be a user account. | M |
 | DRV-02 | A trucker (`manage drivers`) shall make **one login link** for the company (a 40-character secret), replace it (the old address dies at once) or turn it off. Phones already signed in stay signed in when the link changes. | M |
-| DRV-03 | A trucker shall give a driver (not a helper) a **PIN** of 4 to 6 digits. Easy PINs (`0000`, `1234`, `4321`, `1212`, `123123`) shall be refused. A PIN is stored hashed and never shown again. | M |
+| DRV-03 | A trucker shall give a driver (not a helper) a **PIN** of exactly 6 digits. Easy PINs (`000000`, `123456`, `654321`, `123123`, `121212`) shall be refused. A PIN is stored hashed and never shown again. | M |
 | DRV-04 | A trucker shall be able to change a PIN, **unlock** a driver, turn a driver's access off, and **sign everyone out**; each of these shall end the affected phones' sessions. | M |
 | DRV-05 | My Drivers shall show each driver's last sign-in and lock state. | S |
 | DRV-06 | A driver shall open the company's link, see the company name and the drivers who have a PIN as a short name ("Juan C."), tap their name and type the PIN. A name that is not on the list shall answer exactly as a wrong PIN. | M |
@@ -1009,7 +1009,6 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | T11 | **P2** | An incident charge can be left unbilled (trip cancelled or given to another company; a deduction larger than the bill). |
 | T3 | **P2** | A trucker is emailed only through a linked account. |
 | T8 | **P2** | Phone photos can exceed PHP's upload limits; raise `upload_max_filesize`, `post_max_size` (and `client_max_body_size` on nginx). |
-| T14 | **P3** | A store can end up twice on one trip from the waiting stops. |
 | M1 | **P2** | Stores have no map pin until `truckrbill:geocode` runs; pins by city only are approximate. |
 | M2 | **P3** | Maps rely on a free map service with no uptime promise (replaceable by a setting). |
 | M3 | **P2** | Live position works only while the driver's page is open and the phone is awake; for dependable tracking use a GPS device or a native app (neither exists). |

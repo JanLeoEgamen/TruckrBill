@@ -43,7 +43,7 @@
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <x-work.errors />
 
-        <x-work.filters :action="route('bills.index')" :placeholder="__('Bill number or trucker')" :search="$filters['search']"
+        <x-work.filters :action="route('bills.index')" :placeholder="__('Search bill number or trucker…')" :search="$filters['search']"
                         :keep="['status' => $status]" :applied="$applied"
                         :clear="route('bills.index', array_filter(['status' => $status]))">
             {{-- The pipeline, in order, only the stages that hold a bill: 11 mostly empty ones took two
@@ -101,11 +101,16 @@
         @else
             {{-- From `xl` the rows line up in columns under a header band; below it they stack. --}}
             @php
-                $columns = 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_12rem_10rem_1.25rem] xl:gap-4';
+                // The row is a card holding the link and, beside it, one quiet icon that opens the Print /
+                // Download menu (3.5rem). The header band keeps that room on its right (xl:pr-16 = the icon's
+                // 3.5rem + the link's 0.5rem), so its columns sit exactly over the row's.
+                $columns = 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_12rem_13rem] xl:gap-4';
+                $icon = 'h-5 w-5 shrink-0';
+                $user = auth()->user();
             @endphp
 
             <div class="space-y-2.5">
-                <div aria-hidden="true" class="hidden rounded-xl bg-gray-100/80 px-5 py-2.5 text-xs font-semibold text-gray-500 xl:grid {{ $columns }} dark:bg-gray-700/40 dark:text-gray-400">
+                <div aria-hidden="true" class="hidden rounded-xl bg-gray-100/80 py-2.5 pl-5 pr-5 text-xs font-semibold text-gray-500 xl:grid xl:pr-16 {{ $columns }} dark:bg-gray-700/40 dark:text-gray-400">
                     <span>{{ __('Bill') }}</span>
                     <span>{{ __('Delivery dates') }}</span>
                     <span>{{ __('Status') }}</span>
@@ -120,8 +125,10 @@
                             $dates = $first->isSameDay($last) ? $last->format('M j, Y') : $first->format('M j') . ' – ' . $last->format('M j, Y');
                             $trips = trans_choice(':count trip|:count trips', $bill->trips_count);
                         @endphp
-                        <li>
-                            <a href="{{ route('bills.show', $bill->id) }}" class="lift group flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-card hover:shadow-card-lift focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 sm:px-5 xl:grid {{ $columns }} dark:bg-gray-800">
+                        {{-- A button cannot live inside a link, so the link and the menu button sit side by side in the card.
+                             An open menu lifts its card above the next ones. --}}
+                        <li x-data="{ open: false }" x-on:keydown.escape="open = false" x-bind:class="open ? 'z-20' : ''" class="lift group relative flex items-center rounded-2xl bg-white shadow-card hover:shadow-card-lift dark:bg-gray-800">
+                            <a href="{{ route('bills.show', $bill->id) }}" class="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3.5 pl-4 pr-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 sm:pl-5 xl:grid {{ $columns }}">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-semibold text-gray-900 dark:text-white">{{ $bill->number }}</span>
                                     <span class="block truncate text-sm text-gray-600 dark:text-gray-300">{{ $bill->company_name }}</span>
@@ -134,10 +141,29 @@
                                 {{-- A phone puts the total above the status; `contents` makes them two columns. --}}
                                 <span class="flex shrink-0 flex-col-reverse items-end gap-1.5 sm:flex-row sm:items-center sm:gap-4 xl:contents">
                                     <x-work.status :status="$bill->status" :label="\App\Support\BillFlow::STATUSES[$bill->status]" class="xl:justify-self-start" />
-                                    <span class="text-right font-semibold tabular-nums text-gray-900 sm:w-32 xl:w-auto dark:text-white">₱{{ number_format((float) $bill->total, 2) }}</span>
+                                    <span class="text-right sm:w-32 xl:w-auto">
+                                        <span class="block font-semibold tabular-nums text-gray-900 dark:text-white">₱{{ number_format((float) $bill->total, 2) }}</span>
+                                        {{-- On a wide screen the right side also says whose move it is: a pill when it is this person's. --}}
+                                        @if (\App\Support\BillFlow::isTurnOf($bill->status, $user))
+                                            <span class="mt-1 hidden rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-on xl:inline-block">{{ __('Your turn') }}</span>
+                                        @elseif (isset(\App\Support\BillFlow::WAITING_ON[$bill->status]))
+                                            <span class="mt-1 hidden text-xs text-gray-500 xl:block dark:text-gray-400">{{ __('Waiting on :who', ['who' => __(\App\Support\BillFlow::WAITING_ON[$bill->status])]) }}</span>
+                                        @endif
+                                    </span>
                                 </span>
-                                <svg class="hidden h-5 w-5 shrink-0 text-gray-400 transition duration-200 group-hover:translate-x-1 group-hover:text-indigo-600 sm:block dark:group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                             </a>
+                            {{-- Print opens a new tab, the files download: none of them is fetched by the soft navigation. --}}
+                            <div class="shrink-0 pr-2 sm:pr-3 xl:w-14">
+                                <button type="button" x-on:click="open = ! open" x-on:click.outside="open = false" x-bind:aria-expanded="open.toString()" aria-controls="bill-menu-{{ $bill->id }}" aria-label="{{ __('Print or download') }} {{ $bill->number }}" title="{{ __('Print or download') }}"
+                                        class="flex h-10 w-10 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 dark:hover:bg-gray-700 dark:hover:text-gray-200">
+                                    <svg class="{{ $icon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+                                </button>
+                                <div id="bill-menu-{{ $bill->id }}" x-show="open" x-cloak x-transition.opacity.duration.150ms class="absolute right-3 top-full z-30 -mt-1 w-48 rounded-xl bg-white p-1 shadow-card-lift ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
+                                    <a href="{{ route('bills.print', $bill->id) }}" target="_blank" rel="noopener" data-soft-nav="off" data-confirm="{{ __(':number, :total. The bill opens in a new tab, ready to print.', ['number' => $bill->number, 'total' => '₱' . number_format((float) $bill->total, 2)]) }}" data-confirm-title="{{ __('Print this bill?') }}" data-confirm-yes="{{ __('Print') }}" x-on:click="open = false" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700"><svg class="{{ $icon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6H7z"/></svg>{{ __('Print') }}</a>
+                                    <a href="{{ route('bills.pdf', $bill->id) }}" data-soft-nav="off" data-confirm="{{ __(':number, :total. It is saved on your device as a PDF file.', ['number' => $bill->number, 'total' => '₱' . number_format((float) $bill->total, 2)]) }}" data-confirm-title="{{ __('Download this bill?') }}" data-confirm-yes="{{ __('Download') }}" x-on:click="open = false" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700"><svg class="{{ $icon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 15h6M9 18h4"/></svg>{{ __('Download PDF') }}</a>
+                                    <a href="{{ route('bills.excel', $bill->id) }}" data-soft-nav="off" data-confirm="{{ __(':number, :total. It is saved on your device as an Excel file.', ['number' => $bill->number, 'total' => '₱' . number_format((float) $bill->total, 2)]) }}" data-confirm-title="{{ __('Download this bill?') }}" data-confirm-yes="{{ __('Download') }}" x-on:click="open = false" class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700"><svg class="{{ $icon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>{{ __('Download Excel') }}</a>
+                                </div>
+                            </div>
                         </li>
                     @endforeach
                 </ul>

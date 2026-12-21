@@ -154,7 +154,7 @@ const start = () => {
 
     // Saving as a draft or submitting would use the file as it was stored, and drop what is typed here.
     // Capture phase: before ui/work.js asks "Submit the schedule?".
-    root.querySelectorAll('form[data-after-edits]').forEach((other) => other.addEventListener('submit', (event) => {
+    document.querySelectorAll('#page-root form[data-after-edits]').forEach((other) => other.addEventListener('submit', (event) => {
         if (rows.some(changed)) {
             event.preventDefault();
             event.stopPropagation();

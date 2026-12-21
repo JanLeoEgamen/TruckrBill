@@ -21,7 +21,9 @@ class CrossTabLogoutTest extends TestCase
             ->assertOk()
             ->assertSee('<meta name="login-url" content="' . route('login') . '">', false)
             // The Log Out form is flagged so the guard can announce the logout to the other tabs.
-            ->assertSee('data-logout-form', false);
+            ->assertSee('data-logout-form', false)
+            // ...and asks first (ui/work.js shows the dialog).
+            ->assertSee('data-confirm-title="Log out?"', false);
     }
 
     public function test_a_signed_out_page_has_no_login_url_so_the_guard_never_redirects_it(): void

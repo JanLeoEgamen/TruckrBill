@@ -27,7 +27,7 @@
     </form>
 
     <x-slot name="footer">
-        <form method="POST" action="{{ route('logout') }}" class="inline" data-logout-form>
+        <form method="POST" action="{{ route('logout') }}" class="inline" data-logout-form data-confirm="{{ __('You will need to sign in again to use the app.') }}" data-confirm-title="{{ __('Log out?') }}" data-confirm-yes="{{ __('Log Out') }}">
             @csrf
             <button type="submit" class="font-semibold text-gray-900 underline-offset-4 hover:underline dark:text-white">{{ __('Log out') }}</button>
         </form>

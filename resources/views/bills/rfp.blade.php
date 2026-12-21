@@ -35,7 +35,7 @@
                         <h3 class="{{ $heading }}"><span class="{{ $pill }}">{{ __('Step 2') }}</span> {{ __('Check each bill’s number') }}</h3>
                         <p class="{{ $note }}">{{ __('Change any that is wrong. An empty box is skipped.') }}</p>
                     </div>
-                    <input type="search" data-rfp-search placeholder="{{ __('Bill number or trucker') }}" aria-label="{{ __('Search bills') }}" class="work-input sm:!w-72">
+                    <input type="search" data-rfp-search placeholder="{{ __('Search bill number or trucker…') }}" aria-label="{{ __('Search bills') }}" class="work-input sm:!w-72">
                 </div>
 
                 @if ($total > $bills->count())

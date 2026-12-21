@@ -29,7 +29,7 @@
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <x-work.errors />
 
-        <x-work.filters :action="route('incidents.index')" :placeholder="__('Plate or trucker')" :search="$filters['search']"
+        <x-work.filters :action="route('incidents.index')" :placeholder="__('Search plate number or trucker…')" :search="$filters['search']"
                         :keep="['status' => $filters['status']]" :applied="$applied"
                         :clear="route('incidents.index', array_filter(['status' => $filters['status']]))">
             <x-slot:tabs>

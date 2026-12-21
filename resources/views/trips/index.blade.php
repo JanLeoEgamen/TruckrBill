@@ -35,7 +35,7 @@
     <div class="container mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8">
         <x-work.errors />
 
-        <x-work.filters :action="route('trips.index')" :placeholder="__('Plate or trucker')" :search="$filters['search']"
+        <x-work.filters :action="route('trips.index')" :placeholder="__('Search plate number or trucker…')" :search="$filters['search']"
                         :keep="['status' => $filters['status']]" :applied="$applied"
                         :clear="route('trips.index', array_filter(['status' => $filters['status']]))">
             <x-slot:tabs>
@@ -156,7 +156,7 @@
                 {{-- Shown while selecting (pages/trips.js). Sits and looks like the save bar of System Configuration. --}}
                 <form id="bulk-confirm" method="POST" action="{{ route('trips.confirm-many') }}" data-unsaved="off"
                       data-confirm="{{ __('Confirm the chosen trips?') }}" data-confirm-title="{{ __('Confirm trips?') }}" data-confirm-yes="{{ __('Confirm trips') }}" data-pick-only
-                      class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 flex hidden items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur sm:gap-3 lg:bottom-4 dark:border-gray-700 dark:bg-gray-800/95">
+                      class="nav-lift sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 flex hidden items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur sm:gap-3 lg:bottom-4 dark:border-gray-700 dark:bg-gray-800/95">
                     @csrf
                     {{-- The other pages' trips: off (not sent) until "Select all". --}}
                     @foreach ($elsewhere as $other)

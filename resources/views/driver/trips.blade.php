@@ -12,7 +12,7 @@
         };
     };
 @endphp
-<x-public-page :title="__('My trips')" :account="false" :card="false">
+<x-driver-page :title="__('My trips')" :sign-out="true">
     <x-slot name="head">
         <meta name="robots" content="noindex, nofollow">
         <meta name="referrer" content="no-referrer">
@@ -21,6 +21,17 @@
             <meta http-equiv="refresh" content="120">
         @endunless
     </x-slot>
+
+    {{-- Right after a correct PIN: a green check bursts in, holds a moment and fades by itself (CSS only; it is
+         gone at once with reduced motion, and never covers the page for a click). --}}
+    @if ($welcome)
+        <div class="pin-welcome" data-pin-welcome role="status" aria-label="{{ __('Signed in') }}">
+            <div class="pin-welcome-badge">
+                <svg viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pin-welcome-check" d="M14 27l8 8 16-17" /></svg>
+            </div>
+            <p class="pin-welcome-text">{{ __('Hi, :name', ['name' => $name]) }}</p>
+        </div>
+    @endif
 
     <section class="animate-fade-up relative overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-card-lift sm:p-8">
         <span class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" aria-hidden="true"></span>
@@ -129,9 +140,4 @@
         @endif
         <x-page-module name="driver-live" />
     @endif
-
-    <form method="POST" action="{{ route('driver.sign-out') }}" class="mt-8 text-center">
-        @csrf
-        <x-work.button variant="secondary">{{ __('Not you? Sign out') }}</x-work.button>
-    </form>
-</x-public-page>
+</x-driver-page>

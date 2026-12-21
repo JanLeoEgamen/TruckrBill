@@ -46,48 +46,6 @@
         {{-- Three blocks, not two columns: a phone always reads trips, amount, history. --}}
         <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
             <div class="min-w-0 space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-1 {{ $historyBelowTrips ? '' : 'lg:row-span-2' }}">
-                {{-- First: it is why the person opened the bill. --}}
-                @if ($steps)
-                    <x-work.card :title="__('Your next step')" class="border-2 border-indigo-500">
-                        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                            @foreach ($steps as $step => $definition)
-                                @if ($step === 'invoice')
-                                    <x-work.dialog name="step-invoice" variant="primary" upload nudge-on-file :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
-                                        <x-work.steps :items="[
-                                            __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
-                                            __('Take a photo of every page, or save it as a PDF.'),
-                                            __('Type its number below and add the photos or files.'),
-                                        ]" />
-                                        <x-work.field :label="__('Sales invoice number')">
-                                            <input type="text" name="si_number" required maxlength="60" value="{{ old('si_number') }}" class="work-input">
-                                        </x-work.field>
-                                        <x-work.dropzone name="invoice" multiple :max="\App\Models\Bill::INVOICE_FILES_MAX" accept="image/jpeg,image/png,image/webp,application/pdf" :label="__('Photos of the invoice')" :hint="__('Press, or drop pictures or PDFs here. Up to :max files.', ['max' => \App\Models\Bill::INVOICE_FILES_MAX])" />
-                                    </x-work.dialog>
-                                @elseif ($step === 'process')
-                                    <x-work.dialog name="step-process" variant="primary" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.process', $bill->id)">
-                                        <x-work.field :label="__('RFP number from BOS')">
-                                            <input type="text" name="rfp_number" required maxlength="60" value="{{ old('rfp_number') }}" class="work-input">
-                                        </x-work.field>
-                                    </x-work.dialog>
-                                @elseif (isset($definition['reason']))
-                                    <x-work.dialog :name="'step-' . $step" :variant="$definition['style'] ?? 'primary'" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.' . $step, $bill->id)">
-                                        <x-work.field :label="__($definition['reason'])">
-                                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'step-' . $step ? old('reason') : '' }}</textarea>
-                                        </x-work.field>
-                                    </x-work.dialog>
-                                @else
-                                    <form method="POST" action="{{ route('bills.' . $step, $bill->id) }}"
-                                          data-confirm="{{ __(':number, :total.', ['number' => $bill->number, 'total' => $money($bill->total)]) }} {{ __($definition['ask']) }}"
-                                          data-confirm-title="{{ __($definition['label']) }}?" data-confirm-yes="{{ __($definition['label']) }}">
-                                        @csrf
-                                        <x-work.button class="w-full">{{ __($definition['label']) }}</x-work.button>
-                                    </form>
-                                @endif
-                            @endforeach
-                        </div>
-                    </x-work.card>
-                @endif
-
                 <x-work.card :title="__('Trips') . ' (' . $trips->count() . ')'">
                     @if ($editable)
                         <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('Fix a rate (press Save rate), remove a trip that should not be here, or add an adjustment. Then press Resubmit.') }}</p>
@@ -197,13 +155,21 @@
                         <div class="mt-2 flex justify-between gap-3 border-t border-indigo-200 pt-2 text-xs text-gray-600 dark:border-indigo-400/30 dark:text-gray-300"><dt>{{ __('Withholding tax :rate%', ['rate' => (float) $bill->wtax_rate]) }}</dt><dd class="tabular-nums">{{ $money($bill->wtax_amount) }}</dd></div>
                     </dl>
 
-                    {{-- The bill on paper. Downloads and a new tab: never fetched by the soft navigation. --}}
-                    <div class="mt-3">
-                        <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Print or download') }}</p>
-                        <div class="grid grid-cols-3 gap-2">
-                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.print', $bill->id)" target="_blank" rel="noopener" data-soft-nav="off">{{ __('Print') }}</x-work.button>
-                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.pdf', $bill->id)" data-soft-nav="off">{{ __('PDF') }}</x-work.button>
-                            <x-work.button variant="secondary" class="!px-2" :href="route('bills.excel', $bill->id)" data-soft-nav="off">{{ __('Excel') }}</x-work.button>
+                    {{-- The bill on paper: the same small menu as a row of the Bills list. Print opens a new tab and the files download: none of them is fetched by the soft navigation. --}}
+                    @php
+                        $menuIcon = 'h-5 w-5 shrink-0';
+                        $menuItem = 'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:bg-gray-700';
+                    @endphp
+                    <div class="relative mt-3" x-data="{ open: false }" x-on:keydown.escape="open = false">
+                        <x-work.button type="button" variant="secondary" class="w-full" x-on:click="open = ! open" x-on:click.outside="open = false" x-bind:aria-expanded="open.toString()" aria-controls="bill-download-menu">
+                            <svg class="{{ $menuIcon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+                            {{ __('Print or download') }}
+                            <svg class="h-4 w-4 transition-transform" x-bind:class="open ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+                        </x-work.button>
+                        <div id="bill-download-menu" x-show="open" x-cloak x-transition.opacity.duration.150ms class="absolute left-0 top-full z-30 mt-1 w-56 rounded-xl bg-white p-1 shadow-card-lift ring-1 ring-gray-200 dark:bg-gray-800 dark:ring-gray-700">
+                            <a href="{{ route('bills.print', $bill->id) }}" target="_blank" rel="noopener" data-soft-nav="off" x-on:click="open = false" class="{{ $menuItem }}"><svg class="{{ $menuIcon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6H7z"/></svg>{{ __('Print') }}</a>
+                            <a href="{{ route('bills.pdf', $bill->id) }}" data-soft-nav="off" x-on:click="open = false" class="{{ $menuItem }}"><svg class="{{ $menuIcon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 15h6M9 18h4"/></svg>{{ __('Download PDF') }}</a>
+                            <a href="{{ route('bills.excel', $bill->id) }}" data-soft-nav="off" x-on:click="open = false" class="{{ $menuItem }}"><svg class="{{ $menuIcon }}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>{{ __('Download Excel') }}</a>
                         </div>
                     </div>
 
@@ -268,5 +234,56 @@
                 </x-work.card>
             </div>
         </div>
+
+        {{-- The next step of this bill floats at the bottom (<x-work.action-bar>), last in the container. A step
+             that asks for something opens a dialog, drawn after the bar (part="modal"), never inside it. --}}
+        @if ($steps)
+            <x-work.action-bar :title="__('Your next step')">
+                @foreach ($steps as $step => $definition)
+                    @if ($step === 'invoice')
+                        <x-work.dialog part="trigger" name="step-invoice" variant="primary" :title="__($definition['label'])" :action="route('bills.invoice', $bill->id)" class="w-full" />
+                    @elseif ($step === 'process')
+                        <x-work.dialog part="trigger" name="step-process" variant="primary" :title="__($definition['label'])" :action="route('bills.process', $bill->id)" class="w-full" />
+                    @elseif (isset($definition['reason']))
+                        <x-work.dialog part="trigger" :name="'step-' . $step" :variant="$definition['style'] ?? 'primary'" :title="__($definition['label'])" :action="route('bills.' . $step, $bill->id)" class="w-full" />
+                    @else
+                        <form method="POST" action="{{ route('bills.' . $step, $bill->id) }}"
+                              data-confirm="{{ __(':number, :total.', ['number' => $bill->number, 'total' => $money($bill->total)]) }} {{ __($definition['ask']) }}"
+                              data-confirm-title="{{ __($definition['label']) }}?" data-confirm-yes="{{ __($definition['label']) }}">
+                            @csrf
+                            <x-work.button class="w-full">{{ __($definition['label']) }}</x-work.button>
+                        </form>
+                    @endif
+                @endforeach
+            </x-work.action-bar>
+
+                @foreach ($steps as $step => $definition)
+                    @if ($step === 'invoice')
+                        <x-work.dialog part="modal" name="step-invoice" variant="primary" upload nudge-on-file :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.invoice', $bill->id)">
+                            <x-work.steps :items="[
+                                __('Write :total on your sales invoice.', ['total' => $money($bill->total)]),
+                                __('Take a photo of every page, or save it as a PDF.'),
+                                __('Type its number below and add the photos or files.'),
+                            ]" />
+                            <x-work.field :label="__('Sales invoice number')">
+                                <input type="text" name="si_number" required maxlength="60" value="{{ old('si_number') }}" class="work-input">
+                            </x-work.field>
+                            <x-work.dropzone name="invoice" multiple :max="\App\Models\Bill::INVOICE_FILES_MAX" accept="image/jpeg,image/png,image/webp,application/pdf" :label="__('Photos of the invoice')" :hint="__('Press, or drop pictures or PDFs here. Up to :max files.', ['max' => \App\Models\Bill::INVOICE_FILES_MAX])" />
+                        </x-work.dialog>
+                    @elseif ($step === 'process')
+                        <x-work.dialog part="modal" name="step-process" variant="primary" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.process', $bill->id)">
+                            <x-work.field :label="__('RFP number from BOS')">
+                                <input type="text" name="rfp_number" required maxlength="60" value="{{ old('rfp_number') }}" class="work-input">
+                            </x-work.field>
+                        </x-work.dialog>
+                    @elseif (isset($definition['reason']))
+                        <x-work.dialog part="modal" :name="'step-' . $step" :variant="$definition['style'] ?? 'primary'" :title="__($definition['label'])" :intro="__($definition['intro'])" :action="route('bills.' . $step, $bill->id)">
+                            <x-work.field :label="__($definition['reason'])">
+                                <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'step-' . $step ? old('reason') : '' }}</textarea>
+                            </x-work.field>
+                        </x-work.dialog>
+                    @endif
+                @endforeach
+        @endif
     </div>
 </x-app-layout>

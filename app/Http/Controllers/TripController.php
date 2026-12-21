@@ -398,7 +398,7 @@ class TripController extends Controller implements HasMiddleware
 
         return $this->attempt($tripId, ['pending', 'confirmed'], function (object $trip) use ($id) {
             if (! Trip::assignStops($trip, [(int) $id])) {
-                throw new RuleViolation('That stop is no longer waiting, or belongs to another depot.');
+                throw new RuleViolation('That stop is no longer waiting, belongs to another depot, or its store is already on this trip.');
             }
         }, 'Stop put on the trip.', link: fn () => $this->toTrip($request, $tripId));
     }
@@ -421,7 +421,7 @@ class TripController extends Controller implements HasMiddleware
                 $done = Trip::assignStops($trip, $ids);
 
                 if (! $done) {
-                    throw new RuleViolation('Those stops are no longer waiting, or belong to another depot.');
+                    throw new RuleViolation('Those stops are no longer waiting, belong to another depot, or their stores are already on this trip.');
                 }
             });
         } catch (RuleViolation $violation) {
@@ -431,7 +431,7 @@ class TripController extends Controller implements HasMiddleware
         $left = count($ids) - $done;
 
         return back()->with('success', $done . ($done === 1 ? ' stop' : ' stops') . ' put on the trip.'
-            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''))
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on, or the trip already has the store.' : ''))
             ->with('toast_link', $this->toTrip($request, $tripId));
     }
 

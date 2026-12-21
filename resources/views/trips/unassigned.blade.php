@@ -32,7 +32,7 @@
         </x-work.hint>
 
         @if ($depots->isNotEmpty())
-            <x-work.filters :action="route('trips.unassigned')" :placeholder="__('Store name or code')" :search="$search"
+            <x-work.filters :action="route('trips.unassigned')" :placeholder="__('Search store name or code…')" :search="$search"
                             :keep="['depot' => $depot, 'kind' => $kind]" :clear="route('trips.unassigned', array_filter(['depot' => $depot, 'kind' => $kind]))">
                 <x-slot:tabs>
                     <nav data-chip-row aria-label="{{ __('Depot') }}" class="flex gap-1 overflow-x-auto lg:flex-wrap">
@@ -113,7 +113,7 @@
                 {{-- Shown while selecting (pages/waiting-stops.js). The same bar as on the Trips list. --}}
                 <form id="bulk-assign" method="POST" action="{{ route('stops.assign-many') }}" data-unsaved="off"
                       data-confirm="{{ __('Put the chosen stops on this trip?') }}" data-confirm-title="{{ __('Assign stops?') }}" data-confirm-yes="{{ __('Assign stops') }}" data-pick-only
-                      class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 flex hidden flex-wrap items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur sm:gap-3 lg:bottom-4 dark:border-gray-700 dark:bg-gray-800/95">
+                      class="nav-lift sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 flex hidden flex-wrap items-center justify-end gap-2 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur sm:gap-3 lg:bottom-4 dark:border-gray-700 dark:bg-gray-800/95">
                     @csrf
                     <label class="mr-auto flex min-h-11 cursor-pointer items-center gap-3 text-sm text-gray-700 dark:text-gray-300">
                         <input type="checkbox" data-pick-all class="h-5 w-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-700">
