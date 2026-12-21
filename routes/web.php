@@ -157,6 +157,7 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::delete('/schedule/drafts/{id}', [ScheduleController::class, 'destroyDraft'])->whereNumber('id')->name('schedule.drafts.destroy');
     // The same permission adds a single trip by hand.
     Route::get('/trips/new', [ScheduleController::class, 'createTrip'])->name('trips.create');
+    Route::get('/trips/new/stores', [ScheduleController::class, 'stores'])->name('trips.stores');
     Route::post('/trips', [ScheduleController::class, 'storeTrip'])->name('trips.store');
 
     // Trips: permissions are checked in the controller; a trucker account only reaches its own.

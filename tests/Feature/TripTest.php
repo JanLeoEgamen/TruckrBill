@@ -78,6 +78,22 @@ class TripTest extends TestCase
         $this->assertSame([false, true, false], array_column($rows, 'repeat'));
     }
 
+    // The Stores boxes of Add trip suggest stores: every word must match, the list is capped, deleted stores are left out.
+    public function test_the_stores_of_a_hand_made_trip_are_searched_by_the_server(): void
+    {
+        DB::table('stores')->insert(['code' => '300', 'name' => 'Gone Store', 'city' => 'Taguig', 'deleted_at' => now()]);
+        DB::table('stores')->insert(array_map(fn (int $n) => ['code' => 'X' . $n, 'name' => 'Bulk ' . $n], range(1, 30)));
+        $this->actingAs($this->userWith('upload trips'));
+
+        $this->getJson(route('trips.stores', ['q' => 'taguig']))->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', '100');
+        $this->getJson(route('trips.stores', ['q' => 'store cavite']))->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', '200');
+        $this->getJson(route('trips.stores', ['q' => '200']))->assertOk()->assertJsonPath('0.name', 'Tagaytay Store');
+        $this->getJson(route('trips.stores', ['q' => '100%']))->assertOk()->assertJsonCount(0);
+        $this->getJson(route('trips.stores'))->assertOk()->assertJsonCount(20);
+
+        $this->actingAs($this->userWith('view trips'))->getJson(route('trips.stores'))->assertForbidden();
+    }
+
     public function test_a_trip_added_by_hand_is_priced_and_opens_its_page(): void
     {
         $staff = $this->userWith('upload trips', 'view trips');
@@ -526,6 +542,7 @@ class TripTest extends TestCase
         $this->get(route('schedule.drafts.open', 1))->assertForbidden();
         $this->delete(route('schedule.drafts.destroy', 1))->assertForbidden();
         $this->get(route('trips.create'))->assertForbidden();
+        $this->get(route('trips.stores'))->assertForbidden();
         $this->post(route('trips.store'))->assertForbidden();
 
         $this->actingAs($this->userWith());

@@ -11,8 +11,8 @@
  *     does the same, and when nothing is left the whole corner goes. The way in is the landing of each sticker;
  *   - when a sticker is new, or its count went up, the corner opens by itself and that sticker wiggles; the first
  *     answer of a page load never does (what was already there is not news);
- *   - it rests a little faint (so it never shouts over the page), goes fainter still while the person is busy
- *     with the page (scrolling, or typing in a field), and is fully there when pointed at, when it is picked up,
+ *   - it rests at full strength and only fades while the person is busy
+ *     with the page (scrolling, clicking elsewhere, or typing in a field), and is fully there when pointed at, when it is picked up,
  *     for a few seconds after it appears and when new work arrives;
  *   - the horn is the handle: drag it anywhere (a finger too); the place is kept in this browser and
  *     always kept on screen. A click folds the list into the horn with the total, a click again opens it
@@ -95,6 +95,8 @@ const writePosition = (position) => {
 const MAX_SHOWN = 5;
 // How long the page must be still (no scrolling, no field in use) before the corner comes forward again.
 const CALM_MS = 900;
+// A click on the page says "I am busy here" more firmly than a scroll tick, so the corner stays back longer.
+const CLICK_CALM_MS = 2500;
 // How long new work keeps the corner forward while the person is still busy.
 const ALERT_MS = 4000;
 // How long the way out of a sticker (or of the whole corner) takes: `sticker-leave` in app.css.
@@ -600,7 +602,10 @@ const start = () => {
     // Scrolling (any scrolling box, so a table or a drawer counts) or typing in a field: the corner fades so it
     // does not sit on what they are reading. Pointing at it (or tabbing to it) brings it back, as does new work; a
     // moment of calm does too.
+    // Two timers on purpose: sharing one made a scroll during an alert cancel the alert's end, which left
+    // `is-alert` (full strength) on for good and the corner never faded again.
     let calm = null;
+    let alertTimer = null;
     let alerted = false;
 
     const fieldInUse = () => {
@@ -619,7 +624,7 @@ const start = () => {
         }
     };
 
-    const occupied = () => {
+    const occupied = (calmMs = CALM_MS) => {
         stepBack();
         clearTimeout(calm);
         calm = setTimeout(() => {
@@ -627,7 +632,13 @@ const start = () => {
             if (!fieldInUse()) {
                 comeForward();
             }
-        }, CALM_MS);
+        }, calmMs);
+    };
+
+    const endAlert = () => {
+        clearTimeout(alertTimer);
+        alerted = false;
+        root.classList.remove('is-alert');
     };
 
     // New work: forward and noticed, and back again after a while if the person is still busy.
@@ -635,10 +646,9 @@ const start = () => {
         comeForward();
         alerted = true;
         root.classList.add('is-alert');
-        clearTimeout(calm);
-        calm = setTimeout(() => {
-            alerted = false;
-            root.classList.remove('is-alert');
+        clearTimeout(alertTimer);
+        alertTimer = setTimeout(() => {
+            endAlert();
 
             if (fieldInUse()) {
                 stepBack();
@@ -647,7 +657,16 @@ const start = () => {
     };
 
     // `true` catches the scroll of every box, not only the window's (scroll does not bubble).
-    document.addEventListener('scroll', occupied, { capture: true, passive: true });
+    document.addEventListener('scroll', () => occupied(), { capture: true, passive: true });
+    // A press anywhere else on the page: the person is working there, so the alert is over and the corner steps back.
+    document.addEventListener('pointerdown', (event) => {
+        if (root.contains(event.target)) {
+            return;
+        }
+
+        endAlert();
+        occupied(CLICK_CALM_MS);
+    }, { capture: true, passive: true });
     document.addEventListener('focusin', () => {
         if (fieldInUse()) {
             occupied();

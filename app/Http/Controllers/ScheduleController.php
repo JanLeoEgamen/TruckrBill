@@ -6,6 +6,7 @@ use App\Models\ScheduleDraft;
 use App\Support\Notifier;
 use App\Support\RuleViolation;
 use App\Support\ScheduleImport;
+use App\Support\ServerTable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -233,6 +234,23 @@ class ScheduleController extends Controller implements HasMiddleware
             'depots' => DB::table('depots')->whereNull('deleted_at')->orderBy('name')->pluck('name', 'id')->all(),
             'trucks' => $trucks,
         ]);
+    }
+
+    // The Stores boxes of Add trip suggest stores while someone types (a few at a time: the list holds
+    // thousands, so it is searched here, never sent whole). Every word must match the code, name, city
+    // or province. An empty search gives the first stores by name, so the box opens like a dropdown.
+    public function stores(Request $request)
+    {
+        // The page may be showing a flash message that has not been read yet.
+        $request->session()->reflash();
+
+        $words = array_slice(preg_split('/\s+/', mb_substr(trim((string) $request->query('q', '')), 0, 60), -1, PREG_SPLIT_NO_EMPTY), 0, 6);
+
+        $query = DB::table('stores')->whereNull('deleted_at');
+
+        ServerTable::search($query, $words, ['code', 'name', 'city', 'province']);
+
+        return response()->json($query->orderBy('name')->limit(20)->get(['code', 'name', 'city', 'province']));
     }
 
     public function storeTrip(Request $request)
