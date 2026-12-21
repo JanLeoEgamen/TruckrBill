@@ -101,54 +101,13 @@
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div class="space-y-4 {{ $aside ? 'lg:col-span-2' : 'lg:col-span-3' }}">
 
-        {{-- The trucker's answer --}}
-        @if ($trip->status === 'pending' && $user->can('confirm trips'))
-            <x-work.card :title="__('Will you do this trip?')" class="border-2 border-indigo-500">
-                <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    <form method="POST" action="{{ route('trips.confirm', $trip->id) }}"
-                          data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
-                          data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
-                        @csrf
-                        <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
-                    </form>
+        @php
+            $showMap = $mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl || $mapPins['missing']);
+        @endphp
 
-                    <x-work.dialog name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
-                                   :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
-                        <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
-                            <input type="number" step="0.01" min="1" name="requested_rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ old('requested_rate') }}" class="work-input">
-                        </x-work.field>
-                        <x-work.field :label="__('Why?')">
-                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
-                        </x-work.field>
-                    </x-work.dialog>
-
-                    <x-work.dialog name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :submit="__('Decline trip')"
-                                   :action="route('trips.decline', $trip->id)" :intro="__('Logistics is told, and gives the trip to another truck.')">
-                        <x-work.field :label="__('Why can you not do it?')">
-                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'decline' ? old('reason') : '' }}</textarea>
-                        </x-work.field>
-                    </x-work.dialog>
-                </div>
-            </x-work.card>
-        @endif
-
-        @if ($trip->status === 'rate_requested' && $user->can('manage trips'))
-            <x-work.card :title="__('Answer the rate request')" class="border-2 border-indigo-500">
-                <dl class="mb-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-gray-500 dark:text-gray-400">
-                    <div><dt>{{ __('Rate now') }}</dt><dd class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $trip->rate === null ? __('No rate') : $money($trip->rate) }}</dd></div>
-                    <div><dt>{{ __('Trucker asks for') }}</dt><dd class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->requested_rate) }}</dd></div>
-                </dl>
-                <form method="POST" action="{{ route('trips.answer-rate', $trip->id) }}" class="flex flex-wrap gap-2">
-                    @csrf
-                    <x-work.button name="answer" value="accept"
-                                   data-confirm="{{ __('The trip is then paid at :rate.', ['rate' => $money($trip->requested_rate)]) }}"
-                                   data-confirm-title="{{ __('Accept the new rate?') }}" data-confirm-yes="{{ __('Accept') }}">{{ __('Accept :rate', ['rate' => $money($trip->requested_rate)]) }}</x-work.button>
-                    <x-work.button name="answer" value="keep" variant="secondary"
-                                   data-confirm="{{ __('The trucker is told the rate was not changed, and can confirm or decline.') }}"
-                                   data-confirm-title="{{ __('Keep the current rate?') }}" data-confirm-yes="{{ __('Keep it') }}">{{ __('Keep the current rate') }}</x-work.button>
-                </form>
-            </x-work.card>
-        @endif
+        {{-- Stops, and the map beside them on a wide screen. Only where the page has no side column (the trucker's
+             view): with one, the column is already narrow and the map goes under the stops. --}}
+        <div class="grid grid-cols-1 items-start gap-4 {{ $showMap && ! $aside ? 'lg:grid-cols-2' : '' }}">
 
         {{-- Stops. While the truck is out, the same list takes the delivery results. --}}
         <x-work.card :title="__('Stops') . ' (' . $stops->count() . ')'">
@@ -304,36 +263,19 @@
                 </form>
             @endif
 
-            @if ($delivering)
-                <div class="mt-4 border-t border-gray-100 pt-4 dark:border-gray-700">
-                    <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
-                        <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
-                        {{ __('Close the trip') }}
-                    </h4>
-                    <p data-close-note data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
-                       class="mb-3 mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {{ $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}
-                    </p>
-                    {{-- Both buttons send the answers: Close trip saves them and closes in one press. --}}
-                    <div class="flex flex-wrap items-center gap-2">
-                        <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0"
-                                       :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
-                                       :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
-                        <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>
-                    </div>
-                </div>
-            @endif
         </x-work.card>
 
         {{-- Where the stores are (MapPins::forTrip). Nothing is drawn for a trip whose stores have no pin yet. --}}
-        @if ($mapPins && ($mapPins['stops'] || $mapPins['depot'] || $mapPins['truck'] || $mapPins['trail'] || $liveUrl || $mapPins['missing']))
+        @if ($showMap)
             <x-work.card :title="__('Map')">
                 <x-trip-map :pins="$mapPins" :maps="$maps" :live-url="$liveUrl" :live-every="$liveEvery" />
             </x-work.card>
         @endif
 
+        </div>
+
         @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
-            <x-work.card :title="__('Dispatch')" class="border-2 border-indigo-500">
+            <x-work.card :title="__('Dispatch')" id="dispatch-section" data-dispatch-card class="scroll-mt-24 border-2 border-indigo-500">
                 <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
                       data-unsigned="{{ __('The driver has to sign first.') }}" class="space-y-3">
                     @csrf
@@ -439,6 +381,83 @@
             </div>
         @endif
         </div>
+
+        {{-- While the truck is out: closing the trip floats at the bottom. Both buttons send the answers of the Stops list
+             (form="results-form"), Close trip saves them and closes in one press. trip.js rewrites the note under the
+             title as the stores are answered. --}}
+        @if ($delivering)
+            <x-work.action-bar class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+                <x-slot:title>
+                    <span class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
+                        {{ __('Close the trip') }}
+                    </span>
+                    <span data-close-note data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
+                          class="mt-1 block text-sm font-normal text-gray-500 dark:text-gray-400">{{ $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}</span>
+                </x-slot:title>
+                <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0"
+                               :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
+                               :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
+                <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>
+            </x-work.action-bar>
+        @endif
+
+        {{-- A confirmed trip waits for the depot: the Dispatch card is far down the page (stops, files, map), so a bar
+             floats at the bottom with a button that scrolls to it. trip.js hides the bar while the card is on screen. --}}
+        @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
+            <x-work.action-bar :title="__('Ready to dispatch')" class="flex gap-2 [&>*]:flex-1 sm:shrink-0 sm:[&>*]:flex-none">
+                <x-work.button type="button" data-dispatch-jump>
+                    {{ __('Go to Dispatch') }}
+                    <svg class="ml-2 inline h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m0 0l-6-6m6 6l6-6" /></svg>
+                </x-work.button>
+            </x-work.action-bar>
+        @endif
+        {{-- What this person owes now floats at the bottom (<x-work.action-bar>), last in the container so it hangs
+             while the page scrolls. Dialogs are drawn after the bar (part="modal"), never inside it. --}}
+        @if ($trip->status === 'pending' && $user->can('confirm trips'))
+            <x-work.action-bar :title="__('Will you do this trip?')" class="grid grid-cols-2 gap-2 sm:w-full sm:max-w-xl sm:grid-cols-3">
+                <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="col-span-2 sm:col-span-1"
+                      data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
+                      data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
+                    @csrf
+                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
+                </form>
+
+                <x-work.dialog part="trigger" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" class="w-full px-3" />
+                <x-work.dialog part="trigger" name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :action="route('trips.decline', $trip->id)" class="w-full px-3" />
+            </x-work.action-bar>
+
+            <x-work.dialog part="modal" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
+                           :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
+                <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
+                    <input type="number" step="0.01" min="1" name="requested_rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ old('requested_rate') }}" class="work-input">
+                </x-work.field>
+                <x-work.field :label="__('Why?')">
+                    <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
+                </x-work.field>
+            </x-work.dialog>
+
+            <x-work.dialog part="modal" name="decline" variant="danger" :title="__('Decline this trip')" :submit="__('Decline trip')"
+                           :action="route('trips.decline', $trip->id)" :intro="__('Logistics is told, and gives the trip to another truck.')">
+                <x-work.field :label="__('Why can you not do it?')">
+                    <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'decline' ? old('reason') : '' }}</textarea>
+                </x-work.field>
+            </x-work.dialog>
+        @endif
+
+        @if ($trip->status === 'rate_requested' && $user->can('manage trips'))
+            <x-work.action-bar :title="__('Answer the rate request')" class="grid grid-cols-1 gap-2 sm:w-full sm:max-w-xl sm:grid-cols-2">
+                <form method="POST" action="{{ route('trips.answer-rate', $trip->id) }}" class="contents">
+                    @csrf
+                    <x-work.button name="answer" value="accept"
+                                   data-confirm="{{ __('The trip is then paid at :rate.', ['rate' => $money($trip->requested_rate)]) }}"
+                                   data-confirm-title="{{ __('Accept the new rate?') }}" data-confirm-yes="{{ __('Accept') }}">{{ __('Accept :rate', ['rate' => $money($trip->requested_rate)]) }}</x-work.button>
+                    <x-work.button name="answer" value="keep" variant="secondary"
+                                   data-confirm="{{ __('The trucker is told the rate was not changed, and can confirm or decline.') }}"
+                                   data-confirm-title="{{ __('Keep the current rate?') }}" data-confirm-yes="{{ __('Keep it') }}">{{ __('Keep the current rate') }}</x-work.button>
+                </form>
+            </x-work.action-bar>
+        @endif
     </div>
 
     @push('scripts')

@@ -380,7 +380,7 @@
                     @if ($canEdit)
                         {{-- Always in reach, whichever tab is open or however far it is scrolled. Any refused save shows
                              its reasons right above the button (filled in by settings.js). --}}
-                        <div class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 mt-6 space-y-2 lg:bottom-4">
+                        <div class="nav-lift sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 mt-6 space-y-2 lg:bottom-4">
                             <div id="settings-errors" class="hidden rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 shadow-card dark:border-red-900 dark:bg-red-950 dark:text-red-300" role="alert"></div>
 
                             <div class="flex items-center justify-end gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">

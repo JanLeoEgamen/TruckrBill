@@ -20,6 +20,9 @@ class DriverPass
     // Wrong PINs in a row that lock one driver, and for how long.
     public const MAX_TRIES = 5;
 
+    // A PIN is exactly this many numbers (the keypad on the driver's phone has this many dots).
+    public const PIN_LENGTH = 6;
+
     public const LOCK_MINUTES = 15;
 
     // How long a phone stays signed in.
@@ -65,13 +68,14 @@ class DriverPass
 
     /* -------- A driver's PIN -------- */
 
-    // A PIN anyone would try first: 0000, 1234, 4321, 1212, 123123.
+    // A PIN anyone would try first: 000000, 123456, 654321, 123123, 121212.
     public static function weak(string $pin): bool
     {
         return preg_match('/^(\d)\1+$/', $pin) === 1
             || str_contains('0123456789', $pin)
             || str_contains('9876543210', $pin)
-            || preg_match('/^(\d{2,3})\1$/', $pin) === 1;
+            || preg_match('/^(\d{2,3})\1$/', $pin) === 1
+            || preg_match('/^(\d{2})\1\1$/', $pin) === 1;
     }
 
     // Sets the PIN (and gives access). Every phone that was signed in as this driver is signed out.

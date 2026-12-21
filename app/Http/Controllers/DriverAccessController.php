@@ -50,12 +50,12 @@ class DriverAccessController extends Controller implements HasMiddleware
         }
 
         $data = $request->validate([
-            'pin' => ['required', 'digits_between:4,6', function (string $attribute, mixed $value, \Closure $fail) {
+            'pin' => ['required', 'digits:' . DriverPass::PIN_LENGTH, function (string $attribute, mixed $value, \Closure $fail) {
                 if (DriverPass::weak((string) $value)) {
-                    $fail('That PIN is too easy to guess (like 1234 or 1111). Pick another.');
+                    $fail('That PIN is too easy to guess (like 123456 or 111111). Pick another.');
                 }
             }],
-        ], ['pin.digits_between' => 'The PIN is 4 to 6 numbers.']);
+        ], ['pin.digits' => 'The PIN is ' . DriverPass::PIN_LENGTH . ' numbers.']);
 
         DriverPass::setPin((int) $driver->id, $data['pin']);
 

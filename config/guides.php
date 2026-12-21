@@ -122,6 +122,7 @@ return [
         'title' => 'Bills',
         'steps' => [
             ['Find a bill', 'Press a status to see only those bills. Search by number or trucker, or press Filters to pick dates.', 'Filters', ['list', 'Bill number or trucker', 'top', ['Sample Trucking|For check', 'Blue Line|Closed'], null]],
+            ['Print or save a bill', 'The three icons at the end of a row print the bill, or save it as a PDF or an Excel file, without opening it.', 'Filters', ['list', 'Bill number or trucker', 'top', ['Sample Trucking|For check', 'Blue Line|Closed'], null]],
             ['Make bills without waiting', 'The app makes the bills by itself every week. Make bills now does it right away, for the dates you pick.', 'Make bills now', ['form', 'Make bills now', null, ['Trips delivered from|Thursday', 'Until|Sunday'], 'Bills made'], 'generate bills'],
             ['Get the BOS file', 'BOS Excel file downloads the sheet to upload to BOS, with the bills waiting to be processed.', 'BOS Excel file', ['card', 'For process', null, ['Bills|3'], 'File saved'], 'process bills'],
             ['Type the RFP numbers', 'RFP numbers lists every bill that has none yet. Type them, or copy a column in Excel and paste it into the first box, then save once.', 'RFP numbers', ['form', 'RFP numbers', null, ['SMPL000001|10023', 'SMPL000002|10024'], 'Saved'], 'process bills'],
@@ -146,7 +147,7 @@ return [
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
             ['Give the 2nd approval', 'Approve the bill and it moves on to Finance.', 'Approve (2nd)', ['card', 'Amount', 'For 2nd approval', ['Total|₱9,520.00'], 'Approved'], 'approve-final bills'],
             ['Add or remove a charge', 'Under Amount, Add charge puts an extra such as toll on the bill, or deducts one. No tax is worked out on it. The x beside a charge removes it.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Toll fee', 'Amount|₱500.00'], 'Added'], 'adjust bills'],
-            ['Print or download', 'Under Amount, Print opens the bill on paper. PDF and Excel save a copy with the trips, the taxes and the total.', 'PDF', ['card', 'Amount', null, ['Total|₱9,520.00'], 'File saved']],
+            ['Print or download', 'Under Amount, the Print or download button opens a small menu: Print opens the bill on paper, Download PDF and Download Excel save a copy with the trips, the taxes and the total.', 'PDF', ['card', 'Amount', null, ['Total|₱9,520.00'], 'File saved']],
             ['Pay it', 'Finance checks the bill, types the RFP number from BOS, then releases the check. RFP numbers on the Bills page takes many bills at once.', 'Release check', ['card', 'Payment', 'For release', ['RFP number|10023'], 'Check released'], 'process bills'],
             ['When something is wrong', 'Before you confirm, Request adjustment sends the bill back to Logistics to be fixed. Say what is wrong so they know what to change.', 'Request adjustment', ['form', 'Request adjustment', null, ['What is wrong?|One rate is too low'], 'Sent back'], 'confirm bills'],
         ],
@@ -194,7 +195,7 @@ return [
         'steps' => [
             ['Add your people', 'Press Add driver, type the name, pick Driver or Crew and save. Logistics sees them right away.', 'Add driver', ['form', 'Add driver', null, ['Name|Juan Cruz', 'Role|Driver'], 'Saved']],
             ['Keep them up to date', 'Press Edit to change a name or number. Remove takes someone off your list. The usual driver of a truck cannot be removed until Logistics changes the truck.', 'Edit', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Driver'], null]],
-            ['Let drivers see their trips', 'Press Create link and send the one link to your drivers. On each driver press Give a PIN, then type 4 to 6 numbers or press Generate for a random one, and tell it to the driver: you will not see it again. The driver opens the link, taps their name, types the PIN, then sees their own trips and stores, never the rates.', 'Create link', ['card', 'Driver login link', null, ['Link|On', 'Drivers|2 can sign in'], 'Link ready']],
+            ['Let drivers see their trips', 'Press Create link and send the one link to your drivers. On each driver press Give a PIN, then type 6 numbers or press Generate for a random one, and tell it to the driver: you will not see it again. The driver opens the link, taps their name, presses the 6 numbers of the PIN on the keypad, then sees their own trips and stores, never the rates.', 'Create link', ['card', 'Driver login link', null, ['Link|On', 'Drivers|2 can sign in'], 'Link ready']],
             ['If something goes wrong', 'Change PIN signs the driver out. Unlock lets a driver try again after five wrong PINs. Turn off stops one driver. Sign everyone out makes every driver type the PIN again. New link replaces the link if it got to the wrong person.', 'Unlock', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Locked'], null]],
         ],
     ],

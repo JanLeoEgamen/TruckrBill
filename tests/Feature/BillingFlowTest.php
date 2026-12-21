@@ -143,6 +143,30 @@ class BillingFlowTest extends TestCase
         $this->assertSame(['501', '502', null], DB::table('bills')->orderBy('id')->pluck('rfp_number')->all());
     }
 
+    public function test_each_bill_row_has_a_print_and_download_menu(): void
+    {
+        $billId = $this->billedTrip(1000);
+
+        // Beside the row's link (a link cannot hold a button), never fetched by the soft navigation.
+        $this->actingAs($this->person('Finance'))->get(route('bills.index'))->assertOk()
+            ->assertSee('aria-label="Print or download TST000001"', false)
+            ->assertSee('href="' . route('bills.print', $billId) . '" target="_blank"', false)
+            ->assertSee('href="' . route('bills.pdf', $billId) . '" data-soft-nav="off"', false)
+            ->assertSee('href="' . route('bills.excel', $billId) . '" data-soft-nav="off"', false)
+            // Each asks first (ui/work.js), saying which bill and what will happen.
+            ->assertSee('data-confirm="TST000001, ₱', false)
+            ->assertSee('data-confirm-title="Print this bill?"', false)
+            ->assertSee('data-confirm-yes="Download"', false);
+
+        // Under the total: whose move it is, in one word (Finance has nothing to do on a bill the trucker has not confirmed).
+        $this->get(route('bills.index'))->assertSee('Waiting on Trucker')->assertDontSee('Your turn');
+
+        // A trucker gets the menu for their own bills too, and sees the bill is theirs to confirm.
+        $this->actingAs($this->person('Trucker', $this->truckerId))->get(route('bills.index'))->assertOk()
+            ->assertSee('href="' . route('bills.pdf', $billId) . '"', false)
+            ->assertSee('Your turn')->assertDontSee('Waiting on');
+    }
+
     public function test_the_message_after_a_bill_step_links_to_the_bills(): void
     {
         $billId = $this->billedTrip(1000);

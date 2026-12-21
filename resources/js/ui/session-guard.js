@@ -61,9 +61,10 @@ export const leaveToLogin = () => {
     window.location.replace(url);
 };
 
-// A logout form was submitted in this tab.
-document.addEventListener('submit', (event) => {
-    if (event.target instanceof HTMLFormElement && event.target.hasAttribute('data-logout-form')) {
+// A logout form was submitted in this tab. On `window`, after ui/work.js has asked "Log out?" on `document`:
+// a submit that is still waiting for the answer (or was cancelled) is prevented and must not leave the flag.
+window.addEventListener('submit', (event) => {
+    if (!event.defaultPrevented && event.target instanceof HTMLFormElement && event.target.hasAttribute('data-logout-form')) {
         store.set(PENDING, '1');
     }
 });

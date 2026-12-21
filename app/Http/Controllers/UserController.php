@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Yajra\DataTables\Facades\DataTables;
 
 class UserController extends Controller implements HasMiddleware
@@ -126,8 +127,8 @@ class UserController extends Controller implements HasMiddleware
                 'max:255',
                 Rule::unique('users', 'email')->ignore($userId),
             ],
-            // Required while creating, optional while editing.
-            'password' => [$userId ? 'nullable' : 'required', 'string', 'min:8', 'confirmed'],
+            // Required while creating, optional while editing. The same rule as register, reset and change password.
+            'password' => [$userId ? 'nullable' : 'required', 'string', Password::defaults(), 'confirmed'],
             'roles' => ['required', 'array', 'min:1', $this->rolesRule($request)],
             'roles.*' => ['integer', 'exists:roles,id'],
         ], [

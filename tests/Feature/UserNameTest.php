@@ -21,8 +21,8 @@ class UserNameTest extends TestCase
             'first_name' => 'Jan Leo',
             'last_name' => 'Egamen',
             'email' => 'jan@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
             'roles' => [DB::table('roles')->value('id')],
         ];
     }

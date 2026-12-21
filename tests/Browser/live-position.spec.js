@@ -5,7 +5,7 @@
  * It turns the switches on through the settings page (so that is tested too) and back off at the end, because
  * the other specs expect them off.
  */
-import { expect, fixtures, signIn, test } from './support/test.js';
+import { expect, fixtures, signIn, test, typePin } from './support/test.js';
 
 const blank = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dbe4ea' } }] };
 
@@ -50,8 +50,7 @@ test('a driver starts driving and staff see the truck, the arrival and a stop bu
 
     await driver.goto(`/driver-login/${fixtures().liveLink}`);
     await driver.getByRole('button', { name: /Lito L/ }).click();
-    await driver.fill('#pin', '4829');
-    await driver.getByRole('button', { name: 'Sign in' }).click();
+    await typePin(driver, '482916');
     await expect(driver.getByRole('heading', { name: 'Hi, Lito Livecruz' })).toBeVisible();
     await expect(driver.getByRole('button', { name: 'Start driving' })).toHaveCount(0);
     await expect(driver.getByRole('button', { name: 'I arrived' })).toHaveCount(0);
@@ -110,8 +109,7 @@ test('a phone that blocks the location is told how to allow it', async ({ page, 
 
     await driver.goto(`/driver-login/${fixtures().liveLink}`);
     await driver.getByRole('button', { name: /Lito L/ }).click();
-    await driver.fill('#pin', '4829');
-    await driver.getByRole('button', { name: 'Sign in' }).click();
+    await typePin(driver, '482916');
     await expect(driver.getByRole('heading', { name: 'Hi, Lito Livecruz' })).toBeVisible();
 
     // No permission was given to this context: the phone refuses, and the page says what to do.

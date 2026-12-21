@@ -291,8 +291,31 @@ class Trip
     // someone else meanwhile, or of another depot, is left where it is.
     public static function assignStops(object $trip, array $stopIds): int
     {
-        $moved = DB::table('trip_stops')
+        // A store goes on a trip once, as when it is added by code: one the trip already has stays
+        // waiting, and so does a second ticked copy of the same store (the first one is taken).
+        $have = array_flip(DB::table('trip_stops')->where('trip_id', $trip->id)->pluck('store_id')->map(fn ($id) => (int) $id)->all());
+        $take = [];
+
+        $candidates = DB::table('trip_stops')
             ->whereIn('id', $stopIds)
+            ->whereNull('trip_id')
+            ->where('depot_id', $trip->depot_id)
+            ->orderBy('id')
+            ->pluck('store_id', 'id');
+
+        foreach ($candidates as $stopId => $storeId) {
+            if (! isset($have[(int) $storeId])) {
+                $have[(int) $storeId] = true;
+                $take[] = (int) $stopId;
+            }
+        }
+
+        if ($take === []) {
+            return 0;
+        }
+
+        $moved = DB::table('trip_stops')
+            ->whereIn('id', $take)
             ->whereNull('trip_id')
             ->where('depot_id', $trip->depot_id)
             ->update(['trip_id' => $trip->id, 'delivery_date' => $trip->delivery_date, 'result' => null, 'remarks' => null, 'updated_at' => now()]);

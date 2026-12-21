@@ -318,10 +318,30 @@ class TripTest extends TestCase
         $staff = $this->userWith('view trips', 'confirm trips', 'manage trips');
 
         $this->actingAs($staff)->post(route('trips.ask-rate', $tripId), ['requested_rate' => 4200, 'reason' => 'Far']);
-        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Answer the rate request');
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Answer the rate request')->assertSee('data-action-bar', false);
         $this->post(route('trips.answer-rate', $tripId), ['answer' => 'accept'])->assertSessionHasNoErrors();
 
         $this->assertEquals(4200, DB::table('trips')->value('rate'));
+    }
+
+    public function test_what_the_trucker_owes_floats_in_an_action_bar_with_its_dialogs_outside_it(): void
+    {
+        $tripId = $this->trip();
+        $staff = $this->userWith('view trips', 'confirm trips');
+
+        $html = $this->actingAs($staff)->get(route('trips.show', $tripId))->assertOk()
+            ->assertSee('Will you do this trip?')->getContent();
+
+        // Both modals come after the bar: a sticky bar is a stacking context and would trap them under the top bar.
+        $bar = strpos($html, 'data-action-bar');
+        $this->assertNotFalse($bar);
+        $this->assertSame(1, substr_count($html, 'data-action-bar'));
+        $this->assertGreaterThan($bar, strpos($html, 'data-overlay="decline"'));
+        $this->assertGreaterThan($bar, strpos($html, 'data-overlay="ask-rate"'));
+
+        // Once confirmed there is nothing left to ask.
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
+        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('data-action-bar', false);
     }
 
     public function test_a_typed_rate_over_the_limit_is_refused(): void
@@ -350,6 +370,24 @@ class TripTest extends TestCase
             ->assertSessionHasErrors('signature');
 
         $this->assertSame('confirmed', DB::table('trips')->value('status'));
+    }
+
+    public function test_a_confirmed_trip_floats_a_button_that_goes_to_the_dispatch_card(): void
+    {
+        $tripId = $this->trip(['status' => 'confirmed']);
+
+        // The depot sees the bar and the card it points at (data-dispatch-card), nobody else does.
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertSee('Ready to dispatch')->assertSee('data-dispatch-jump', false)
+            ->assertSee('data-dispatch-card', false)->assertSee('id="dispatch-section"', false);
+
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertDontSee('data-dispatch-jump', false)->assertDontSee('Ready to dispatch');
+
+        // Once it is on the road there is nothing left to dispatch.
+        DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertDontSee('data-dispatch-jump', false);
     }
 
     public function test_answers_can_be_saved_in_part_and_closing_saves_them_in_one_press(): void
@@ -442,7 +480,7 @@ class TripTest extends TestCase
 
         $this->get(route('trips.unassigned'))->assertOk()->assertSeeText('Select all (2)');
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first, $second, $other]])
-            ->assertSessionHas('success', '2 stops put on the trip. 1 was left as it is: it has moved on.')
+            ->assertSessionHas('success', '2 stops put on the trip. 1 was left as it is: it has moved on, or the trip already has the store.')
             ->assertSessionHas('toast_link', ['label' => 'View trip', 'url' => route('trips.show', $tripId)]);
 
         $this->assertSame([$first, $second], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all());
@@ -457,6 +495,29 @@ class TripTest extends TestCase
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId])->assertSessionHasErrors('stops');
         DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$other]])->assertSessionHasErrors('trip');
+    }
+
+    public function test_a_store_the_trip_already_has_stays_waiting(): void
+    {
+        $tripId = $this->trip(['rate' => null]);
+        $storeId = (int) DB::table('stores')->orderBy('code')->value('id');
+        $stop = fn () => DB::table('trip_stops')->insertGetId([
+            'trip_id' => null, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-01', 'remarks' => 'Backload: closed',
+        ]);
+        [$first, $second] = [$stop(), $stop()];
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        // Two ticked copies of one store: one goes, one waits.
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first, $second]])
+            ->assertSessionHas('success', '1 stop put on the trip. 1 was left as it is: it has moved on, or the trip already has the store.');
+        $this->assertSame(1, DB::table('trip_stops')->where('trip_id', $tripId)->where('store_id', $storeId)->count());
+        $this->assertNull(DB::table('trip_stops')->where('id', $second)->value('trip_id'));
+
+        // A third copy, ticked later or put on one by one: the trip has the store, so it is refused.
+        $third = $stop();
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$third]])->assertSessionHasErrors('trip');
+        $this->post(route('stops.assign', $third), ['trip_id' => $tripId])->assertSessionHasErrors();
+        $this->assertSame(1, DB::table('trip_stops')->where('trip_id', $tripId)->where('store_id', $storeId)->count());
     }
 
     public function test_ticked_pending_trips_are_confirmed_together(): void

@@ -12,7 +12,7 @@
 
 @if ($drawn > 0)
     <div data-trip-map data-style="{{ $maps['style'] }}" data-lat="{{ $maps['lat'] }}" data-lng="{{ $maps['lng'] }}" data-map-zoom="{{ $maps['zoom'] }}"
-         data-failed="{{ __('The map could not load.') }}" data-rough="{{ __('approximate place') }}" data-pins="{{ json_encode($pins) }}"
+         data-failed="{{ __('The map could not load.') }}" data-start="{{ __('Starting point') }}" data-rough="{{ __('approximate place') }}" data-pins="{{ json_encode($pins) }}"
          @if ($liveUrl) data-live-url="{{ $liveUrl }}" data-live-every="{{ $liveEvery }}" @endif
          data-seen="{{ __('Truck last seen :ago') }}" data-seen-now="{{ __('just now') }}" data-seen-min="{{ __(':count min ago') }}" data-seen-hour="{{ __(':count h ago') }}">
         <div data-map-canvas class="map-canvas h-64 w-full overflow-hidden rounded-2xl border border-gray-200 sm:h-96 dark:border-gray-600"
@@ -26,7 +26,7 @@
         @if ($keys > 1)
             <ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-500 dark:text-gray-400" aria-label="{{ __('Map key') }}">
                 @if ($pins['depot'])
-                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--depot map-pin--key" aria-hidden="true"></span>{{ __('Depot') }}</li>
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--depot map-pin--key" aria-hidden="true"></span>{{ __('Starting point (depot)') }}</li>
                 @endif
                 @if ($pins['truck'] || $liveUrl)
                     <li class="flex items-center gap-1.5"><span class="map-pin map-pin--truck map-pin--key" aria-hidden="true"></span>{{ __('Truck') }}</li>
@@ -56,12 +56,33 @@
                 @endunless
             </p>
         @endif
+
+        @if ($pins['depotMissing'])
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                {{ __('The starting point (the depot) is not on the map yet.') }}
+                @can('edit masterlists')
+                    <a href="{{ route('depots.index') }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Place it in Master Data') }}</a>
+                @endcan
+            </p>
+        @endif
     </div>
-@elseif (! $public && $pins['missing'] > 0)
-    <p class="text-sm text-gray-500 dark:text-gray-400">
-        {{ __('None of the stores of this trip is on the map yet.') }}
-        @can('edit masterlists')
-            <a href="{{ route('stores.index') }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Place them in Master Data') }}</a>
-        @endcan
-    </p>
+@elseif (! $public && ($pins['missing'] > 0 || $pins['depotMissing']))
+    <div class="space-y-1 text-sm text-gray-500 dark:text-gray-400">
+        @if ($pins['missing'] > 0)
+            <p>
+                {{ __('None of the stores of this trip is on the map yet.') }}
+                @can('edit masterlists')
+                    <a href="{{ route('stores.index') }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Place them in Master Data') }}</a>
+                @endcan
+            </p>
+        @endif
+        @if ($pins['depotMissing'])
+            <p>
+                {{ __('The starting point (the depot) is not on the map yet.') }}
+                @can('edit masterlists')
+                    <a href="{{ route('depots.index') }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Place it in Master Data') }}</a>
+                @endcan
+            </p>
+        @endif
+    </div>
 @endif

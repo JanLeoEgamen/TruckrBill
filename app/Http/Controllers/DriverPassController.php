@@ -44,11 +44,11 @@ class DriverPassController extends Controller
 
         $form = Validator::make($request->all(), [
             'driver' => ['required', 'integer'],
-            'pin' => ['required', 'digits_between:4,6'],
+            'pin' => ['required', 'digits:' . DriverPass::PIN_LENGTH],
         ], [
             'driver.required' => __('Tap your name first.'),
             'pin.required' => __('Type your PIN.'),
-            'pin.digits_between' => __('Your PIN is 4 to 6 numbers.'),
+            'pin.digits' => __('Your PIN is :digits numbers.', ['digits' => DriverPass::PIN_LENGTH]),
         ]);
 
         if ($form->fails()) {
@@ -64,7 +64,8 @@ class DriverPassController extends Controller
         if ($result[0] === 'ok') {
             Cookie::queue(DriverPass::cookie((int) $driver->id, $result[1]));
 
-            return redirect()->route('driver.trips');
+            // The flash makes the trips page greet the driver with a green check (shown once).
+            return redirect()->route('driver.trips')->with('driver_welcome', true);
         }
 
         $message = $result[0] === 'locked'
@@ -129,6 +130,7 @@ class DriverPassController extends Controller
             'done' => $done,
             'live' => $live,
             'notice' => session('driver_notice'),
+            'welcome' => (bool) session('driver_welcome'),
         ]));
     }
 

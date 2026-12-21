@@ -9,13 +9,17 @@
     'upload' => false,
     'nudgeOnFile' => false, // the send button hops once a file is picked (a file that is the point of the form)
     'dismiss' => null,   // the words on the button that closes it (default: Cancel)
+    'part' => 'both',    // 'trigger' or 'modal' draws only that half: a button inside a sticky bar, its modal outside it
 ])
 
 {{-- A button that opens a form in a modal (Decline, Disapprove, Send invoice ...). The slot is the fields.
      When the server refuses the form, the page comes back with the dialog open (`_dialog`). The unsaved
      prompt covers it like every modal. --}}
-<x-work.button type="button" :variant="$variant" aria-haspopup="dialog" x-on:click="$dispatch('open-modal', '{{ $name }}')" {{ $attributes }}>{{ $trigger ?? $title }}</x-work.button>
+@if ($part !== 'modal')
+    <x-work.button type="button" :variant="$variant" aria-haspopup="dialog" x-on:click="$dispatch('open-modal', '{{ $name }}')" {{ $attributes }}>{{ $trigger ?? $title }}</x-work.button>
+@endif
 
+@if ($part !== 'trigger')
 <x-ui.modal :name="$name" size="lg" :show="old('_dialog') === $name">
     <form method="POST" action="{{ $action }}" @if ($upload) enctype="multipart/form-data" @endif
           x-bind:inert="! show" data-work-dialog class="whitespace-normal text-left font-normal">
@@ -49,3 +53,4 @@
         </div>
     </form>
 </x-ui.modal>
+@endif

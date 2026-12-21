@@ -1,7 +1,7 @@
 # Testing
 
 ```
-php artisan test                      # all (baseline 2026-12-18: 729 tests, FlexibleDateTest and MapsTest included)
+php artisan test                      # all (baseline 2026-12-21: 739 tests, FlexibleDateTest and MapsTest included)
 php artisan test --filter=SettingTest # one class
 php scripts/harness.php               # docs drift check + full suite
 npm run test:browser                  # builds the assets, then the browser tests (not part of the harness)
@@ -31,6 +31,7 @@ npm run test:browser                  # builds the assets, then the browser test
 | Spec | Covers |
 |---|---|
 | `soft-navigation.spec.js` | sidebar swaps without a reload across /users, /roles and /settings, Back / Forward; listeners of a left page are gone and one click sends one request |
+| `scroll-lock.spec.js` | the page stays locked (`overflow-hidden` on the body) while a drawer or modal is still open: a modal closed over a drawer does not release it, the last one out does |
 | `unsaved-changes.spec.js` | the "Discard changes?" prompt on drawers, modals, forms and Settings: closing, leaving by link and Back, saved changes are not asked again |
 | `trip-store-search.spec.js` | Add trip: a Stores box opens a list on focus, narrows by name, arrows + Enter and a click pick, a store already chosen is not offered again, a typed code stays, Escape closes |
 | `invite-users.spec.js` | the Invite modal: adding and removing rows, a role per person, sending, the pending list, Resend, Cancel invite, a refusal staying in the modal |
@@ -46,12 +47,14 @@ npm run test:browser                  # builds the assets, then the browser test
 | `rate-history.spec.js` | a rate's *History* drawer: the price in effect, the old and new price after an edit, Edit from a date, and a later date that adds no row and is deleted from History |
 | `tax-codes.spec.js` | the Tax Codes page reached from the sidebar: the table fills and searches, add, edit, delete |
 | `settings-save.spec.js` | System Configuration: saving a new app name reloads the page and the "saved" toast is shown after it, once |
+| `bill-print-download.spec.js` | The Bills list's Print / download menu: hidden until the icon is pressed, each choice asks first, Cancel opens nothing, Yes opens the print tab or saves the PDF (`<a data-confirm>`, `ui/work.js`) |
 | `bill-rfp.spec.js` | RFP numbers filled in sequence and pasted as a column, the search keeping them, the confirm dialog and the save, after a soft visit (`support/setup.php` makes the two bills) |
+| `dispatch-jump.spec.js` | the floating *Go to Dispatch* bar of a confirmed trip: a compact pill on a wide screen (every floating bar is), scrolls to the Dispatch card, hides while it is on screen and comes back |
 | `trips-bulk.spec.js` | Selection mode (a card press ticks, *Cancel* forgets), *Select all*, the dialog and the bulk confirm, after a soft visit, and *Select all* across pages (`support/setup.php` makes the trips) |
 | `schedule-edit.spec.js` | Upload schedule: a bad row fixed in the table (soft visit), *Apply to ticked*, *Discard changes*, *Save as draft* refused while edits are unsaved, *Remove ticked* / *Undo* / save |
 | `stops-bulk.spec.js` | Waiting stops: selection mode (a row press ticks, *Cancel* forgets, another depot cannot be mixed in), *Select all*, the dialog and the bulk assign, after soft visits |
-| `driver-sign-in.spec.js` | the driver's two step sign in on a phone: names first (no PIN box), a tap goes to the PIN, *Not you?* goes back, a wrong PIN returns to step 2 with the name, a generated PIN signs in |
-| `driver-pin.spec.js` | *Generate* in *Give a PIN*: 25 presses give 4 digits, never an easy PIN, and the saved PIN is accepted |
+| `driver-sign-in.spec.js` | the driver's two step sign in on a phone: names first (no keypad), a tap goes to the keypad (six dots, delete key), *Not you?* goes back, a wrong PIN goes by itself on the sixth number and returns to step 2 with the name, a generated PIN signs in (keypad and desktop keyboard) |
+| `driver-pin.spec.js` | *Generate* in *Give a PIN*: 25 presses give 6 digits, never an easy PIN, and the saved PIN is accepted |
 | `trip-tracking.spec.js` | a trip's tracking link: created on the trip page, copied, opened signed out on a phone width (no prices), turned off and then 404 |
 | `toast-link.spec.js` | confirming a trip shows a toast with *View trips*, which goes there without a reload (`support/setup.php` makes the one trip) |
 | `field-errors.spec.js` | a field that fails validation shakes and turns red: a refused sign in (cleared by typing), a required field, changing your own roles (only the role picker), a refused invite |

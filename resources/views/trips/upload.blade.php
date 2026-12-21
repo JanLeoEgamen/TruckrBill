@@ -114,28 +114,6 @@
                             {{ __(':count repeated rows were combined.', ['count' => $repeats]) }}
                         @endif
                     </p>
-                    <div class="flex flex-wrap items-center gap-2">
-                        {{-- A draft keeps the file as it is, problems and all, to finish later. --}}
-                        <form method="POST" action="{{ route('schedule.drafts.store') }}" data-after-edits>
-                            @csrf
-                            <input type="hidden" name="token" value="{{ $token }}">
-                            @if ($draft)
-                                <input type="hidden" name="draft" value="{{ $draft }}">
-                            @endif
-                            <x-work.button variant="secondary">{{ $draft ? __('Update draft') : __('Save as draft') }}</x-work.button>
-                        </form>
-                        <form method="POST" action="{{ route('schedule.store') }}" data-after-edits
-                              data-confirm="{{ trans_choice(':count trip is saved and its trucker is told.|:count trips are saved and the truckers are told.', $trips) }}"
-                              data-confirm-title="{{ __('Submit the schedule?') }}" data-confirm-yes="{{ __('Submit') }}">
-                            @csrf
-                            <input type="hidden" name="token" value="{{ $token }}">
-                            @if ($draft)
-                                <input type="hidden" name="draft" value="{{ $draft }}">
-                            @endif
-                            {{-- Nothing left to fix: this is what to press next (app.css, [data-nudge]). --}}
-                            <x-work.button :disabled="$problems > 0" :data-nudge="$problems === 0 ? 'true' : null">{{ __('Submit and tell truckers') }}</x-work.button>
-                        </form>
-                    </div>
                 </div>
 
                 <div role="group" aria-label="{{ __('Rows to show') }}" class="mb-3 flex flex-wrap gap-2">
@@ -263,6 +241,32 @@
                     <p class="mt-2 text-xs text-gray-500">{{ __('Showing the first 500 rows.') }}</p>
                 @endif
             </x-work.card>
+
+            {{-- Floats at the bottom (<x-work.action-bar>), so the answer is in reach however long the file is. The forms
+                 are found by schedule-edit.js through #page-root, not through the card. --}}
+            <x-work.action-bar :title="$problems ? trans_choice(':count row to fix before you can submit.|:count rows to fix before you can submit.', $problems) : trans_choice(':count trip is ready to submit.|:count trips are ready to submit.', $trips)"
+                               class="grid grid-cols-2 gap-2 sm:w-full sm:max-w-xl">
+                    {{-- A draft keeps the file as it is, problems and all, to finish later. --}}
+                    <form method="POST" action="{{ route('schedule.drafts.store') }}" data-after-edits>
+                        @csrf
+                        <input type="hidden" name="token" value="{{ $token }}">
+                        @if ($draft)
+                            <input type="hidden" name="draft" value="{{ $draft }}">
+                        @endif
+                        <x-work.button variant="secondary" class="w-full">{{ $draft ? __('Update draft') : __('Save as draft') }}</x-work.button>
+                    </form>
+                    <form method="POST" action="{{ route('schedule.store') }}" data-after-edits
+                          data-confirm="{{ trans_choice(':count trip is saved and its trucker is told.|:count trips are saved and the truckers are told.', $trips) }}"
+                          data-confirm-title="{{ __('Submit the schedule?') }}" data-confirm-yes="{{ __('Submit') }}">
+                        @csrf
+                        <input type="hidden" name="token" value="{{ $token }}">
+                        @if ($draft)
+                            <input type="hidden" name="draft" value="{{ $draft }}">
+                        @endif
+                        {{-- Nothing left to fix: this is what to press next (app.css, [data-nudge]). --}}
+                        <x-work.button class="w-full" :disabled="$problems > 0" :data-nudge="$problems === 0 ? 'true' : null">{{ __('Submit and tell truckers') }}</x-work.button>
+                    </form>
+            </x-work.action-bar>
 
             @push('scripts')
                 <x-page-module name="schedule-edit" />

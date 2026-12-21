@@ -83,6 +83,33 @@ class BillFlow
         ],
     ];
 
+    // Who a bill waits for, in one word, for the Bills list. A finished bill waits for nobody.
+    public const WAITING_ON = [
+        'waiting_trucker' => 'Trucker',
+        'for_logistics' => 'Logistics',
+        'for_manager' => 'Manager',
+        'for_check' => 'Finance',
+        'awaiting_si' => 'Trucker',
+        'for_process' => 'Finance',
+        'for_release' => 'Finance',
+        'for_closing' => 'Trucker',
+        'returned' => 'Logistics',
+    ];
+
+    // Whether this person has a step to take on a bill in $status (the bill page's "Your turn").
+    public static function isTurnOf(string $status, \Illuminate\Contracts\Auth\Access\Authorizable $user): bool
+    {
+        foreach (self::STEPS as $definition) {
+            $permission = $definition['from'][$status] ?? null;
+
+            if ($permission !== null && $user->can($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The permission that opens $step on a bill in $status; null = the step does not exist there.
     public static function permission(string $step, string $status): ?string
     {

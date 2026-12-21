@@ -45,7 +45,7 @@ $slide = $placement === 'right' ? 'translate-x-[calc(100%+4rem)]' : '-translate-
     x-data="{ show: @js($show) }"
     x-init="$watch('show', value => {
         if (value) { document.body.classList.add('overflow-hidden'); }
-        else { document.body.classList.remove('overflow-hidden'); }
+        else { $nextTick(() => { if (! document.querySelector('[data-overlay] > [aria-hidden=false]')) { document.body.classList.remove('overflow-hidden'); } }); }
     })"
     x-on:open-drawer.window="$event.detail === '{{ $name }}' ? show = true : null"
     x-on:close-drawer.window="$event.detail === '{{ $name }}' ? show = false : null"
