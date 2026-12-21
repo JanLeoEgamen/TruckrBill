@@ -17,6 +17,20 @@
         foreach (array_values($listed) as $index => $field) {
             $sorts[] = [__($field['column'] ?? $field['label']), $index + 1, 'asc'];
         }
+
+        // The search box names what it looks through: the first three words-and-names columns
+        // (amounts and dates are searched too, but nobody types "price" into a search).
+        $searchable = [];
+
+        foreach ($listed as $field) {
+            if (! in_array($field['type'], ['number', 'date'], true)) {
+                $searchable[] = mb_strtolower(__($field['column'] ?? $field['label']));
+            }
+        }
+
+        $searchable = array_slice($searchable, 0, 3);
+        $last = array_pop($searchable);
+        $searchHint = __('Search') . ' ' . ($searchable === [] ? $last : implode(', ', $searchable) . ' ' . __('or') . ' ' . $last) . '…';
     @endphp
 
     <x-slot name="header">
@@ -48,7 +62,7 @@
         @endif
 
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
-            <x-ui.table-toolbar :export-title="__($definition['title'])" :sorts="$sorts">
+            <x-ui.table-toolbar :export-title="__($definition['title'])" :sorts="$sorts" :placeholder="$searchHint">
                 @foreach ($filters as $name => $filter)
                     <x-ui.filter-field :label="__($filter['label'])">
                         <select data-filter="{{ $name }}" class="work-input pr-10">

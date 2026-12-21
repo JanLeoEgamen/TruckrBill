@@ -78,6 +78,22 @@ class TripTest extends TestCase
         $this->assertSame([false, true, false], array_column($rows, 'repeat'));
     }
 
+    // The Stores boxes of Add trip suggest stores: every word must match, the list is capped, deleted stores are left out.
+    public function test_the_stores_of_a_hand_made_trip_are_searched_by_the_server(): void
+    {
+        DB::table('stores')->insert(['code' => '300', 'name' => 'Gone Store', 'city' => 'Taguig', 'deleted_at' => now()]);
+        DB::table('stores')->insert(array_map(fn (int $n) => ['code' => 'X' . $n, 'name' => 'Bulk ' . $n], range(1, 30)));
+        $this->actingAs($this->userWith('upload trips'));
+
+        $this->getJson(route('trips.stores', ['q' => 'taguig']))->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', '100');
+        $this->getJson(route('trips.stores', ['q' => 'store cavite']))->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', '200');
+        $this->getJson(route('trips.stores', ['q' => '200']))->assertOk()->assertJsonPath('0.name', 'Tagaytay Store');
+        $this->getJson(route('trips.stores', ['q' => '100%']))->assertOk()->assertJsonCount(0);
+        $this->getJson(route('trips.stores'))->assertOk()->assertJsonCount(20);
+
+        $this->actingAs($this->userWith('view trips'))->getJson(route('trips.stores'))->assertForbidden();
+    }
+
     public function test_a_trip_added_by_hand_is_priced_and_opens_its_page(): void
     {
         $staff = $this->userWith('upload trips', 'view trips');
@@ -302,10 +318,30 @@ class TripTest extends TestCase
         $staff = $this->userWith('view trips', 'confirm trips', 'manage trips');
 
         $this->actingAs($staff)->post(route('trips.ask-rate', $tripId), ['requested_rate' => 4200, 'reason' => 'Far']);
-        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Answer the rate request');
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Answer the rate request')->assertSee('data-action-bar', false);
         $this->post(route('trips.answer-rate', $tripId), ['answer' => 'accept'])->assertSessionHasNoErrors();
 
         $this->assertEquals(4200, DB::table('trips')->value('rate'));
+    }
+
+    public function test_what_the_trucker_owes_floats_in_an_action_bar_with_its_dialogs_outside_it(): void
+    {
+        $tripId = $this->trip();
+        $staff = $this->userWith('view trips', 'confirm trips');
+
+        $html = $this->actingAs($staff)->get(route('trips.show', $tripId))->assertOk()
+            ->assertSee('Will you do this trip?')->getContent();
+
+        // Both modals come after the bar: a sticky bar is a stacking context and would trap them under the top bar.
+        $bar = strpos($html, 'data-action-bar');
+        $this->assertNotFalse($bar);
+        $this->assertSame(1, substr_count($html, 'data-action-bar'));
+        $this->assertGreaterThan($bar, strpos($html, 'data-overlay="decline"'));
+        $this->assertGreaterThan($bar, strpos($html, 'data-overlay="ask-rate"'));
+
+        // Once confirmed there is nothing left to ask.
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
+        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('data-action-bar', false);
     }
 
     public function test_a_typed_rate_over_the_limit_is_refused(): void
@@ -334,6 +370,24 @@ class TripTest extends TestCase
             ->assertSessionHasErrors('signature');
 
         $this->assertSame('confirmed', DB::table('trips')->value('status'));
+    }
+
+    public function test_a_confirmed_trip_floats_a_button_that_goes_to_the_dispatch_card(): void
+    {
+        $tripId = $this->trip(['status' => 'confirmed']);
+
+        // The depot sees the bar and the card it points at (data-dispatch-card), nobody else does.
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertSee('Ready to dispatch')->assertSee('data-dispatch-jump', false)
+            ->assertSee('data-dispatch-card', false)->assertSee('id="dispatch-section"', false);
+
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertDontSee('data-dispatch-jump', false)->assertDontSee('Ready to dispatch');
+
+        // Once it is on the road there is nothing left to dispatch.
+        DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))->get(route('trips.show', $tripId))
+            ->assertOk()->assertDontSee('data-dispatch-jump', false);
     }
 
     public function test_answers_can_be_saved_in_part_and_closing_saves_them_in_one_press(): void
@@ -426,7 +480,7 @@ class TripTest extends TestCase
 
         $this->get(route('trips.unassigned'))->assertOk()->assertSeeText('Select all (2)');
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first, $second, $other]])
-            ->assertSessionHas('success', '2 stops put on the trip. 1 was left as it is: it has moved on.')
+            ->assertSessionHas('success', '2 stops put on the trip. 1 was left as it is: it has moved on, or the trip already has the store.')
             ->assertSessionHas('toast_link', ['label' => 'View trip', 'url' => route('trips.show', $tripId)]);
 
         $this->assertSame([$first, $second], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all());
@@ -441,6 +495,29 @@ class TripTest extends TestCase
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId])->assertSessionHasErrors('stops');
         DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$other]])->assertSessionHasErrors('trip');
+    }
+
+    public function test_a_store_the_trip_already_has_stays_waiting(): void
+    {
+        $tripId = $this->trip(['rate' => null]);
+        $storeId = (int) DB::table('stores')->orderBy('code')->value('id');
+        $stop = fn () => DB::table('trip_stops')->insertGetId([
+            'trip_id' => null, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-01', 'remarks' => 'Backload: closed',
+        ]);
+        [$first, $second] = [$stop(), $stop()];
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        // Two ticked copies of one store: one goes, one waits.
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$first, $second]])
+            ->assertSessionHas('success', '1 stop put on the trip. 1 was left as it is: it has moved on, or the trip already has the store.');
+        $this->assertSame(1, DB::table('trip_stops')->where('trip_id', $tripId)->where('store_id', $storeId)->count());
+        $this->assertNull(DB::table('trip_stops')->where('id', $second)->value('trip_id'));
+
+        // A third copy, ticked later or put on one by one: the trip has the store, so it is refused.
+        $third = $stop();
+        $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$third]])->assertSessionHasErrors('trip');
+        $this->post(route('stops.assign', $third), ['trip_id' => $tripId])->assertSessionHasErrors();
+        $this->assertSame(1, DB::table('trip_stops')->where('trip_id', $tripId)->where('store_id', $storeId)->count());
     }
 
     public function test_ticked_pending_trips_are_confirmed_together(): void
@@ -503,12 +580,117 @@ class TripTest extends TestCase
         $this->assertCount(0, $this->get(route('trips.index', ['search' => 'nothing']))->viewData('elsewhere'));
     }
 
+    public function test_a_trucker_names_the_driver_of_one_trip_and_the_truck_keeps_its_usual_driver(): void
+    {
+        $usual = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D001', 'trucker_id' => $this->truckerId, 'name' => 'Pedro Cruz', 'role' => 'Driver']);
+        $cover = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D002', 'trucker_id' => $this->truckerId, 'name' => 'Juan Lopez', 'role' => 'Driver']);
+        DB::table('trucks')->where('id', $this->truckId)->update(['driver_id' => $usual]);
+        $tripId = $this->trip(['driver_id' => $usual]);
+        $account = $this->userWith('confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+
+        $this->actingAs($account)->get(route('trips.show', $tripId))->assertOk()->assertSee('Driver for this trip')->assertSee('Juan Lopez');
+        $this->post(route('trips.driver', $tripId), ['driver_id' => $cover])->assertSessionHasNoErrors()->assertSessionHas('success', 'Driver saved.');
+
+        $this->assertSame($cover, (int) DB::table('trips')->where('id', $tripId)->value('driver_id'));
+        // Only this trip: the truck's usual driver is as it was, and the next trip starts from it.
+        $this->assertSame($usual, (int) DB::table('trucks')->where('id', $this->truckId)->value('driver_id'));
+
+        // Cleared again.
+        $this->post(route('trips.driver', $tripId), ['driver_id' => ''])->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('trips')->where('id', $tripId)->value('driver_id'));
+    }
+
+    public function test_the_driver_of_a_trip_is_one_of_the_trips_own_companys_drivers(): void
+    {
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+        $theirDriver = (int) DB::table('drivers')->insertGetId(['code' => 'OTH-D001', 'trucker_id' => $other, 'name' => 'Not Ours', 'role' => 'Driver']);
+        $helper = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D003', 'trucker_id' => $this->truckerId, 'name' => 'Helper Man', 'role' => 'Crew']);
+        $own = $this->trip();
+        $theirs = $this->trip(['trucker_id' => $other]);
+        $account = $this->userWith('confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+
+        $this->actingAs($account);
+        $this->post(route('trips.driver', $own), ['driver_id' => $theirDriver])->assertSessionHasErrors('driver_id');
+        $this->post(route('trips.driver', $own), ['driver_id' => $helper])->assertSessionHasErrors('driver_id');
+        // Another company's trip does not exist for this account.
+        $this->post(route('trips.driver', $theirs), ['driver_id' => $theirDriver])->assertNotFound();
+
+        $this->assertNull(DB::table('trips')->where('id', $own)->value('driver_id'));
+        $this->assertNull(DB::table('trips')->where('id', $theirs)->value('driver_id'));
+    }
+
+    public function test_the_driver_of_a_trip_is_refused_once_it_is_closed_and_on_our_own_trucks(): void
+    {
+        $driver = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D001', 'trucker_id' => $this->truckerId, 'name' => 'Pedro Cruz', 'role' => 'Driver']);
+        $closed = $this->trip(['status' => 'closed']);
+        $internal = $this->trip(['is_internal' => true, 'status' => 'confirmed']);
+        $staff = $this->userWith('view trips', 'manage trips');
+
+        $this->actingAs($staff)->post(route('trips.driver', $closed), ['driver_id' => $driver])->assertSessionHasErrors('trip');
+        $this->post(route('trips.driver', $internal), ['driver_id' => $driver])->assertSessionHasErrors('trip');
+        $this->assertSame(0, DB::table('trips')->whereNotNull('driver_id')->count());
+
+        // No pick is offered where it would be refused.
+        $this->get(route('trips.show', $closed))->assertOk()->assertDontSee('Driver for this trip');
+
+        // Logistics can name the driver of an open trip too.
+        $open = $this->trip();
+        $this->post(route('trips.driver', $open), ['driver_id' => $driver])->assertSessionHasNoErrors();
+        $this->assertSame($driver, (int) DB::table('trips')->where('id', $open)->value('driver_id'));
+    }
+
+    public function test_a_trip_that_was_never_started_cannot_be_closed_while_start_trip_is_on(): void
+    {
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_STARTED, '1');
+        $driver = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D001', 'trucker_id' => $this->truckerId, 'name' => 'Pedro Cruz', 'role' => 'Driver']);
+        $tripId = $this->trip(['status' => 'dispatched', 'driver_id' => $driver]);
+        DB::table('trip_stops')->insert(['trip_id' => $tripId, 'store_id' => DB::table('stores')->where('code', '100')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04', 'created_at' => now(), 'updated_at' => now()]);
+        $stop = (int) DB::table('trip_stops')->value('id');
+        $staff = $this->userWith('view trips', 'dispatch trips');
+
+        // The page says why, and the button is off.
+        $this->actingAs($staff)->get(route('trips.show', $tripId))->assertOk()
+            ->assertSee('Waiting for the driver to press Start trip')->assertSee('data-needs-start', false);
+
+        // The server refuses too, and keeps nothing of the answers.
+        $this->post(route('trips.close', $tripId), ['results' => [$stop => 'served']])->assertSessionHasErrors('trip');
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertNull(DB::table('trip_stops')->where('id', $stop)->value('result'));
+
+        // Once the driver has started it, it closes.
+        DB::table('trips')->where('id', $tripId)->update(['started_at' => now()]);
+        $this->post(route('trips.close', $tripId), ['results' => [$stop => 'served']])->assertSessionHasNoErrors();
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
+    }
+
+    public function test_a_trip_closes_without_a_start_when_the_button_is_off_or_nobody_can_press_it(): void
+    {
+        $staff = $this->userWith('view trips', 'dispatch trips');
+        $driver = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D001', 'trucker_id' => $this->truckerId, 'name' => 'Pedro Cruz', 'role' => 'Driver']);
+        $stop = fn (int $tripId) => DB::table('trip_stops')->insertGetId(['trip_id' => $tripId, 'store_id' => DB::table('stores')->where('code', '100')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04', 'created_at' => now(), 'updated_at' => now()]);
+
+        // The button is off (the default): the rule is off.
+        $off = $this->trip(['status' => 'dispatched', 'driver_id' => $driver]);
+        $offStop = $stop($off);
+        $this->actingAs($staff)->post(route('trips.close', $off), ['results' => [$offStop => 'served']])->assertSessionHasNoErrors();
+        $this->assertSame('closed', DB::table('trips')->where('id', $off)->value('status'));
+
+        // The button is on, but the trip has no driver, so nobody could press it.
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_STARTED, '1');
+        $none = $this->trip(['status' => 'dispatched', 'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'NODRV 1', 'trucker_id' => $this->truckerId, 'truck_type_id' => $this->truckTypeId('L300')])]);
+        $noneStop = $stop($none);
+        $this->post(route('trips.close', $none), ['results' => [$noneStop => 'served']])->assertSessionHasNoErrors();
+        $this->assertSame('closed', DB::table('trips')->where('id', $none)->value('status'));
+    }
+
     public function test_every_trip_action_needs_its_permission(): void
     {
         $tripId = $this->trip();
         $this->actingAs($this->userWith('view trips'));
 
-        foreach (['confirm', 'decline', 'ask-rate', 'answer-rate', 'rate', 'reassign', 'cancel', 'stops.store', 'dispatch', 'results', 'close'] as $action) {
+        foreach (['confirm', 'driver', 'decline', 'ask-rate', 'answer-rate', 'rate', 'reassign', 'cancel', 'stops.store', 'dispatch', 'results', 'close'] as $action) {
             $this->post(route('trips.' . $action, $tripId))->assertForbidden();
         }
 
@@ -526,6 +708,7 @@ class TripTest extends TestCase
         $this->get(route('schedule.drafts.open', 1))->assertForbidden();
         $this->delete(route('schedule.drafts.destroy', 1))->assertForbidden();
         $this->get(route('trips.create'))->assertForbidden();
+        $this->get(route('trips.stores'))->assertForbidden();
         $this->post(route('trips.store'))->assertForbidden();
 
         $this->actingAs($this->userWith());

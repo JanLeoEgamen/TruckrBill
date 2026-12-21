@@ -5,7 +5,7 @@
  * It turns the switches on through the settings page (so that is tested too) and back off at the end, because
  * the other specs expect them off.
  */
-import { expect, fixtures, signIn, test } from './support/test.js';
+import { expect, fixtures, signIn, test, typePin } from './support/test.js';
 
 const blank = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dbe4ea' } }] };
 
@@ -14,17 +14,20 @@ const offline = (page) => page.route('https://tiles.openfreemap.org/**', (route)
     headers: { 'access-control-allow-origin': '*' },
 }));
 
-// Opens Maps, sets the three switches and saves.
-const setLive = async (page, on) => {
+// Opens Maps, sets the switches and saves.
+// `withStart` also turns Start trip on: with it the trip goes step by step and I arrived waits for it.
+const setLive = async (page, on, withStart = false) => {
     await page.goto('/settings#maps');
 
     const toast = page.locator('#truckrbill-toast-host [role="status"]');
     const live = page.locator('#maps-live');
     const arrived = page.locator('#maps-arrived');
+    const started = page.locator('#maps-started');
 
     await expect(live).toBeAttached();
     await live.setChecked(on, { force: true });
     await arrived.setChecked(on, { force: true });
+    await started.setChecked(on && withStart, { force: true });
     await page.locator('#settings-form [type="submit"]').click();
     await page.locator('#save-modal-button').click();
     await expect(toast).toBeVisible();
@@ -50,8 +53,7 @@ test('a driver starts driving and staff see the truck, the arrival and a stop bu
 
     await driver.goto(`/driver-login/${fixtures().liveLink}`);
     await driver.getByRole('button', { name: /Lito L/ }).click();
-    await driver.fill('#pin', '4829');
-    await driver.getByRole('button', { name: 'Sign in' }).click();
+    await typePin(driver, '482916');
     await expect(driver.getByRole('heading', { name: 'Hi, Lito Livecruz' })).toBeVisible();
     await expect(driver.getByRole('button', { name: 'Start driving' })).toHaveCount(0);
     await expect(driver.getByRole('button', { name: 'I arrived' })).toHaveCount(0);
@@ -81,6 +83,8 @@ test('a driver starts driving and staff see the truck, the arrival and a stop bu
 
     // I arrived: the form is posted with the place; the page comes back saying so and carries on sharing.
     await driver.getByRole('button', { name: 'I arrived' }).click();
+    await expect(driver.getByText(/Have you arrived at/)).toBeVisible();
+    await driver.locator('button[data-confirm-yes]').click();
     await expect(driver.getByText(/You arrived at/)).toBeVisible();
     await expect(driver.getByRole('button', { name: 'I arrived' })).toHaveCount(0);
     await expect(driver.getByRole('button', { name: 'Stop' })).toBeVisible();
@@ -110,8 +114,7 @@ test('a phone that blocks the location is told how to allow it', async ({ page, 
 
     await driver.goto(`/driver-login/${fixtures().liveLink}`);
     await driver.getByRole('button', { name: /Lito L/ }).click();
-    await driver.fill('#pin', '4829');
-    await driver.getByRole('button', { name: 'Sign in' }).click();
+    await typePin(driver, '482916');
     await expect(driver.getByRole('heading', { name: 'Hi, Lito Livecruz' })).toBeVisible();
 
     // No permission was given to this context: the phone refuses, and the page says what to do.
@@ -119,6 +122,61 @@ test('a phone that blocks the location is told how to allow it', async ({ page, 
     await expect(driver.getByText(/Location is blocked/)).toBeVisible();
     await expect(driver.getByRole('button', { name: 'Start driving' })).toBeVisible();
 
+    await phone.close();
+    await setLive(page, false);
+});
+
+test('Start trip keeps the time and place and also starts sharing the truck', async ({ page, browser, baseURL }) => {
+    await offline(page);
+    await signIn(page, 'test@example.com');
+    await setLive(page, true, true);
+
+    const phone = await browser.newContext({
+        baseURL,
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        geolocation: { latitude: 14.4, longitude: 121.01 },
+        permissions: ['geolocation'],
+    });
+    const driver = await phone.newPage();
+
+    await driver.goto(`/driver-login/${fixtures().liveLink}`);
+    await driver.getByRole('button', { name: /Lito L/ }).click();
+    await typePin(driver, '482916');
+    await expect(driver.getByRole('heading', { name: 'Hi, Lito Livecruz' })).toBeVisible();
+
+    // Nothing is shared yet.
+    await expect(driver.getByRole('button', { name: 'Stop' })).toBeHidden();
+
+    // Step by step: only Start trip first, floating at the bottom, and no store has its button yet.
+    await expect(driver.getByText(/Step 1 of/)).toBeVisible();
+    await expect(driver.getByRole('button', { name: 'I arrived' })).toHaveCount(0);
+
+    // It asks first. Not yet changes nothing.
+    await driver.getByRole('button', { name: 'Start trip' }).click();
+    await expect(driver.getByText('Start this trip?')).toBeVisible();
+    await driver.locator('button[data-confirm-no]').click();
+    await expect(driver.getByRole('button', { name: 'Start trip' })).toBeVisible();
+
+    // One press and a yes: the time and place are kept, and the page carries on sharing without a second press.
+    await driver.getByRole('button', { name: 'Start trip' }).click();
+    await driver.locator('button[data-confirm-yes]').click();
+    await expect(driver.getByText(/You started at/)).toBeVisible();
+    await expect(driver.getByRole('button', { name: 'Start trip' })).toHaveCount(0);
+    // Step 2: the first store is next and has its button.
+    await expect(driver.getByText(/Step 2 of/)).toBeVisible();
+    await expect(driver.getByRole('button', { name: 'I arrived' })).toHaveCount(1);
+    await expect(driver.getByText(/Sharing your location\. Last sent/)).toBeVisible();
+    await expect(driver.getByRole('button', { name: 'Stop' })).toBeVisible();
+
+    // Staff see when and where it started, and the truck.
+    await page.goto(`/trips/${fixtures().liveTrip}`);
+    await expect(page.getByText(/Driver started the trip/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'where' }).first()).toBeVisible();
+    await expect(page.locator('.map-pin--truck:not(.map-pin--key)')).toHaveCount(1);
+
+    await driver.getByRole('button', { name: 'Stop' }).click();
     await phone.close();
     await setLive(page, false);
 });

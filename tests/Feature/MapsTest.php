@@ -313,6 +313,43 @@ class MapsTest extends TestCase
             ->assertDontSee('data-trip-map', false);
     }
 
+    public function test_the_trip_map_calls_the_depot_the_starting_point_and_says_when_it_has_no_pin(): void
+    {
+        $id = $this->tripWithPins();
+
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $id))->assertOk()
+            ->assertSee('Starting point (depot)')
+            ->assertDontSee('The starting point (the depot) is not on the map yet.');
+
+        DB::table('depots')->where('id', $this->depotId)->update(['latitude' => null, 'longitude' => null]);
+
+        // Someone who can edit Master Data gets the link to place it.
+        $this->actingAs($this->userWith('view trips', 'edit masterlists'))->get(route('trips.show', $id))->assertOk()
+            ->assertSee('The starting point (the depot) is not on the map yet.')
+            ->assertSee(route('depots.index'), false);
+
+        // With no store pinned either, the note still shows instead of nothing.
+        $bare = $this->trip(['status' => 'confirmed']);
+        $this->stop($bare, '200');
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $bare))->assertOk()
+            ->assertSee('None of the stores of this trip is on the map yet.')
+            ->assertSee('The starting point (the depot) is not on the map yet.');
+    }
+
+    public function test_the_tracking_link_never_mentions_the_depot_pin(): void
+    {
+        $id = $this->tripWithPins();
+        DB::table('depots')->where('id', $this->depotId)->update(['latitude' => null, 'longitude' => null]);
+        DB::table('trips')->where('id', $id)->update(['share_token' => str_repeat('s', 40), 'status' => 'dispatched']);
+
+        $html = $this->get(route('track.show', str_repeat('s', 40)))->assertOk()
+            ->assertDontSee('The starting point (the depot) is not on the map yet.')
+            ->getContent();
+
+        preg_match('/data-pins="([^"]*)"/', $html, $found);
+        $this->assertFalse(json_decode(html_entity_decode($found[1]), true)['depotMissing']);
+    }
+
     public function test_a_trucker_sees_the_map_of_their_own_trip_only(): void
     {
         $id = $this->tripWithPins();

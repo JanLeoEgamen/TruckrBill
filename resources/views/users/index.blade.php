@@ -34,7 +34,7 @@
         <div class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:border-gray-700 dark:bg-gray-800">
             {{-- Search, sort and the filter (resources/js/ui/table-toolbar.js). The filter narrows the feed
                  in the browser (no request); it is read by resources/js/pages/users.js. --}}
-            <x-ui.table-toolbar :export-title="__('Users')" :sorts="[
+            <x-ui.table-toolbar :export-title="__('Users')" :placeholder="__('Search name, email or role…')" :sorts="[
                 [__('Name: A to Z'), 1, 'asc'],
                 [__('Name: Z to A'), 1, 'desc'],
                 [__('Email: A to Z'), 2, 'asc'],
@@ -126,7 +126,7 @@
                     <label for="create-user-password" class="{{ $label }}">{{ __('Password') }}</label>
                     <div class="mt-1">
                         <input type="password" name="password" id="create-user-password" required autocomplete="new-password"
-                               class="{{ $input }}" placeholder="{{ __('At least 8 characters') }}">
+                               class="{{ $input }}" placeholder="{{ __('8+ characters: letter, number, symbol') }}">
                     </div>
                 </div>
 

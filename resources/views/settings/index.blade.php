@@ -331,6 +331,12 @@
                                 <input type="number" name="maps_live_keep_days" id="maps-live-keep-days" min="0" max="90" step="1" required value="{{ $live['keep'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
 
+                            <x-settings.field :label="__('Start trip button')" for="maps-started" switch
+                                :hint="__('The driver presses it when the truck leaves. The time and place are kept with the trip.')"
+                                :detail="__('Works without Record truck position. Shown only while the trip is on the road. The place is only read at the moment of the press, if the driver allows it.')">
+                                <x-settings.switch name="maps_started" id="maps-started" :checked="$live['started_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+
                             <x-settings.field :label="__('I arrived button')" for="maps-arrived" switch
                                 :hint="__('The driver presses it at each store. The time and place are kept with the stop.')"
                                 :detail="__('Works without Record truck position. The place is only read at the moment of the press, if the driver allows it.')">
@@ -380,7 +386,7 @@
                     @if ($canEdit)
                         {{-- Always in reach, whichever tab is open or however far it is scrolled. Any refused save shows
                              its reasons right above the button (filled in by settings.js). --}}
-                        <div class="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 mt-6 space-y-2 lg:bottom-4">
+                        <div class="nav-lift sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-30 mt-6 space-y-2 lg:bottom-4">
                             <div id="settings-errors" class="hidden rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 shadow-card dark:border-red-900 dark:bg-red-950 dark:text-red-300" role="alert"></div>
 
                             <div class="flex items-center justify-end gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">

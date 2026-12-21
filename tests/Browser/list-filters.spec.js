@@ -13,7 +13,7 @@ test('the trips list searches while you type and keeps the cursor', async ({ pag
     await tabs.getByRole('link', { name: /Pending/ }).click();
     await expect(page).toHaveURL(/status=pending/);
 
-    const search = page.getByPlaceholder('Plate or trucker');
+    const search = page.getByPlaceholder('plate number or trucker');
     const entries = await page.evaluate(() => history.length);
 
     await search.pressSequentially('abc');

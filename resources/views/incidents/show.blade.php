@@ -84,17 +84,7 @@
             </div>
 
             <div class="space-y-4">
-                @if ($open && $canResolve)
-                    <x-work.card :title="__('Your next step')" class="border-2 border-indigo-500">
-                        <p class="mb-3 text-sm text-gray-600 dark:text-gray-300">{{ __('When it is dealt with, write what was done.') }}</p>
-                        <x-work.dialog name="resolve-incident" variant="primary" class="w-full" :title="__('Mark as resolved')" :action="route('incidents.resolve', $incident->id)"
-                                       :intro="__('The trucker is told, with what you write here.')">
-                            <x-work.field :label="__('What was done?')">
-                                <textarea name="resolution" required maxlength="1000" rows="4" class="work-input">{{ old('_dialog') === 'resolve-incident' ? old('resolution') : '' }}</textarea>
-                            </x-work.field>
-                        </x-work.dialog>
-                    </x-work.card>
-                @elseif ($open)
+                @if ($open && ! $canResolve)
                     <x-work.hint :title="__('What happens next.')">{{ __('Logistics follows it up and writes what was done.') }}</x-work.hint>
                 @endif
 
@@ -137,5 +127,19 @@
                 @endif
             </div>
         </div>
+
+        {{-- Floats at the bottom (<x-work.action-bar>), last in the container; the dialog is drawn after it. --}}
+        @if ($open && $canResolve)
+            <x-work.action-bar :title="__('When it is dealt with, write what was done.')">
+                <x-work.dialog part="trigger" name="resolve-incident" variant="primary" class="w-full" :title="__('Mark as resolved')" :action="route('incidents.resolve', $incident->id)" />
+            </x-work.action-bar>
+
+            <x-work.dialog part="modal" name="resolve-incident" variant="primary" :title="__('Mark as resolved')" :action="route('incidents.resolve', $incident->id)"
+                           :intro="__('The trucker is told, with what you write here.')">
+                <x-work.field :label="__('What was done?')">
+                    <textarea name="resolution" required maxlength="1000" rows="4" class="work-input">{{ old('_dialog') === 'resolve-incident' ? old('resolution') : '' }}</textarea>
+                </x-work.field>
+            </x-work.dialog>
+        @endif
     </div>
 </x-app-layout>

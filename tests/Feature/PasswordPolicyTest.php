@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -54,6 +56,30 @@ class PasswordPolicyTest extends TestCase
             ->from('/profile')
             ->put('/password', ['current_password' => 'password', 'password' => 'NoSymbol123', 'password_confirmation' => 'NoSymbol123'])
             ->assertSessionHasErrorsIn('updatePassword', 'password');
+    }
+
+    public function test_an_admin_creating_or_editing_an_account_meets_the_same_rule(): void
+    {
+        $admin = $this->superAdmin();
+        $role = (int) DB::table('roles')->where('name', Role::CUSTOMER)->value('id');
+        $payload = fn (string $password) => [
+            'first_name' => 'Pat', 'last_name' => 'Cook', 'email' => 'pat@example.com',
+            'password' => $password, 'password_confirmation' => $password, 'roles' => [$role],
+        ];
+
+        // Eight characters were enough before: no symbol is not any more.
+        $this->actingAs($admin)->postJson(route('users.store'), $payload('Password123'))
+            ->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => 'pat@example.com']);
+
+        $this->actingAs($admin)->postJson(route('users.store'), $payload('Password123!'))->assertOk();
+        $pat = User::where('email', 'pat@example.com')->firstOrFail();
+
+        // Editing: a weak new password is refused, an empty one keeps the old.
+        $this->actingAs($admin)->putJson(route('users.update', $pat->id), $payload('Password123'))
+            ->assertStatus(422)->assertJsonValidationErrors('password');
+        $this->actingAs($admin)->putJson(route('users.update', $pat->id), $payload(''))
+            ->assertOk();
     }
 
     public function test_only_the_register_page_draws_the_strength_indicator(): void

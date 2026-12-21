@@ -68,6 +68,21 @@ class TripPosition
         return DB::table(self::TABLE)->where('recorded_at', '<', now()->subDays($days))->delete();
     }
 
+    // "Start trip": the time (and the place, when the phone gave one) saved with the trip. Only the driver's own trip while
+    // it is on the road and not started yet; pressed twice, the first press stands. Returns false when nothing was marked.
+    public static function start(int $tripId, int $driverId, ?float $latitude, ?float $longitude): bool
+    {
+        $place = MapPins::valid($latitude, $longitude);
+
+        return DB::table('trips')
+            ->where('id', $tripId)->where('driver_id', $driverId)->where('status', 'dispatched')->whereNull('started_at')
+            ->update([
+                'started_at' => now(),
+                'started_latitude' => $place ? $latitude : null,
+                'started_longitude' => $place ? $longitude : null,
+            ]) === 1;
+    }
+
     // "I arrived": the time (and the place, when the phone gave one) saved with the stop. Only a stop of the
     // driver's own trip that is on the road, still without a result and not marked yet; pressed twice, the first
     // press stands. Returns false when nothing was marked.

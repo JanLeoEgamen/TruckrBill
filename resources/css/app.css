@@ -1252,6 +1252,161 @@ span[data-status='archived'] {
     @apply block w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm leading-5 text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:ring-indigo-400/30;
 }
 
+/* The driver's PIN keypad (driver/login.blade.php): round keys in the theme's pale shade, solid while pressed.
+   Only transform / opacity / colour move, and the shake is off with reduced motion. */
+.pin-key {
+    @apply flex h-16 w-16 select-none items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-2xl font-semibold text-indigo-700 transition duration-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 active:scale-95 active:border-indigo-600 active:bg-indigo-600 active:text-white disabled:opacity-40 dark:border-indigo-400/40 dark:bg-indigo-400/10 dark:text-indigo-200 dark:focus-visible:ring-gray-600 dark:active:bg-indigo-500;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.pin-key-quiet {
+    @apply border-transparent bg-transparent text-gray-500 active:border-gray-300 active:bg-gray-200 active:text-gray-700 dark:border-transparent dark:bg-transparent dark:text-gray-400 dark:active:bg-gray-700;
+}
+
+.pin-dots-shake {
+    animation: pin-shake 0.55s ease-in-out 1;
+}
+
+@keyframes pin-shake {
+    0%, 100% { transform: translateX(0); }
+    15% { transform: translateX(-14px); }
+    30% { transform: translateX(12px); }
+    45% { transform: translateX(-10px); }
+    60% { transform: translateX(7px); }
+    80% { transform: translateX(-3px); }
+}
+
+/* A refused PIN: the six dots light up red together, then settle back to empty. The colours are fixed red on
+   purpose (an error is red in every theme, like the red Delete button). */
+.pin-dots-error > span {
+    animation: pin-dot-error 1.1s ease-out 1;
+}
+
+@keyframes pin-dot-error {
+    0%, 45% { background-color: #dc2626; border-color: #dc2626; transform: scale(1.3); box-shadow: 0 0 0 4px rgb(220 38 38 / 0.25); }
+    100% { background-color: transparent; transform: scale(1); box-shadow: 0 0 0 0 rgb(220 38 38 / 0); }
+}
+
+/* The refusal message pops in and its red ring fades out. */
+.pin-error-pop > [data-form-errors] {
+    animation: pin-error-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) 1;
+}
+
+@keyframes pin-error-pop {
+    0% { opacity: 0; transform: scale(0.92); box-shadow: 0 0 0 0 rgb(220 38 38 / 0.5); }
+    60% { opacity: 1; transform: scale(1.02); box-shadow: 0 0 0 8px rgb(220 38 38 / 0.18); }
+    100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgb(220 38 38 / 0); }
+}
+
+/* While the sixth number is being checked the dots ripple one after another. */
+.pin-dots-busy > span {
+    animation: pin-dot-wave 0.7s ease-in-out infinite;
+}
+
+.pin-dots-busy > span:nth-child(2) { animation-delay: 0.08s; }
+.pin-dots-busy > span:nth-child(3) { animation-delay: 0.16s; }
+.pin-dots-busy > span:nth-child(4) { animation-delay: 0.24s; }
+.pin-dots-busy > span:nth-child(5) { animation-delay: 0.32s; }
+.pin-dots-busy > span:nth-child(6) { animation-delay: 0.4s; }
+
+@keyframes pin-dot-wave {
+    0%, 100% { transform: translateY(0) scale(1.1); }
+    50% { transform: translateY(-9px) scale(1.25); }
+}
+
+/* A correct PIN: on the trips page a green badge pops in over a soft screen, its check draws itself, and the
+   whole thing fades away on its own (it never takes a click: pointer-events none). With reduced motion the
+   animations last 0.01 ms, so it is gone at once. */
+.pin-welcome {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    pointer-events: none;
+    background: rgb(255 255 255 / 0.85);
+    animation: pin-welcome-screen 1.9s ease-out 1 forwards;
+}
+
+html.dark .pin-welcome {
+    background: rgb(17 24 39 / 0.85);
+}
+
+.pin-welcome-badge {
+    position: relative;
+    display: flex;
+    height: 7rem;
+    width: 7rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: #16a34a;
+    color: #fff;
+    animation: pin-welcome-badge 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 1 both;
+    box-shadow: 0 0 0 0 rgb(22 163 74 / 0.45);
+}
+
+.pin-welcome-badge::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    height: 7rem;
+    width: 7rem;
+    border-radius: 9999px;
+    border: 3px solid #16a34a;
+    animation: pin-welcome-ring 0.9s ease-out 0.25s 1 both;
+}
+
+.pin-welcome-badge svg {
+    height: 3.75rem;
+    width: 3.75rem;
+}
+
+.pin-welcome-check {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: pin-welcome-draw 0.4s ease-out 0.35s 1 forwards;
+}
+
+.pin-welcome-text {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #15803d;
+    animation: pin-welcome-rise 0.5s ease-out 0.3s 1 both;
+}
+
+html.dark .pin-welcome-text {
+    color: #4ade80;
+}
+
+@keyframes pin-welcome-screen {
+    0%, 70% { opacity: 1; visibility: visible; }
+    100% { opacity: 0; visibility: hidden; }
+}
+
+@keyframes pin-welcome-badge {
+    0% { transform: scale(0); }
+    100% { transform: scale(1); }
+}
+
+@keyframes pin-welcome-ring {
+    0% { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes pin-welcome-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes pin-welcome-rise {
+    0% { opacity: 0; transform: translateY(10px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
 span[data-status='pending'],
 span[data-status='open'],
 span[data-status='scheduled'] {
@@ -1752,11 +1907,11 @@ html .action-stickers-fab:active {
     --out-y: 18px;
 }
 
-/* How strong the corner is (ui/action-stickers.js). It rests a little faint so it never shouts over the page; fainter
-   still while the person scrolls or types (`is-receded`); fully there when pointed at, picked up, for a few seconds
-   after it appears and when new work arrives (`is-alert`). The later rules win. */
+/* How strong the corner is (ui/action-stickers.js). With no activity it is fully there; it fades only while the person
+   is busy with the page (scrolling, clicking elsewhere, typing: `is-receded`) and comes back with a moment of calm, when
+   pointed at, picked up, and when new work arrives (`is-alert`). The later rules win. */
 .action-stickers {
-    opacity: 0.6;
+    opacity: 1;
     transition: opacity 0.35s ease;
 }
 
@@ -1880,6 +2035,38 @@ html .action-stickers-fab:active {
 @keyframes sticker-ring {
     0% { opacity: 0.7; transform: scale(1); }
     100% { opacity: 0; transform: scale(1.45, 1.8); }
+}
+
+/* ---------------------------------------------------------------------------
+   Action bar (<x-work.action-bar>): the answer a person owes, floating at the bottom of a work page.
+   It slides up once, then a ring leaves its outline three times. Only transform and opacity move: the ring
+   is a pseudo element, so nothing is resized or repainted per frame. The reduced-motion block below stops it.
+--------------------------------------------------------------------------- */
+
+.action-bar__panel {
+    position: relative;
+    animation: action-bar-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1) backwards;
+}
+
+.action-bar__panel::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    border: 2px solid rgb(var(--brand-500));
+    opacity: 0;
+    pointer-events: none;
+    animation: action-bar-ring 1.6s 0.7s ease-out 3;
+}
+
+@keyframes action-bar-in {
+    from { opacity: 0; transform: translateY(1.75rem) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes action-bar-ring {
+    0% { opacity: 0.7; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.04, 1.25); }
 }
 
 /* Respect "reduce motion": the cards, drawers and toasts still work, they just
@@ -2615,6 +2802,19 @@ html.dark .shadow-card-lift {
         opacity: 0;
         transition: translate 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease-in;
     }
+
+    /* The bars that float above the menu bar (the action bar, the selection bars, the Save bar: `nav-lift`, bottom
+       6.25rem) come down to the bottom of the screen when the menu bar goes away, and rise again with it. Same
+       curve as the round "add" button. They stay up while the menu bar stays (keyboard in it, "More" open). */
+    .nav-lift {
+        transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html.nav-away:not(:has(#app-sidebar :focus-visible, #app-sidebar .nav-sheet:not([hidden]))) .nav-lift {
+        translate: 0 5.25rem;
+        transition-duration: 0.5s;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
 }
 
 /* Neither a phone nor a tablet has room for every page: some of them with a short name under the icon, and
@@ -2717,6 +2917,37 @@ html.dark .shadow-card-lift {
     html.dark #app-sidebar .nav-sheet:not([hidden]) {
         border-color: theme('colors.gray.700');
         background-color: theme('colors.gray.800');
+    }
+
+    /* Many groups make the sheet tall: it scrolls instead of running under the top bar. */
+    #app-sidebar .nav-sheet:not([hidden]) {
+        max-height: calc(100dvh - 13rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* The group's name, across all columns, above its pages. */
+    #app-sidebar .nav-sheet-heading {
+        grid-column: 1 / -1;
+        margin: 0;
+        padding: 0.5rem 0.5rem 0.125rem;
+        border-top: 1px solid theme('colors.gray.100');
+        color: theme('colors.gray.500');
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        line-height: 1rem;
+        text-transform: uppercase;
+    }
+
+    #app-sidebar .nav-sheet-heading:first-child {
+        padding-top: 0.25rem;
+        border-top: 0;
+    }
+
+    html.dark #app-sidebar .nav-sheet-heading {
+        border-top-color: theme('colors.gray.700');
+        color: theme('colors.gray.400');
     }
 
     #app-sidebar .nav-sheet-link {
@@ -3197,6 +3428,12 @@ details[open] > :not(summary) {
 .map-canvas {
     position: relative;
     background-color: rgb(var(--brand-50));
+}
+
+/* A map a sheet slides over (the driver's page): the attribution moves up so the sheet does not hide it. */
+.map-flush .maplibregl-ctrl-bottom-right,
+.map-flush .maplibregl-ctrl-bottom-left {
+    margin-bottom: 1.75rem;
 }
 
 .map-failed {

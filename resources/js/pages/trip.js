@@ -8,6 +8,8 @@
  * The delivery results while the truck is out: "Mark the rest served", the count of each answer, and Close trip,
  * which stays off until every store has an answer (it saves the answers itself).
  *
+ * "Go to Dispatch" (the floating bar of a confirmed trip) scrolls to the Dispatch card and hides while it is on screen.
+ *
  * The tracking link: "Copy link" puts it on the clipboard.
  *
  * The files of each stop: sent and removed in the background, one request a file, and only that stop's list is
@@ -369,9 +371,14 @@ const deliveryResults = (bar) => {
 
         counts.textContent = say(counts.dataset.text);
         allBox.hidden = waiting === 0;
-        close.disabled = waiting > 0;
+        // A trip the driver has not started cannot be closed, whatever the answers say (the server refuses it too).
+        const locked = close.hasAttribute('data-needs-start');
+
+        close.disabled = waiting > 0 || locked;
         close.dataset.confirm = say(close.dataset.template);
-        note.textContent = say(waiting ? note.dataset.waiting : note.dataset.ready + (backload ? ' ' + note.dataset.back : ''));
+        note.textContent = locked
+            ? note.dataset.needsStart
+            : say(waiting ? note.dataset.waiting : note.dataset.ready + (backload ? ' ' + note.dataset.back : ''));
     };
 
     radios.forEach((radio) => radio.addEventListener('change', changed));
@@ -408,11 +415,43 @@ const shareLink = (button) => {
     });
 };
 
+// "Go to Dispatch" on the floating bar of a confirmed trip: scrolls to the Dispatch card, and the bar steps aside
+// while that card is on screen. The observer ends by itself once the page is left (the card is no longer connected).
+const dispatchJump = (button) => {
+    const card = document.querySelector('#page-root [data-dispatch-card]');
+    const bar = button.closest('[data-action-bar]');
+
+    if (!card) {
+        return;
+    }
+
+    button.addEventListener('click', () => {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    });
+
+    if (bar && 'IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(([entry]) => {
+            if (!card.isConnected) {
+                observer.disconnect();
+
+                return;
+            }
+
+            bar.hidden = entry.isIntersecting;
+        }, { threshold: 0.25 });
+
+        observer.observe(card);
+    }
+};
+
 const start = () => {
     const copy = document.querySelector('#page-root [data-share-copy]');
     const form = document.querySelector('#page-root [data-signature-form]');
     const bar = document.querySelector('#page-root [data-results]');
     const stops = document.querySelector('#page-root [data-stops]');
+    const jump = document.querySelector('#page-root [data-dispatch-jump]');
 
     if (copy) {
         shareLink(copy);
@@ -428,6 +467,10 @@ const start = () => {
 
     if (bar) {
         deliveryResults(bar);
+    }
+
+    if (jump) {
+        dispatchJump(jump);
     }
 };
 

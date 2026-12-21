@@ -7,6 +7,9 @@
     'title' => null,
     // The name of the exported file and the heading of the PDF. Defaults to the page title.
     'exportTitle' => null,
+    // What the search box looks through, as the placeholder: "Search name, email or role…".
+    // Null keeps the plain "Search…". Name the fields the table really searches.
+    'placeholder' => null,
 ])
 
 {{--
@@ -74,12 +77,14 @@
         {{-- From `lg` the field rests at 11rem and widens to 18rem while it has focus (the bar grows
              to the left, the buttons stay put); below `lg` it already fills the bar. --}}
         <label class="relative flex min-w-[7rem] flex-1 items-center lg:w-44 lg:flex-none lg:transition-[width] lg:duration-200 lg:ease-out lg:focus-within:w-72 motion-reduce:transition-none">
-            <span class="sr-only">{{ __('Search') }}</span>
+            <span class="sr-only">{{ $placeholder ?? __('Search') }}</span>
             <svg class="pointer-events-none absolute left-3.5 h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
             </svg>
-            <input type="search" data-table-search autocomplete="off" placeholder="{{ __('Search') }}…"
-                   class="h-9 w-full min-w-0 rounded-full border-0 bg-transparent pl-10 pr-2 text-base text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 sm:pr-4 sm:text-sm dark:text-white dark:placeholder:text-gray-400">
+            {{-- The box is narrow at rest, so a long hint is cut with an ellipsis (text-ellipsis) and
+                 shown whole in the tooltip and once the box widens on focus. --}}
+            <input type="search" data-table-search autocomplete="off" placeholder="{{ $placeholder ?? __('Search') . '…' }}" title="{{ $placeholder ?? __('Search') }}"
+                   class="h-9 w-full min-w-0 text-ellipsis rounded-full border-0 bg-transparent pl-10 pr-2 text-base text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0 sm:pr-4 sm:text-sm dark:text-white dark:placeholder:text-gray-400">
         </label>
 
         @if ($hasSorts || $hasFilters)

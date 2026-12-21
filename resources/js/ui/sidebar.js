@@ -148,13 +148,31 @@ if (aside) {
                 // A tablet keeps more pages in the bar than a phone, so its sheet holds fewer.
                 const extra = window.matchMedia('(min-width: 640px)').matches ? 'nav a.nav-extra-md' : 'nav a.nav-extra';
 
-                sheet.replaceChildren(...[...aside.querySelectorAll(extra)].map((link) => {
+                // A small heading each time the group changes (the title is on the group's inner box in the
+                // menu), so a long list reads as Operations / Master Data / Access, as on a desktop.
+                const items = [];
+                let group = null;
+
+                aside.querySelectorAll(extra).forEach((link) => {
+                    const title = link.closest('[data-title]')?.getAttribute('data-title') || null;
+
+                    if (title && title !== group) {
+                        const heading = document.createElement('p');
+
+                        heading.className = 'nav-sheet-heading';
+                        heading.textContent = title;
+                        items.push(heading);
+                    }
+
+                    group = title;
+
                     const copy = link.cloneNode(true);
 
                     copy.className = 'nav-sheet-link';
+                    items.push(copy);
+                });
 
-                    return copy;
-                }));
+                sheet.replaceChildren(...items);
             }
 
             sheet.hidden = !open;

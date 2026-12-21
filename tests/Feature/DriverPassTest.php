@@ -61,7 +61,7 @@ class DriverPassTest extends TestCase
         return $token;
     }
 
-    private function withPin(int $driverId, string $pin = '4829'): int
+    private function withPin(int $driverId, string $pin = '482916'): int
     {
         DriverPass::setPin($driverId, $pin);
 
@@ -69,7 +69,7 @@ class DriverPassTest extends TestCase
     }
 
     // Signs the driver in through the page, and keeps the phone's cookie for the next requests.
-    private function signIn(int $driverId, string $pin = '4829', ?string $token = null)
+    private function signIn(int $driverId, string $pin = '482916', ?string $token = null)
     {
         $response = $this->post(route('driver.sign-in', $token ?? $this->token), ['driver' => $driverId, 'pin' => $pin]);
 
@@ -132,7 +132,7 @@ class DriverPassTest extends TestCase
             ['post', route('my-drivers.link.store'), []],
             ['delete', route('my-drivers.link.destroy'), []],
             ['post', route('my-drivers.sign-out'), []],
-            ['put', route('my-drivers.pin.update', $id), ['pin' => '4829']],
+            ['put', route('my-drivers.pin.update', $id), ['pin' => '482916']],
             ['delete', route('my-drivers.pin.destroy', $id), []],
             ['post', route('my-drivers.pin.unlock', $id), []],
         ];
@@ -154,7 +154,7 @@ class DriverPassTest extends TestCase
         $other = $this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]);
         $this->actingAs($this->account());
 
-        $this->put(route('my-drivers.pin.update', $other), ['pin' => '4829'])->assertNotFound();
+        $this->put(route('my-drivers.pin.update', $other), ['pin' => '482916'])->assertNotFound();
         $this->delete(route('my-drivers.pin.destroy', $other))->assertNotFound();
         $this->post(route('my-drivers.pin.unlock', $other))->assertNotFound();
 
@@ -166,14 +166,14 @@ class DriverPassTest extends TestCase
     public function test_a_pin_is_stored_hashed_and_never_filled_back_in(): void
     {
         $id = $this->driver('Pedro Cruz');
-        $this->actingAs($this->account())->put(route('my-drivers.pin.update', $id), ['pin' => '4829'])->assertSessionHasNoErrors();
+        $this->actingAs($this->account())->put(route('my-drivers.pin.update', $id), ['pin' => '482916'])->assertSessionHasNoErrors();
 
         $hash = DB::table('driver_pins')->where('driver_id', $id)->value('pin_hash');
-        $this->assertNotSame('4829', $hash);
-        $this->assertTrue(password_verify('4829', $hash));
+        $this->assertNotSame('482916', $hash);
+        $this->assertTrue(password_verify('482916', $hash));
 
         // A refused PIN is not flashed back into the form.
-        $this->from(route('my-drivers.index'))->put(route('my-drivers.pin.update', $id), ['pin' => '1234', '_dialog' => 'pin-driver-' . $id])
+        $this->from(route('my-drivers.index'))->put(route('my-drivers.pin.update', $id), ['pin' => '123456', '_dialog' => 'pin-driver-' . $id])
             ->assertSessionHasErrors('pin')
             ->assertSessionHas('_old_input._dialog')->assertSessionMissing('_old_input.pin');
     }
@@ -183,13 +183,13 @@ class DriverPassTest extends TestCase
         $id = $this->driver('Pedro Cruz');
         $this->actingAs($this->account());
 
-        foreach (['1234', '0000', '9999', '4321', '1212', '123123', '654321', '123', '1234567', 'abcd', '48 29'] as $pin) {
+        foreach (['111111', '000000', '123456', '654321', '123123', '121212', '4829', '71350', '1234567', 'abcdef', '48 291'] as $pin) {
             $this->put(route('my-drivers.pin.update', $id), ['pin' => $pin])->assertSessionHasErrors('pin');
         }
 
         $this->assertSame(0, DB::table('driver_pins')->count());
 
-        foreach (['4829', '71350', '902746'] as $pin) {
+        foreach (['482916', '902746', '713508'] as $pin) {
             $this->put(route('my-drivers.pin.update', $id), ['pin' => $pin])->assertSessionHasNoErrors();
         }
     }
@@ -198,7 +198,7 @@ class DriverPassTest extends TestCase
     {
         $id = $this->driver('Helper Cruz', ['role' => 'Crew']);
 
-        $this->actingAs($this->account())->put(route('my-drivers.pin.update', $id), ['pin' => '4829'])->assertSessionHasErrors('driver');
+        $this->actingAs($this->account())->put(route('my-drivers.pin.update', $id), ['pin' => '482916'])->assertSessionHasErrors('driver');
 
         $this->assertSame(0, DB::table('driver_pins')->count());
     }
@@ -245,6 +245,32 @@ class DriverPassTest extends TestCase
             ->assertHeader('Referrer-Policy', 'no-referrer');
     }
 
+    public function test_the_driver_pages_have_their_own_header_and_a_form_the_unsaved_guard_leaves_alone(): void
+    {
+        $this->link();
+        $this->withPin($this->driver('Pedro Cruz'));
+
+        $page = $this->get(route('driver.login', $this->token))->assertOk()
+            ->assertSee('data-driver-header', false)
+            // The sign in form is exempt from the "Reload site?" prompt, since the sixth number submits it.
+            ->assertSee('data-unsaved="off"', false)
+            ->assertSee('data-pin-company', false)
+            // The public pages' menu (Help, Privacy, Terms) is not on a driver's page.
+            ->assertDontSee('welcome-menu', false)
+            ->assertDontSee(route('privacy-policy'), false)
+            ->assertDontSee(route('terms-of-service'), false);
+
+        // The company is printed twice (the heading card and the driver's chip on the PIN step), one <h1> only.
+        $this->assertSame(1, substr_count($page->getContent(), '<h1'));
+        $this->assertSame(2, substr_count($page->getContent(), 'Sample Trucking'));
+
+        // Signed out the header has no Sign out button; once the phone is signed in it has one, in the header.
+        $page->assertDontSee('data-driver-sign-out', false);
+        $id = (int) DB::table('drivers')->where('name', 'Pedro Cruz')->value('id');
+        $this->signIn($id);
+        $this->get(route('driver.trips'))->assertOk()->assertSee('data-driver-sign-out', false)->assertDontSee('Not you? Sign out');
+    }
+
     public function test_two_drivers_with_the_same_short_name_are_told_apart_by_code(): void
     {
         $this->link();
@@ -280,7 +306,9 @@ class DriverPassTest extends TestCase
         $id = $this->withPin($this->driver('Pedro Cruz'));
 
         $this->signIn($id)->assertRedirect(route('driver.trips'));
-        $this->get(route('driver.trips'))->assertOk()->assertSee('Hi, Pedro Cruz');
+        // The first page after a correct PIN greets with the green check; a reload does not repeat it.
+        $this->get(route('driver.trips'))->assertOk()->assertSee('Hi, Pedro Cruz')->assertSee('data-pin-welcome', false);
+        $this->get(route('driver.trips'))->assertOk()->assertDontSee('data-pin-welcome', false);
 
         $this->assertNotNull(DB::table('driver_pins')->where('driver_id', $id)->value('last_sign_in_at'));
         // Opening the link on a phone that is signed in goes straight to the trips.
@@ -295,7 +323,7 @@ class DriverPassTest extends TestCase
         $helper = $this->withPin($this->driver('Helper Cruz', ['role' => 'Crew']));
         $other = $this->withPin($this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]));
 
-        foreach ([[$id, '1357'], [$noPin, '4829'], [$helper, '4829'], [$other, '4829'], [999999, '4829']] as [$driver, $pin]) {
+        foreach ([[$id, '135790'], [$noPin, '482916'], [$helper, '482916'], [$other, '482916'], [999999, '482916']] as [$driver, $pin]) {
             $this->signIn($driver, $pin)
                 ->assertRedirect(route('driver.login', $this->token))
                 ->assertSessionHasErrors(['pin' => 'That name and PIN do not match. Try again, or ask your trucker.'])
@@ -305,6 +333,18 @@ class DriverPassTest extends TestCase
         $this->get(route('driver.trips'))->assertUnauthorized();
     }
 
+    public function test_a_refused_pin_page_carries_the_error_effects(): void
+    {
+        $this->link();
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+
+        $this->signIn($id, '135790')->assertSessionHasErrors('pin');
+
+        $this->get(route('driver.login', $this->token))->assertOk()
+            ->assertSee('pin-dots-error', false)
+            ->assertSee('pin-error-pop', false);
+    }
+
     public function test_the_form_asks_for_a_name_and_a_pin_of_numbers(): void
     {
         $this->link();
@@ -312,12 +352,15 @@ class DriverPassTest extends TestCase
 
         // The page sends no referrer, so a refusal must not depend on "back": the session's last page here is /offline.
         $this->withSession(['_previous' => ['url' => url('/offline')]])
-            ->post(route('driver.sign-in', $this->token), ['pin' => '4829'])
+            ->post(route('driver.sign-in', $this->token), ['pin' => '482916'])
             ->assertRedirect(route('driver.login', $this->token))
             ->assertSessionHasErrors('driver');
         $this->post(route('driver.sign-in', $this->token), ['driver' => $id])->assertSessionHasErrors('pin');
         $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => 'abcd'])->assertSessionHasErrors('pin');
         $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '12'])->assertSessionHasErrors('pin');
+        // A PIN is exactly six numbers: four or five do not sign in, whatever the driver's PIN is.
+        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '4829'])->assertSessionHasErrors(['pin' => 'Your PIN is 6 numbers.']);
+        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '4829165'])->assertSessionHasErrors('pin');
     }
 
     public function test_the_pin_is_never_flashed_back(): void
@@ -332,17 +375,17 @@ class DriverPassTest extends TestCase
     {
         $this->link();
         $id = $this->withPin($this->driver('Pedro Cruz'));
-        $other = $this->withPin($this->driver('Juan Lopez'), '7391');
+        $other = $this->withPin($this->driver('Juan Lopez'), '739154');
 
         for ($i = 0; $i < DriverPass::MAX_TRIES; $i++) {
-            $this->signIn($id, '1357')->assertSessionHasErrors('pin');
+            $this->signIn($id, '135790')->assertSessionHasErrors('pin');
         }
 
         // The right PIN is refused while it is locked, and says how long.
         $this->signIn($id)->assertSessionHasErrors(['pin' => 'Too many wrong tries. Try again in 15 minutes, or ask your trucker.']);
         $this->get(route('driver.trips'))->assertUnauthorized();
         // One driver's lock is not another's.
-        $this->signIn($other, '7391')->assertRedirect(route('driver.trips'));
+        $this->signIn($other, '739154')->assertRedirect(route('driver.trips'));
         $this->signOutPhone();
 
         $this->actingAs($this->account())->get(route('my-drivers.index'))->assertSee('Locked: too many wrong tries');
@@ -364,14 +407,14 @@ class DriverPassTest extends TestCase
         $id = $this->withPin($this->driver('Pedro Cruz'));
 
         for ($i = 0; $i < DriverPass::MAX_TRIES - 1; $i++) {
-            $this->signIn($id, '1357');
+            $this->signIn($id, '135790');
         }
 
         $this->signIn($id)->assertRedirect(route('driver.trips'));
         $this->signOutPhone();
         $this->assertSame(0, (int) DB::table('driver_pins')->where('driver_id', $id)->value('failed_tries'));
 
-        $this->signIn($id, '1357')->assertSessionHasErrors('pin');
+        $this->signIn($id, '135790')->assertSessionHasErrors('pin');
         $this->signIn($id)->assertRedirect(route('driver.trips'));
     }
 
@@ -384,7 +427,7 @@ class DriverPassTest extends TestCase
             $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => 'x'])->assertSessionHasErrors('pin');
         }
 
-        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '4829'])->assertStatus(429);
+        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '482916'])->assertStatus(429);
     }
 
     /* -------- the phone stays signed in, until someone ends it -------- */
@@ -397,10 +440,10 @@ class DriverPassTest extends TestCase
         $this->signIn($id);
         $this->get(route('driver.trips'))->assertOk();
 
-        DriverPass::setPin($id, '7391');
+        DriverPass::setPin($id, '739154');
         $this->get(route('driver.trips'))->assertUnauthorized();
 
-        $this->signIn($id, '7391');
+        $this->signIn($id, '739154');
         $this->get(route('driver.trips'))->assertOk();
 
         DriverPass::turnOff($id);
@@ -408,7 +451,7 @@ class DriverPassTest extends TestCase
 
         // A PIN given again later does not wake the old phone: the version only goes up.
         $phone = $this->defaultCookies;
-        DriverPass::setPin($id, '4829');
+        DriverPass::setPin($id, '482916');
         $this->defaultCookies = $phone;
         $this->get(route('driver.trips'))->assertUnauthorized();
         $this->get(route('driver.login', $this->token))->assertOk()->assertSee('Pedro C.');
@@ -418,7 +461,7 @@ class DriverPassTest extends TestCase
     {
         $this->link();
         $id = $this->withPin($this->driver('Pedro Cruz'));
-        $theirs = $this->withPin($this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]), '7391');
+        $theirs = $this->withPin($this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]), '739154');
         $before = DB::table('driver_pins')->where('driver_id', $theirs)->value('session_version');
 
         $this->signIn($id);
@@ -440,7 +483,7 @@ class DriverPassTest extends TestCase
 
         $this->get(route('driver.trips'))->assertOk();
         $this->signOutPhone();
-        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '4829'])->assertNotFound();
+        $this->post(route('driver.sign-in', $this->token), ['driver' => $id, 'pin' => '482916'])->assertNotFound();
     }
 
     public function test_a_removed_driver_a_helper_or_a_deleted_company_is_signed_out(): void
@@ -540,6 +583,48 @@ class DriverPassTest extends TestCase
             ->assertDontSee('OLD 77')->assertDontSee('MISSED 88');
     }
 
+    public function test_a_driver_sees_a_map_of_the_stores_of_a_trip_still_to_drive_and_never_the_depot(): void
+    {
+        $this->link();
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+        DB::table('stores')->where('code', '100')->update(['latitude' => 14.5176, 'longitude' => 121.0509, 'geo_source' => 'address']);
+        DB::table('depots')->where('id', $this->depotId)->update(['latitude' => 14.2812, 'longitude' => 121.1111]);
+        $mine = $this->booked(['driver_id' => $id, 'rate' => 3850]);
+        $this->stop($mine, '100');
+        $done = $this->booked(['driver_id' => $id, 'status' => 'closed', 'truck_id' => $this->secondTruck('DONE 66'), 'delivery_date' => today()->subDay()->toDateString()]);
+        $this->stop($done, '100');
+
+        $this->signOutPhone();
+        $this->signIn($id);
+        $page = $this->get(route('driver.trips'))->assertOk();
+
+        // One map (the closed trip has none), with the store's pin and a map module to draw it.
+        $this->assertSame(1, substr_count($page->getContent(), 'data-trip-map'));
+        $page->assertSee('14.5176', false)->assertSee('Map of the stores of this trip')
+            ->assertDontSee('14.2812', false)->assertDontSee('121.1111', false)
+            ->assertDontSee('Place them in Master Data')->assertDontSee('3850');
+    }
+
+    public function test_the_drivers_map_is_off_when_maps_are_off_and_has_a_limit(): void
+    {
+        $this->link();
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+        DB::table('stores')->where('code', '100')->update(['latitude' => 14.5176, 'longitude' => 121.0509]);
+
+        foreach (['A 1', 'B 2', 'C 3', 'D 4', 'E 5'] as $plate) {
+            $this->stop($this->booked(['driver_id' => $id, 'truck_id' => $this->secondTruck($plate)]), '100');
+        }
+
+        $this->signOutPhone();
+        $this->signIn($id);
+
+        // A phone only has so many canvases: the first three trips get one.
+        $this->assertSame(3, substr_count($this->get(route('driver.trips'))->getContent(), 'data-trip-map '));
+
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_ENABLED, '0');
+        $this->get(route('driver.trips'))->assertOk()->assertDontSee('data-trip-map', false)->assertSee('Open in Maps');
+    }
+
     public function test_the_page_never_shows_money_or_notes_and_the_map_link_is_for_the_store(): void
     {
         $this->link();
@@ -592,14 +677,14 @@ class DriverPassTest extends TestCase
         $this->actingAs($this->account());
 
         $this->post(route('my-drivers.link.store'));
-        $this->put(route('my-drivers.pin.update', $id), ['pin' => '7391']);
+        $this->put(route('my-drivers.pin.update', $id), ['pin' => '739154']);
         $this->delete(route('my-drivers.pin.destroy', $id));
 
         $log = json_encode(DB::table('audit_logs')->get());
         $this->assertStringContainsString('Set the PIN of a driver', $log);
         $this->assertStringContainsString('Made the driver login link of their company', $log);
         $this->assertStringContainsString('Turned off the sign in of a driver', $log);
-        $this->assertStringNotContainsString('7391', $log);
+        $this->assertStringNotContainsString('739154', $log);
         $this->assertStringNotContainsString(DB::table('driver_links')->value('token'), $log);
     }
 

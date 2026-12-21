@@ -171,7 +171,7 @@ $liveCompany = DB::table('truckers')->insertGetId(['code' => 'LIV', 'company_nam
 $liveLink = str_repeat('m', 40);
 DB::table('driver_links')->insert(['trucker_id' => $liveCompany, 'token' => $liveLink, 'created_at' => now(), 'updated_at' => now()]);
 $liveDriver = DB::table('drivers')->insertGetId(['code' => 'LIV-D01', 'trucker_id' => $liveCompany, 'name' => 'Lito Livecruz', 'role' => 'Driver']);
-App\Models\DriverPass::setPin($liveDriver, '4829');
+App\Models\DriverPass::setPin($liveDriver, '482916');
 $liveDepot = DB::table('depots')->insertGetId(['name' => 'LIVE DEPOT', 'latitude' => 14.2300000, 'longitude' => 121.1300000, 'geo_source' => 'manual']);
 $liveTrip = DB::table('trips')->insertGetId([
     'delivery_date' => now()->toDateString(), 'depot_id' => $liveDepot, 'driver_id' => $liveDriver,

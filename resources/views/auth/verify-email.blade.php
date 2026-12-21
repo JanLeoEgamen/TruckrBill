@@ -20,7 +20,7 @@
             </div>
         </form>
 
-        <form method="POST" action="{{ route('logout') }}" data-logout-form>
+        <form method="POST" action="{{ route('logout') }}" data-logout-form data-confirm="{{ __('You will need to sign in again to use the app.') }}" data-confirm-title="{{ __('Log out?') }}" data-confirm-yes="{{ __('Log Out') }}">
             @csrf
 
             <button type="submit" class="underline text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800">
