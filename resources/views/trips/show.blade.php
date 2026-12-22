@@ -409,11 +409,22 @@
 
                                 <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
                                     <x-work.dialog name="cancel-trip" variant="danger" :title="__('Cancel this trip')" :submit="__('Cancel trip')" :dismiss="__('Keep the trip')"
-                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told. The stores are cancelled with the trip and do not go to the waiting stops. This cannot be undone.')"
+                                                   :action="route('trips.cancel', $trip->id)" :intro="__('The trucker is told. This cannot be undone. Choose what happens to its stores.')"
                                                    class="w-full">
                                         <x-work.field :label="__('Why is it cancelled?')">
                                             <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'cancel-trip' ? old('reason') : '' }}</textarea>
                                         </x-work.field>
+                                        <fieldset class="space-y-2">
+                                            <legend class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('What about its stores?') }}</legend>
+                                            <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                                <input type="radio" name="stores" value="cancelled" class="mt-0.5" @checked(! (old('_dialog') === 'cancel-trip' && old('stores') === 'waiting'))>
+                                                <span>{{ __('Cancel them with the trip') }}<span class="block text-xs text-gray-500 dark:text-gray-400">{{ __('They stay on the trip as a record and are not delivered.') }}</span></span>
+                                            </label>
+                                            <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                                <input type="radio" name="stores" value="waiting" class="mt-0.5" @checked(old('_dialog') === 'cancel-trip' && old('stores') === 'waiting')>
+                                                <span>{{ __('Put them in the waiting stops') }}<span class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Each store waits for another truck. The trip keeps its own record of it.') }}</span></span>
+                                            </label>
+                                        </fieldset>
                                     </x-work.dialog>
                                 </div>
                             @endif

@@ -346,7 +346,7 @@ EXCEPTIONS
 | BR-07 | A bill's **adjustment** (amount and remark) is recorded beside the total; it does not change the total, VAT or withholding. |
 | BR-08 | **Charges** change the total but not VAT or withholding; nobody is asked to confirm or approve again. Total = subtotal + VAT + charges. A charge that would take the total below zero is refused. |
 | BR-09 | **Own fleet:** a trucker marked Internal bills nothing. Its trips need no confirmation. Driver and crew are paid per trip from the salary matrix (highest of the stores). Two helpers share the crew amount; no helper means no crew pay. There is no allowance or backload deduction in the app: allowances are paid in cash, and a refused backload is charged on an incident report. |
-| BR-10 | **Cancelled trip:** its stores stay on it and do **not** go to the waiting stops. A store that still needs delivery is scheduled again. Stops removed from a trip, and backloads, still wait for a truck. |
+| BR-10 | **Cancelled trip:** its stores stay on it as a record. Cancelling asks what to do with them: by default they do **not** go to the waiting stops (a store that still needs delivery is scheduled again); or the person can put them in the waiting stops, where each store waits for a truck as a new stop. Stops removed from a trip, and backloads, still wait for a truck. |
 | BR-11 | **RFP number** is required to move a bill from *For process* to *For release*. |
 | BR-12 | **Request adjustment** is available to the trucker only, while confirming a bill. **Disapprove** is for staff reviewers and archives the bill, releasing its trips. |
 | BR-13 | A typed trip rate is limited to ₱1 to ₱1,000,000 with two decimals. |
@@ -463,7 +463,7 @@ EXCEPTIONS
 | TRP-06 | Logistics shall be able to **accept** the requested rate (the trip keeps it and the rate is locked) or **keep** the current rate; the trip returns to *Pending* and the trucker is told. | M |
 | TRP-07 | Logistics shall be able to **set a trip's rate** by hand; a typed rate is locked against repricing. This is refused once the trip is on a bill (the rate is then changed on the bill) and on own-fleet trucks (use pay). | M |
 | TRP-08 | Logistics shall be able to **reassign** a trip to another truck: it returns to *Pending* and is repriced (an Internal truck: *Confirmed* and priced from the salary matrix). | M |
-| TRP-09 | Logistics shall be able to **cancel** a trip with a reason. Its stops stay on it and do not go to the waiting stops. | M |
+| TRP-09 | Logistics shall be able to **cancel** a trip with a reason. Its stops stay on it; the person chooses whether they also go to the waiting stops. | M |
 | TRP-10 | Logistics or the Depot shall be able to add a stop by store code to, and remove a stop from, a *Pending* or *Confirmed* trip; a removed stop goes to the waiting list. | M |
 | TRP-11 | Every state change shall lock the trip and re-check its status inside a transaction, so two simultaneous clicks cannot both succeed. | M |
 | TRP-12 | A trip whose stop has no rate shall show **No rate** and be listed on the dashboard reminder. | M |
@@ -476,7 +476,7 @@ EXCEPTIONS
 | WS-02 | Logistics shall be able to assign one stop, or many selected stops (up to 300), to a *Pending* or *Confirmed* trip of the same depot. The trip is repriced once. Stops that are no longer waiting are left alone and counted. | M |
 | WS-03 | When maps are on, the page shall draw one pin per store of the listed stops; pressing a pin shall find its row and, while selecting, tick or untick it. | S |
 | WS-04 | A store already on the target trip shall not be added twice by the code entry; the same safeguard on bulk assign is a known gap (§9.4, T14). | S |
-| WS-05 | A cancelled trip's stores shall not appear here (BR-10). | M |
+| WS-05 | A cancelled trip's stores shall appear here only when the person chose *Put them in the waiting stops* while cancelling (BR-10). | M |
 
 ### 4.8 Dispatch and delivery (DLV)
 

@@ -711,6 +711,35 @@ class TripTest extends TestCase
         $this->assertCount(0, $this->get(route('trips.unassigned'))->assertOk()->viewData('stops'));
     }
 
+    public function test_a_trip_can_be_cancelled_with_its_stores_put_in_the_waiting_stops(): void
+    {
+        $tripId = $this->trip();
+        $stopId = DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => DB::table('stores')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04', 'remarks' => 'Fragile',
+        ]);
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        $this->post(route('trips.cancel', $tripId), ['reason' => 'No truck', 'stores' => 'waiting'])
+            ->assertSessionHas('success', 'Trip cancelled. Its stores are waiting for a truck.')
+            ->assertSessionHas('toast_link', ['label' => 'View waiting stops', 'url' => route('trips.unassigned')]);
+
+        // The cancelled trip keeps its own record, and a copy waits for a truck.
+        $this->assertSame('cancelled', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame($tripId, (int) DB::table('trip_stops')->where('id', $stopId)->value('trip_id'));
+        $waiting = $this->get(route('trips.unassigned'))->assertOk()->viewData('stops');
+        $this->assertCount(1, $waiting);
+        $this->assertSame('Fragile', $waiting->first()->remarks);
+    }
+
+    public function test_cancelling_refuses_an_unknown_choice_for_the_stores(): void
+    {
+        $tripId = $this->trip();
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        $this->post(route('trips.cancel', $tripId), ['reason' => 'No truck', 'stores' => 'delete'])->assertSessionHasErrors('stores');
+        $this->assertSame('pending', DB::table('trips')->where('id', $tripId)->value('status'));
+    }
+
     public function test_waiting_stops_can_be_filtered_to_backloads_or_unassigned(): void
     {
         [$taguig, $tagaytay] = DB::table('stores')->orderBy('code')->pluck('id')->all();

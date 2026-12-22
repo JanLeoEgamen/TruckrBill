@@ -28,7 +28,7 @@ php artisan truckrbill:geocode [--limit=N] [--retry] [--dry-run] # map pins of s
 php artisan positions:prune [--days=N] # delete truck positions older than the days kept (System Configuration -> Maps; daily 03:30)
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
 php artisan incidents:apply-charges # puts charges of approved incident reports, past the company's time to contest, on bills that exist (hourly; the weekly run takes them for trips not billed yet)
-php artisan test                    # PHPUnit (baseline: 831 tests)
+php artisan test                    # PHPUnit (baseline: 833 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 node scripts/build-srs.mjs           # rebuild TruckrBill.pdf from TruckrBill.md (the SRS); BROWSER_CHANNEL=msedge; rerun after editing the SRS

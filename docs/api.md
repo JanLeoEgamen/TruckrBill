@@ -111,7 +111,7 @@ Trips and bills are ordinary pages and form posts: a success redirects back with
 | `` `POST /trips/{id}/rate` `` | `manage trips` **and** `view rates` | `rate` (₱1 to 1,000,000, `Trip::MAX_RATE`, 2 decimals). Refused once the trip is on a bill, and on our own trucks (use `pay`). |
 | `` `POST /trips/{id}/driver` `` | `confirm trips` or `manage trips` (a trucker only on its own company's trips) | `driver_id` (nullable: empty = no driver named; must be a *Driver* of the trip's company, not a helper). Only while *Pending*, *Confirmed* or *Dispatched*, and not on our own trucks (they use `/pay`). Changes that trip only: the truck's usual driver is untouched. |
 | `` `POST /trips/{id}/reassign` `` | `manage trips` | `truck_id`. Back to *Pending*, repriced. To an *Internal* truck: *Confirmed*, priced from the salary matrix. |
-| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`. The stops stay on the cancelled trip; they do not go to the waiting list. |
+| `` `POST /trips/{id}/cancel` `` | `manage trips` | `reason`, `stores?` (`cancelled` default, or `waiting`; else 422). The stops always stay on the cancelled trip as a record. With `waiting` each one is also copied to the waiting stops (no trip, same store, depot, date and remarks) and the toast links to *View waiting stops*. |
 | `` `POST /trips/{id}/stops` `` | `manage trips` or `dispatch trips` | `store_code`. Only *Pending* / *Confirmed*. |
 | `` `DELETE /trips/{id}/stops/{stop}` `` | `manage trips` or `dispatch trips` | The stop goes to the waiting list. |
 | `` `GET /trips/{id}/stops/{stop}/documents` `` | `view trips` or `confirm trips` | The stop's file list as HTML (the trip page redraws it with this). |

@@ -308,15 +308,31 @@ class TripController extends Controller implements HasMiddleware
             $internal ? null : fn () => $this->tellTrucker(Trip::find((int) $id), 'trip_scheduled', 'You have a new trip'));
     }
 
-    // The trip will not happen. Its stores stay on it, as a record: they are not waiting for a truck.
+    // The trip will not happen. Its stores stay on it, as a record. The person picks what else happens to them
+    // (`stores`): `cancelled` (default) = nothing, they are not waiting for a truck; `waiting` = each store also
+    // goes to the waiting stops as a new stop, like a backload, so the trip keeps its own record of it.
     public function cancel(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
-        $reason = $request->validate(['reason' => ['required', 'string', 'max:500']])['reason'];
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500'], 'stores' => ['nullable', 'in:cancelled,waiting']]);
+        $waiting = ($data['stores'] ?? 'cancelled') === 'waiting';
 
-        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $reason) {
-            Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $reason]);
-        }, 'Trip cancelled.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toTrips($request));
+        return $this->attempt((int) $id, Trip::OPEN, function () use ($id, $data, $waiting) {
+            Trip::update((int) $id, ['status' => 'cancelled', 'reason' => $data['reason']]);
+
+            if ($waiting) {
+                $again = DB::table('trip_stops')->where('trip_id', (int) $id)->orderBy('id')->get()->map(fn ($stop) => [
+                    'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
+                    'delivery_date' => $stop->delivery_date, 'remarks' => $stop->remarks,
+                    'created_at' => now(), 'updated_at' => now(),
+                ])->all();
+
+                if ($again) {
+                    DB::table('trip_stops')->insert($again);
+                }
+            }
+        }, $waiting ? 'Trip cancelled. Its stores are waiting for a truck.' : 'Trip cancelled.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'),
+            fn () => $waiting ? $this->toWaitingStops($request) : $this->toTrips($request));
     }
 
     // Internal trips: who drove and helped, and (Logistics) the amounts themselves when the salary
