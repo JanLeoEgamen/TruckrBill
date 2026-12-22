@@ -5,14 +5,17 @@
     $arrow = 'inline-flex h-10 min-w-10 items-center justify-center rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700';
 @endphp
 
+{{-- The arrows are plain links (they work without a script); pages/dashboard-calendar.js turns them into a
+     background request to `data-url` and swaps what is inside this box, so the page does not move. --}}
+<div data-dash-calendar data-url="{{ route('dashboard.calendar') }}">
 <h3 class="mb-3 text-sm font-semibold text-gray-600 dark:text-gray-300">{{ __('Delivery calendar') }}</h3>
 
 <x-work.card class="!p-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-            <a href="{{ route('dashboard', ['month' => $month->copy()->subMonth()->format('Y-m')]) }}" class="{{ $arrow }}" aria-label="{{ __('Previous month') }}">‹</a>
-            <a href="{{ route('dashboard') }}" class="{{ $arrow }}">{{ __('Today') }}</a>
-            <a href="{{ route('dashboard', ['month' => $month->copy()->addMonth()->format('Y-m')]) }}" class="{{ $arrow }}" aria-label="{{ __('Next month') }}">›</a>
+            <a href="{{ route('dashboard', ['month' => $month->copy()->subMonth()->format('Y-m')]) }}" data-cal-nav="prev" class="{{ $arrow }}" aria-label="{{ __('Previous month') }}">‹</a>
+            <a href="{{ route('dashboard') }}" data-cal-nav="today" class="{{ $arrow }}">{{ __('Today') }}</a>
+            <a href="{{ route('dashboard', ['month' => $month->copy()->addMonth()->format('Y-m')]) }}" data-cal-nav="next" class="{{ $arrow }}" aria-label="{{ __('Next month') }}">›</a>
         </div>
         <p class="text-base font-semibold text-gray-900 dark:text-white">{{ $month->translatedFormat('F Y') }}</p>
         <ul class="flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
@@ -22,7 +25,7 @@
         </ul>
     </div>
 
-    <div class="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 dark:border-gray-700 dark:bg-gray-700">
+    <div data-cal-grid class="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 transition-opacity duration-150 dark:border-gray-700 dark:bg-gray-700">
         @for ($i = 0; $i < 7; $i++)
             <div class="bg-gray-50 py-2 text-center text-[11px] font-semibold uppercase text-gray-500 dark:bg-gray-800 dark:text-gray-400">{{ $start->copy()->addDays($i)->translatedFormat('D') }}</div>
         @endfor
@@ -49,3 +52,11 @@
         @endfor
     </div>
 </x-work.card>
+</div>
+
+{{-- Only the full page starts the script (the background reply is just the box above). --}}
+@once
+    @push('scripts')
+        <x-page-module name="dashboard-calendar" />
+    @endpush
+@endonce

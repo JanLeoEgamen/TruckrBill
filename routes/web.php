@@ -68,6 +68,9 @@ Route::post('/driver/sign-out', [DriverPassController::class, 'signOut'])->middl
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'profile.complete', 'verified'])->name('dashboard');
+// The delivery calendar alone (its month arrows load it in the background): the card's own permission.
+Route::get('/dashboard/calendar', [DashboardController::class, 'calendar'])
+    ->middleware(['auth', 'profile.complete'])->name('dashboard.calendar');
 
 // `profile.complete`: a user who signed up with Google is held on /complete-profile first.
 Route::middleware(['auth', 'profile.complete'])->group(function () {
