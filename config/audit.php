@@ -140,6 +140,7 @@ return [
         'truckers.accounts.store' => 'Linked an account to a trucker',
         'truckers.accounts.invite' => 'Invited someone to sign in for a trucker',
         'truckers.accounts.destroy' => 'Unlinked an account from a trucker',
+        'company.switch' => 'Switched the active trucking company',
         'truckers.store' => 'Added a trucker',
         'truckers.update' => 'Edited a trucker',
         'truckers.destroy' => 'Deleted a trucker',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActionStickerController;
+use App\Http\Controllers\ActiveCompanyController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
@@ -74,6 +75,8 @@ Route::get('/dashboard/calendar', [DashboardController::class, 'calendar'])
 
 // `profile.complete`: a user who signed up with Google is held on /complete-profile first.
 Route::middleware(['auth', 'profile.complete'])->group(function () {
+    // An account of several companies picks the one it works in (any signed-in account; only its own companies are accepted).
+    Route::post('/account/company', [ActiveCompanyController::class, 'update'])->name('company.switch');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -147,6 +150,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/truckers/{id}/accounts', [TruckerAccountController::class, 'index'])->whereNumber('id')->name('truckers.accounts');
     Route::post('/truckers/{id}/accounts', [TruckerAccountController::class, 'store'])->whereNumber('id')->name('truckers.accounts.store');
     Route::post('/truckers/{id}/accounts/invite', [TruckerAccountController::class, 'invite'])->whereNumber('id')->name('truckers.accounts.invite');
+    Route::get('/truckers/{id}/accounts/invites', [TruckerAccountController::class, 'invites'])->whereNumber('id')->name('truckers.accounts.invites');
+    Route::post('/truckers/{id}/accounts/invite-link', [TruckerAccountController::class, 'inviteLink'])
+        ->whereNumber('id')->middleware('throttle:12,1,invite-link')->name('truckers.accounts.invite-link');
     Route::delete('/truckers/{id}/accounts/{user}', [TruckerAccountController::class, 'destroy'])->whereNumber(['id', 'user'])->name('truckers.accounts.destroy');
 
     // Upload the delivery schedule. Permission: upload trips.

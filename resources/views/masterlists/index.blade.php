@@ -169,6 +169,56 @@
                                     <input type="{{ $field['type'] }}" name="{{ $name }}" id="{{ $mode }}-{{ $name }}" @required($required)
                                            @if ($field['type'] === 'number') step="any" min="{{ $field['min'] ?? 0 }}" @isset($field['max']) max="{{ $field['max'] }}" @endisset @endif autocomplete="off" class="work-input">
                                 @endif
+                                @if ($mode === 'edit' && $name === 'contact_email' && in_array($type, ['truckers', 'internal-truckers'], true))
+                                    {{-- Pending invites of this company, as on the Users page. Filled and shown by masterlists.js for a row whose Edit button carries data-invites-url (create users). --}}
+                                    <section id="edit-account-invite" hidden class="mt-2"
+                                             data-copied="{{ __('Invite link copied.') }}" data-need-email="{{ __('Type an email address first.') }}"
+                                             data-loading="{{ __('Loading...') }}" data-empty="{{ __('No pending invites.') }}" data-load-error="{{ __('Unable to load the pending invites.') }}">
+                                        {{-- One press: invite the address in the box above. --}}
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p data-invite-quick-label class="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400" data-default="{{ __('The contact email is the default account owner of this company.') }}" data-prefix="{{ __('Account owner:') }}"></p>
+                                            <button type="button" data-invite-action="email" data-invite-quick class="shrink-0 rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60">{{ __('Send invite') }}</button>
+                                        </div>
+
+                                        <div class="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <h4 class="text-sm font-semibold text-gray-900 dark:text-white">{{ __('Pending invites') }}</h4>
+                                            <button type="button" data-invite-add class="rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">{{ __('Add email') }}</button>
+                                        </div>
+
+                                        {{-- Opened by Add email. No name on the box: it is sent by script, never saved with the company. --}}
+                                        <div data-invite-form hidden class="mt-3 space-y-2 rounded-xl border border-gray-200 p-3 dark:border-gray-600">
+                                            <p class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ __('Email address') }}</p>
+                                            <input type="email" data-invite-email aria-label="{{ __('Email address') }}" maxlength="255" autocomplete="off" placeholder="{{ __('name@example.com') }}" class="work-input">
+                                            <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('They sign in for this company only. A link works once and expires in :days days; inviting an address again replaces its link.', ['days' => \App\Models\Invitation::DAYS]) }}</p>
+                                            <div class="flex flex-wrap gap-2">
+                                                <button type="button" data-invite-action="email" class="rounded-full bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60">{{ __('Send invite') }}</button>
+                                                <button type="button" data-invite-action="link" class="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30">{{ __('Copy link') }}</button>
+                                                <button type="button" data-invite-close class="rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-300 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">{{ __('Cancel') }}</button>
+                                            </div>
+                                            <input type="text" readonly hidden data-invite-link aria-label="{{ __('Invite link') }}" class="work-input text-xs [&[hidden]]:hidden" onfocus="this.select()">
+                                        </div>
+
+                                        <p data-invite-status role="status" class="mt-2 text-xs text-gray-500 dark:text-gray-400"></p>
+                                        <ul data-invite-list class="mt-1 divide-y divide-gray-100 dark:divide-gray-700"></ul>
+
+                                        <template data-invite-row>
+                                            <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                                                <div class="min-w-0">
+                                                    <p data-field="email" class="break-all text-sm font-medium text-gray-900 dark:text-white"></p>
+                                                    <p data-field="details" class="text-xs text-gray-500 dark:text-gray-400"></p>
+                                                </div>
+                                                <div class="flex gap-2">
+                                                    <button type="button" data-pending-action="resend" class="rounded-full border border-gray-300 px-3 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30">{{ __('Resend') }}</button>
+                                                    <button type="button" data-pending-action="cancel" data-confirm-label="{{ __('Confirm cancel') }}" class="rounded-full border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 disabled:opacity-60 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/30">{{ __('Cancel invite') }}</button>
+                                                </div>
+                                            </li>
+                                        </template>
+
+                                        <a data-invite-accounts href="#" class="mt-2 inline-block text-xs font-medium text-indigo-700 underline underline-offset-4 dark:text-indigo-300">{{ __('Manage accounts') }}</a>
+                                        </div>
+                                    </section>
+                                @endif
                             </div>
                         @endforeach
 

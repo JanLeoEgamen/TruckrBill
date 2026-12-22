@@ -20,7 +20,7 @@ class TripCalendar
 
     public static function forUser(User $user): array
     {
-        $scope = $user->can('view trips') ? null : (int) ($user->trucker_id ?? 0);
+        $scope = \App\Support\CompanyScope::for($user, 'view trips');
         $asked = request()->query('month');
         $month = is_string($asked) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $asked)
             ? Carbon::createFromFormat('!Y-m', $asked)
@@ -31,7 +31,7 @@ class TripCalendar
 
         $rows = DB::table('trips')
             ->where('status', '!=', 'cancelled')
-            ->when($scope !== null, fn (Builder $query) => $query->where('trucker_id', $scope))
+            ->when($scope !== null, fn (Builder $query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $scope))
             ->whereBetween('delivery_date', [$start->toDateString(), $end->toDateString() . ' 23:59:59'])
             ->groupBy('delivery_date', 'status')
             ->selectRaw('delivery_date, status, count(*) as total')

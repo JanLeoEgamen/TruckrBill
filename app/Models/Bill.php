@@ -39,7 +39,7 @@ class Bill
         return self::query()->where('bills.id', $id)->first();
     }
 
-    public static function paginate(?int $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trips')->selectRaw('count(*)')->whereColumn('bill_id', 'bills.id'), 'trips_count')
@@ -100,7 +100,7 @@ class Bill
     }
 
     // status => how many bills sit there, among those the filters leave.
-    public static function countsByStatus(?int $truckerId, array $filters = []): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters = []): array
     {
         $query = DB::table('bills')->join('truckers', 'truckers.id', '=', 'bills.trucker_id');
 
@@ -112,10 +112,10 @@ class Bill
     }
 
     // Every filter but the status: search, trucker, and trips delivered inside the dates.
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'bills.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('bills.trucker_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_end', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_start', '<=', $date))

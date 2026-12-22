@@ -221,6 +221,18 @@
                             </x-settings.field>
                         </x-settings.section>
 
+                        <x-settings.section :title="__('Trucker accounts')"
+                            :description="__('An account can sign in for more than one trucking company (Master Data, Truckers, Accounts).')">
+                            <x-settings.field :label="__('An account with several companies sees')" for="company-mode" stacked
+                                :hint="__('One at a time: a Working for switch in the account menu, and every list is that company. Combined: trips, bills and incident reports of all its companies in the same lists. Drivers and crew are always kept for the company in use.')">
+                                <select name="company_mode" id="company-mode" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::COMPANY_MODES as $value => $label)
+                                        <option value="{{ $value }}" @selected($value === $companyMode)>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+                        </x-settings.section>
+
                         <x-settings.section :title="__('Own trucks')"
                             :description="__('Trucks of a trucker marked Internal. Their driver and crew are paid from Master Data, Salary matrix.')">
                             <x-settings.field :label="__('After a trip is closed')" for="internal-after-close" stacked

@@ -113,9 +113,10 @@ class MasterlistController extends Controller implements HasMiddleware
         $user = $request->user();
         $canEdit = $this->canEdit($user);
         $canLink = in_array($type, ['truckers', 'internal-truckers'], true) && $user->can('edit users');
+        $canInvite = $canLink && $user->can('create users');
         $history = Masterlist::definition($type)['history'] ?? false;
 
-        return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink, $history) {
+        return DataTables::collection($rows)->addColumn('action', function (object $row) use ($type, $canEdit, $canLink, $canInvite, $history) {
             // `align-middle`: a link and a button sit at different heights on one line without it.
             $button = 'mx-0.5 inline-block align-middle rounded-full border px-3 py-1.5 font-medium transition focus:outline-none focus:ring-2 ';
             $edit = $button . 'border-gray-300 text-indigo-600 hover:bg-indigo-50 focus:ring-indigo-300 dark:border-gray-500 dark:text-indigo-400 dark:hover:bg-indigo-900/30';
@@ -132,8 +133,16 @@ class MasterlistController extends Controller implements HasMiddleware
             }
 
             if ($canEdit) {
+                // A company's Edit drawer also holds its account invite, for whoever may create users.
+                $invite = $canInvite
+                    ? ' data-accounts-url="' . e(route('truckers.accounts', $row->id)) . '"'
+                        . ' data-invite-url="' . e(route('truckers.accounts.invite', $row->id)) . '"'
+                        . ' data-invite-link-url="' . e(route('truckers.accounts.invite-link', $row->id)) . '"'
+                        . ' data-invites-url="' . e(route('truckers.accounts.invites', $row->id)) . '"'
+                    : '';
+
                 $html .= '<button type="button" data-row-action="edit" data-edit-url="' . e(route($type . '.edit', $row->id)) . '"'
-                    . ' data-update-url="' . e(route($type . '.update', $row->id)) . '" class="' . $edit . '">' . e(__('Edit')) . '</button>';
+                    . ' data-update-url="' . e(route($type . '.update', $row->id)) . '"' . $invite . ' class="' . $edit . '">' . e(__('Edit')) . '</button>';
             }
 
             // Where a row is one of several dates of a price, Delete is beside each date in History.

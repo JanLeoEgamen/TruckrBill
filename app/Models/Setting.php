@@ -84,6 +84,15 @@ class Setting
     // them before. 0 = no wait.
     public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
 
+    // How an account that signs in for several trucking companies sees them: one at a time (it switches in the account
+    // menu) or every company together in the same lists. See App\Support\CompanyScope.
+    public const COMPANY_MODE = 'trucker.company_mode';
+
+    public const COMPANY_MODES = [
+        'switch' => 'One company at a time (the account switches in its menu)',
+        'combined' => 'All its companies combined',
+    ];
+
     // What happens to the driver and crew pay of our own trucks once a trip is closed.
     public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
 
@@ -147,6 +156,7 @@ class Setting
         self::BILLING_TO_DAY => '7',
         self::BILLING_INCLUDE_OLDER => '1',
         self::INCIDENT_CONTEST_DAYS => '5',
+        self::COMPANY_MODE => 'switch',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
         self::INTERNAL_PAY_WEEKDAY => '1',
@@ -372,6 +382,13 @@ class Setting
         $days = self::get(self::INCIDENT_CONTEST_DAYS);
 
         return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
+    }
+
+    public static function companyMode(): string
+    {
+        $mode = (string) self::get(self::COMPANY_MODE);
+
+        return isset(self::COMPANY_MODES[$mode]) ? $mode : 'switch';
     }
 
     public static function internalAfterClose(): string

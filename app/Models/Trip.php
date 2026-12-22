@@ -146,7 +146,7 @@ class Trip
     }
 
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
-    public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, array $filters): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
@@ -158,7 +158,7 @@ class Trip
     }
 
     // status => how many trips match the other filters, for the numbers on the status chips.
-    public static function countsByStatus(?int $truckerId, array $filters): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters): array
     {
         $query = DB::table('trips')
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
@@ -172,10 +172,10 @@ class Trip
     }
 
     // Every filter but the status: search, delivery dates, depot, trucker, "no rate".
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trips.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'trips.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('trips.trucker_id', $id))
             ->when($filters['depot'] ?? null, fn (Builder $q, $id) => $q->where('trips.depot_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '>=', $date))
@@ -268,7 +268,7 @@ class Trip
 
     // The Pending trips that match the list's filters but are not on the page: their ids (and rates,
     // for the total in the question), so what is confirmed is exactly what was counted.
-    public static function otherPending(?int $truckerId, array $filters, array $shown): Collection
+    public static function otherPending(int|array|null $truckerId, array $filters, array $shown): Collection
     {
         $query = DB::table('trips')
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
@@ -284,12 +284,12 @@ class Trip
 
     // Confirm many at once; returns how many were. ONE update that re-checks the status itself, so it
     // is safe against a second click without locking first. $truckerId narrows as in paginate().
-    public static function confirmMany(array $ids, ?int $truckerId, int $userId): int
+    public static function confirmMany(array $ids, int|array|null $truckerId, int $userId): int
     {
         return DB::table('trips')
             ->whereIn('id', $ids)
             ->where('status', 'pending')
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'trucker_id', $truckerId))
             ->update(['status' => 'confirmed', 'confirmed_by' => $userId, 'confirmed_at' => now(), 'reason' => null, 'updated_at' => now()]);
     }
 

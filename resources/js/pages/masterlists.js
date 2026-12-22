@@ -249,6 +249,205 @@ const start = ({ signal } = {}) => {
         emit('open-drawer', createForm.dataset.drawer);
     });
 
+    // The invites of a trucker's Edit drawer, as on the Users page: this company's pending invites with
+    // Resend / Cancel invite (the Users page's own routes), and Add email to invite another address. The
+    // panel is in the view; the row's Edit button says where to ask and post (and is there only with create users).
+    const invitePanel = editForm.querySelector('#edit-account-invite');
+    let inviteUrls = null;
+    let inviteRequest = 0;
+
+    const invite = (selector) => invitePanel.querySelector(selector);
+
+    const loadInvites = async () => {
+        const request = ++inviteRequest;
+        const status = invite('[data-invite-status]');
+        const list = invite('[data-invite-list]');
+
+        status.textContent = invitePanel.dataset.loading;
+
+        const { ok, payload } = await send(inviteUrls.list, {});
+
+        // Only the answer of the row opened last is drawn.
+        if (request !== inviteRequest) {
+            return;
+        }
+
+        if (!ok) {
+            list.replaceChildren();
+            status.textContent = invitePanel.dataset.loadError;
+
+            return;
+        }
+
+        list.replaceChildren(...payload.invitations.map((entry) => {
+            const row = invite('[data-invite-row]').content.firstElementChild.cloneNode(true);
+
+            row.querySelector('[data-field="email"]').textContent = entry.email;
+            row.querySelector('[data-field="details"]').textContent = entry.details;
+            row.querySelectorAll('[data-pending-action]').forEach((button) => {
+                const url = button.dataset.pendingAction === 'resend' ? entry.resend_url : entry.cancel_url;
+
+                if (url) {
+                    button.dataset.url = url;
+                } else {
+                    button.remove();
+                }
+            });
+
+            return row;
+        }));
+        status.textContent = payload.invitations.length ? '' : invitePanel.dataset.empty;
+    };
+
+    // Starts the panel for the row just opened.
+    const openInvites = (urls) => {
+        inviteUrls = urls;
+        invitePanel.hidden = !urls;
+
+        if (!urls) {
+            return;
+        }
+
+        invite('[data-invite-form]').hidden = true;
+        invite('[data-invite-link]').hidden = true;
+        invite('[data-invite-accounts]').href = urls.accounts;
+        loadInvites();
+    };
+
+    if (invitePanel) {
+        const form = invite('[data-invite-form]');
+        const emailBox = invite('[data-invite-email]');
+        // The quick button says whom it invites, as the address is typed.
+        const quickLabel = invite('[data-invite-quick-label]');
+        const showQuick = () => {
+            const typed = editForm.elements.contact_email.value.trim();
+
+            quickLabel.textContent = typed === '' ? quickLabel.dataset.default : quickLabel.dataset.prefix + ' ' + typed;
+        };
+
+        editForm.elements.contact_email.addEventListener('input', showQuick);
+        editForm.elements.contact_email.addEventListener('change', showQuick);
+        const token = () => editForm.querySelector('input[name="_token"]').value;
+
+        // A person typing an address and pressing Enter would save the whole company form.
+        emailBox.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                invite('[data-invite-action="email"]').click();
+            }
+        });
+
+        invitePanel.addEventListener('click', async (event) => {
+            const target = event.target;
+
+            if (target.closest('[data-invite-add]')) {
+                form.hidden = false;
+                emailBox.value = emailBox.value || editForm.elements.contact_email.value.trim();
+                emailBox.focus();
+
+                return;
+            }
+
+            if (target.closest('[data-invite-close]')) {
+                form.hidden = true;
+
+                return;
+            }
+
+            // A pending row: Resend, or Cancel invite (a second click confirms).
+            const pending = target.closest('[data-pending-action]');
+
+            if (pending && !pending.disabled && inviteUrls) {
+                const cancel = pending.dataset.pendingAction === 'cancel';
+
+                if (cancel && !pending.dataset.armed) {
+                    pending.dataset.armed = '1';
+                    pending.textContent = pending.dataset.confirmLabel;
+
+                    return;
+                }
+
+                const body = new FormData();
+
+                body.set('_token', token());
+                body.set('_method', cancel ? 'DELETE' : 'POST');
+                pending.disabled = true;
+
+                const { ok, payload } = await send(pending.dataset.url, { method: 'POST', body });
+
+                // Reload either way (a refusal usually means the list is out of date); say so afterwards.
+                await loadInvites();
+                showToast(payload.message ?? 'The request could not be sent.', ok ? 'success' : 'error');
+
+                return;
+            }
+
+            // The Add email form: Send invite (email) or Copy link (nothing is emailed).
+            const action = target.closest('[data-invite-action]');
+
+            if (!action || action.disabled || !inviteUrls) {
+                return;
+            }
+
+            // The quick button invites the Contact email above; the form below takes any address.
+            const quick = action.hasAttribute('data-invite-quick');
+            const email = (quick ? editForm.elements.contact_email : emailBox).value.trim();
+
+            if (email === '') {
+                showToast(invitePanel.dataset.needEmail, 'error');
+                (quick ? editForm.elements.contact_email : emailBox).focus();
+
+                return;
+            }
+
+            const body = new FormData();
+            const link = action.dataset.inviteAction === 'link';
+
+            body.set('email', email);
+            body.set('_token', token());
+            action.disabled = true;
+
+            const { ok, payload } = await send(link ? inviteUrls.link : inviteUrls.email, { method: 'POST', body });
+
+            action.disabled = false;
+
+            if (!ok) {
+                const first = payload.errors ? Object.values(payload.errors).flat()[0] : null;
+
+                showToast(first ?? payload.message ?? 'The invite could not be made.', 'error');
+
+                return;
+            }
+
+            loadInvites();
+
+            if (!link) {
+                if (!quick) {
+                    emailBox.value = '';
+                    form.hidden = true;
+                }
+
+                showToast(payload.message);
+
+                return;
+            }
+
+            // Shown too, so it can be copied by hand where the browser refuses the clipboard.
+            const box = invite('[data-invite-link]');
+
+            box.value = payload.link;
+            box.hidden = false;
+            box.select();
+
+            try {
+                await navigator.clipboard.writeText(payload.link);
+                showToast(invitePanel.dataset.copied);
+            } catch (error) {
+                showToast(payload.message);
+            }
+        });
+    }
+
     // Row buttons are drawn by DataTables, so they are handled on the table itself; the dates in the
     // History drawer have the same two.
     const rowAction = async (event) => {
@@ -286,6 +485,13 @@ const start = ({ signal } = {}) => {
                 field.value = payload[field.name] ?? '';
                 field.dispatchEvent(new Event('change', { bubbles: true }));
             }
+        }
+
+        // Truckers: pending invites under Contact email, only for a row that came with its addresses.
+        if (invitePanel) {
+            openInvites(button.dataset.invitesUrl
+                ? { list: button.dataset.invitesUrl, email: button.dataset.inviteUrl, link: button.dataset.inviteLinkUrl, accounts: button.dataset.accountsUrl }
+                : null);
         }
 
         showErrors(errorsOf(editForm), {});

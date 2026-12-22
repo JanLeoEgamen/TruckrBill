@@ -46,6 +46,7 @@ class SettingController extends Controller implements HasMiddleware
                 'include_older' => Setting::billingIncludesOlder(),
                 'contest_days' => Setting::incidentContestDays(),
             ],
+            'companyMode' => Setting::companyMode(),
             // Our own trucks: what happens to their pay.
             'internal' => [
                 'after_close' => Setting::internalAfterClose(),
@@ -103,6 +104,8 @@ class SettingController extends Controller implements HasMiddleware
             'bill_include_older' => ['sometimes', 'boolean'],
             // Days the company can contest the approved charges of an incident report.
             'incident_contest_days' => ['sometimes', 'required', 'integer', 'between:0,30'],
+            // How an account of several companies sees them.
+            'company_mode' => ['sometimes', 'required', Rule::in(array_keys(Setting::COMPANY_MODES))],
             // Our own trucks.
             'internal_after_close' => ['sometimes', 'required', Rule::in(array_keys(Setting::AFTER_CLOSE_CHOICES))],
             // The pay period of the pay summary.
@@ -226,6 +229,7 @@ class SettingController extends Controller implements HasMiddleware
                 'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
                 'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
                 'incident_contest_days' => Setting::INCIDENT_CONTEST_DAYS,
+                'company_mode' => Setting::COMPANY_MODE,
                 'internal_after_close' => Setting::INTERNAL_AFTER_CLOSE,
                 'internal_pay_period' => Setting::INTERNAL_PAY_PERIOD,
                 'internal_pay_weekday' => Setting::INTERNAL_PAY_WEEKDAY,

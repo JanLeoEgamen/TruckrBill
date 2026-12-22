@@ -99,7 +99,7 @@ class IncidentController extends Controller implements HasMiddleware
             'contestUntil' => $held->where('apply_after', '>', now()->toDateTimeString())->max('apply_after'),
             'photos' => Incident::photos($incident),
             // The trip may have moved to another company since: then this account cannot open it.
-            'canOpenTrip' => $user->canAny(['view trips', 'confirm trips']) && ($scope === null || (int) $incident->trip_trucker_id === $scope),
+            'canOpenTrip' => $user->canAny(['view trips', 'confirm trips']) && ($scope === null || \App\Support\CompanyScope::allows($scope, (int) $incident->trip_trucker_id)),
         ]);
     }
 
@@ -131,7 +131,7 @@ class IncidentController extends Controller implements HasMiddleware
         try {
             // The trip is locked so that it cannot be given to another truck while the report is written.
             Trip::change((int) $id, Incident::TRIP_STATUSES, function (object $locked) use ($input, $glAccountId, $photos, $scope, $user, &$incidentId) {
-                if ($scope !== null && (int) $locked->trucker_id !== $scope) {
+                if (! \App\Support\CompanyScope::allows($scope, (int) $locked->trucker_id)) {
                     throw new RuleViolation('This trip is no longer yours.');
                 }
 
@@ -280,7 +280,7 @@ class IncidentController extends Controller implements HasMiddleware
         $user = $request->user();
 
         // Only the company the report is against, never staff acting for it.
-        abort_unless($user->trucker_id !== null && (int) $user->trucker_id === (int) $incident->trucker_id, 403);
+        abort_unless(\App\Support\CompanyScope::owns($user, (int) $incident->trucker_id), 403);
 
         $input = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],

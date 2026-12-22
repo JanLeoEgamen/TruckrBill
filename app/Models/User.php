@@ -25,6 +25,9 @@ class User extends Authenticatable
 
     protected const PIVOT = 'model_has_roles';
 
+    // companies(), read once per request (the account menu draws twice a page).
+    protected ?Collection $companiesCache = null;
+
     protected $table = self::TABLE;
 
     // Insertable and updatable columns.
@@ -153,6 +156,14 @@ class User extends Authenticatable
             ->where('id', $userId)
             ->whereNull('deleted_at')
             ->exists();
+    }
+
+    // The trucking companies this account may work for, by name; empty for staff. `trucker_id` is the active one.
+    public function companies(): Collection
+    {
+        return $this->companiesCache ??= $this->trucker_id === null
+            ? collect()
+            : TruckerUser::companiesOf((int) $this->id, (int) $this->trucker_id);
     }
 
     // Which of these (lowercase) addresses already belong to an account. Deleted ones count:

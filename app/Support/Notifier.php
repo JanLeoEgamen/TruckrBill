@@ -84,7 +84,8 @@ class Notifier
         $to = $data['to'];
 
         $addressed = match (true) {
-            isset($to['trucker_id']) => User::query()->where('trucker_id', $to['trucker_id'])->pluck('id'),
+            // Every account of the company, also one that has another company active right now.
+            isset($to['trucker_id']) => \App\Models\TruckerUser::ids((int) $to['trucker_id']),
             isset($to['user_id']) => User::query()->where('id', $to['user_id'])->pluck('id'),
             default => User::permission($to['permission'])->pluck('id'),
         };

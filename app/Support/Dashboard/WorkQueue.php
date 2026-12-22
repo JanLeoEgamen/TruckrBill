@@ -20,8 +20,8 @@ class WorkQueue
 
     public static function forUser(User $user): ?array
     {
-        $tripScope = $user->can('view trips') ? null : (int) ($user->trucker_id ?? 0);
-        $billScope = $user->can('view bills') ? null : (int) ($user->trucker_id ?? 0);
+        $tripScope = \App\Support\CompanyScope::for($user, 'view trips');
+        $billScope = \App\Support\CompanyScope::for($user, 'view bills');
 
         // Someone with every permission is not the trucker: do not list the trucker's side for them.
         $isTrucker = $user->trucker_id !== null;
@@ -63,7 +63,7 @@ class WorkQueue
         }
 
         if ($user->can('resolve incidents')) {
-            $scope = $user->can('view incidents') ? null : (int) ($user->trucker_id ?? 0);
+            $scope = \App\Support\CompanyScope::for($user, 'view incidents');
 
             foreach (self::counts('incidents', ['open'], $scope) as $status => $count) {
                 $lines[] = ['group' => 'Incidents', 'status' => $status, 'label' => 'Open', 'count' => $count, 'url' => route('incidents.index', ['status' => $status])];
@@ -84,8 +84,8 @@ class WorkQueue
         $line = fn (string $status, string $label, int $count) => ['group' => 'Incidents', 'status' => $status, 'label' => $label, 'count' => $count, 'url' => $url($status)];
 
         if ($user->can('approve incident charges')) {
-            $scope = $user->can('view incidents') ? null : (int) ($user->trucker_id ?? 0);
-            $incidents = fn () => DB::table('incidents')->when($scope !== null, fn ($q) => $q->where('incidents.trucker_id', $scope));
+            $scope = \App\Support\CompanyScope::for($user, 'view incidents');
+            $incidents = fn () => DB::table('incidents')->when($scope !== null, fn ($q) => \App\Support\CompanyScope::apply($q, 'incidents.trucker_id', $scope));
             $minePresent = fn ($q, string $approval) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
                 ->where('bill_charges.approval', $approval)->where('bill_charges.user_id', $user->id);
 
@@ -105,7 +105,7 @@ class WorkQueue
 
         // A company account only: the one who holds the permission and belongs to a company.
         if ($user->can('contest incidents') && $user->trucker_id !== null) {
-            $open = DB::table('incidents')->where('incidents.trucker_id', (int) $user->trucker_id)
+            $open = DB::table('incidents')->whereIn('incidents.trucker_id', \App\Support\CompanyScope::ids($user))
                 ->whereExists(fn ($q) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
                     ->where('bill_charges.approval', 'approved')->whereNull('bill_charges.bill_id')->where('bill_charges.apply_after', '>', now()))
                 ->whereNotExists(fn ($q) => $q->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id'))
@@ -117,11 +117,11 @@ class WorkQueue
         return $lines;
     }
 
-    private static function counts(string $table, array $statuses, ?int $truckerId): array
+    private static function counts(string $table, array $statuses, int|array|null $truckerId): array
     {
         return DB::table($table)
             ->whereIn('status', $statuses)
-            ->when($truckerId !== null, fn ($query) => $query->where('trucker_id', $truckerId))
+            ->when($truckerId !== null, fn ($query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $truckerId))
             ->groupBy('status')
             ->selectRaw('status, count(*) as total')
             ->pluck('total', 'status')

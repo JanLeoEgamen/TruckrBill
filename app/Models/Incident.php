@@ -56,7 +56,7 @@ class Incident
     }
 
     // One page, newest first. $truckerId narrows to one company (a trucker account); null = everyone.
-    public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, array $filters): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => match ($status) {
@@ -74,7 +74,7 @@ class Incident
     }
 
     // status => how many match the other filters, for the numbers on the status chips.
-    public static function countsByStatus(?int $truckerId, array $filters): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters): array
     {
         $query = DB::table('incidents')
             ->join('trucks', 'trucks.id', '=', 'incidents.truck_id')
@@ -87,10 +87,10 @@ class Incident
             ->all();
     }
 
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('incidents.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'incidents.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('incidents.trucker_id', $id))
             ->when($filters['type'] ?? null, fn (Builder $q, $type) => $q->where('incidents.type', $type))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('incidents.happened_at', '>=', $date))
@@ -104,11 +104,11 @@ class Incident
     }
 
     // The incidents of one trip, for its page.
-    public static function forTrip(int $tripId, ?int $truckerId): Collection
+    public static function forTrip(int $tripId, int|array|null $truckerId): Collection
     {
         return self::query()
             ->where('incidents.trip_id', $tripId)
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('incidents.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'incidents.trucker_id', $truckerId))
             ->orderByDesc('incidents.happened_at')
             ->get();
     }

@@ -121,9 +121,106 @@ class MasterlistTest extends TestCase
         $this->delete(route('truckers.accounts.destroy', [$this->truckerId, 1]))->assertForbidden();
         $this->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
 
+        $this->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
+        $this->getJson(route('truckers.accounts.invites', $this->truckerId))->assertForbidden();
+
         // Linking an account is not the same as being allowed to create one.
         $this->actingAs($this->userWith('view masterlists', 'edit users'))
             ->post(route('truckers.accounts.invite', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
+        $this->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'a@example.com'])->assertForbidden();
+        $this->getJson(route('truckers.accounts.invites', $this->truckerId))->assertForbidden();
+    }
+
+    // The Edit drawer's "Copy invite link": the same one-time link the email carries, for this company.
+    public function test_the_edit_drawer_can_hand_out_an_invite_link(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(BusinessRoleSeeder::class);
+
+        $response = $this->actingAs($this->superAdmin())
+            ->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'Link.Person@Truck.test'])
+            ->assertOk()
+            ->assertJsonPath('status', 'success');
+
+        // Nothing is emailed: the person copies the link and sends it themselves.
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+        $this->assertSame(1, DB::table('invitations')->where('email', 'link.person@truck.test')->where('trucker_id', $this->truckerId)->count());
+
+        parse_str(parse_url($response->json('link'), PHP_URL_QUERY), $query);
+        auth()->logout();
+
+        $this->post(route('register'), [
+            'invite_token' => $query['invite'], 'first_name' => 'Link', 'last_name' => 'Person',
+            'email' => 'link.person@truck.test', 'password' => 'Passw0rd!', 'password_confirmation' => 'Passw0rd!',
+        ])->assertSessionHasNoErrors();
+
+        $person = User::where('email', 'link.person@truck.test')->firstOrFail();
+        $this->assertTrue($person->hasRole(Role::TRUCKER));
+        $this->assertEquals($this->truckerId, $person->trucker_id);
+    }
+
+    public function test_an_invite_link_is_refused_for_an_address_with_an_account(): void
+    {
+        $this->seed(BusinessRoleSeeder::class);
+        User::factory()->create(['email' => 'taken@truck.test']);
+
+        $this->actingAs($this->superAdmin())
+            ->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'taken@truck.test'])
+            ->assertUnprocessable()->assertJsonPath('status', 'failed');
+        $this->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'nope'])->assertUnprocessable();
+
+        $this->assertSame(0, DB::table('invitations')->count());
+    }
+
+    // "Email invite" in the drawer asks for JSON and is answered with JSON, not a redirect.
+    public function test_the_edit_drawer_can_email_an_invite(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(BusinessRoleSeeder::class);
+
+        $this->actingAs($this->superAdmin())
+            ->postJson(route('truckers.accounts.invite', $this->truckerId), ['email' => 'mail.me@truck.test'])
+            ->assertOk()->assertJsonPath('status', 'success');
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\InvitationMail::class);
+
+        User::factory()->create(['email' => 'taken@truck.test']);
+        $this->postJson(route('truckers.accounts.invite', $this->truckerId), ['email' => 'taken@truck.test'])
+            ->assertUnprocessable()->assertJsonPath('status', 'failed');
+    }
+
+    // The drawer lists this company's pending invites only, with the Users page's Resend and Cancel addresses.
+    public function test_the_edit_drawer_lists_the_pending_invites_of_its_company(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->seed(BusinessRoleSeeder::class);
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Co', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($this->superAdmin());
+        $this->postJson(route('truckers.accounts.invite-link', $this->truckerId), ['email' => 'mine@truck.test'])->assertOk();
+        $this->postJson(route('truckers.accounts.invite-link', $other), ['email' => 'theirs@other.test'])->assertOk();
+
+        $list = $this->getJson(route('truckers.accounts.invites', $this->truckerId))->assertOk()->json('invitations');
+
+        $this->assertCount(1, $list);
+        $this->assertSame('mine@truck.test', $list[0]['email']);
+        $this->assertStringContainsString('Trucker', $list[0]['details']);
+        $this->assertNotNull($list[0]['resend_url']);
+        $this->assertNotNull($list[0]['cancel_url']);
+
+        $this->getJson(route('truckers.accounts.invites', 999999))->assertNotFound();
+    }
+
+    // Only someone who may create users is given the addresses the drawer posts to.
+    public function test_the_trucker_edit_button_carries_the_invite_addresses_only_for_who_may_invite(): void
+    {
+        $feed = fn () => $this->getJson(route('truckers.index'), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('data.0.action');
+
+        $this->actingAs($this->superAdmin());
+        $this->assertStringContainsString('data-invite-link-url', $feed());
+        $this->assertStringContainsString('data-invites-url', $feed());
+
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists', 'edit users'));
+        $this->assertStringNotContainsString('data-invite-link-url', $feed());
     }
 
     // The dropdown offers the addresses kept for the company, minus those that already have an account.
