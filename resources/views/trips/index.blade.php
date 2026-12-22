@@ -49,7 +49,7 @@
         ]);
         $applied = [];
         // Trips that can be ticked and confirmed together: those on this page, plus the other pages'.
-        $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->count() + $elsewhere->count() : 0;
+        $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->where('stops_count', '>', 0)->count() + $elsewhere->count() : 0;
 
         foreach ($words as $key => $text) {
             $applied[] = [$text, route('trips.index', \Illuminate\Support\Arr::except($query, $key))];
@@ -140,9 +140,9 @@
                     <ul data-stagger class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                         @foreach ($day as $trip)
                             {{-- The whole card opens the trip: the plate's link is stretched over it. --}}
-                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 dark:bg-gray-800" @if (! ($canPick && $trip->status === 'pending')) data-unpickable @endif>
+                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 dark:bg-gray-800" @if (! ($canPick && $trip->status === 'pending' && $trip->stops_count > 0)) data-unpickable @endif>
                                 <div class="flex items-center gap-3">
-                                    @if ($canPick && $trip->status === 'pending')
+                                    @if ($canPick && $trip->status === 'pending' && $trip->stops_count > 0)
                                         {{-- Outside the bulk form (a card has a form of its own): `form` ties the box to it. --}}
                                         <label data-pick-only class="relative z-10 -m-3 flex hidden shrink-0 cursor-pointer p-3">
                                             <input type="checkbox" name="trips[]" value="{{ $trip->id }}" form="bulk-confirm" data-pick data-rate="{{ $trip->rate }}"
@@ -173,12 +173,13 @@
                                             @endif
                                         @endif
                                     </div>
-                                    @if (($trip->status === 'pending' || \App\Models\Trip::awaitsConfirmation($trip)) && auth()->user()->can('confirm trips'))
+                                    @if ($trip->status === 'pending' && auth()->user()->can('confirm trips'))
                                         <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="relative z-10" data-browse-only
                                               data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $when->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : '₱' . number_format((float) $trip->rate, 2)]) }}"
                                               data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
                                             @csrf
-                                            <x-work.button>{{ __('Confirm') }}</x-work.button>
+                                            {{-- A trip with no stores cannot be confirmed (the server refuses it too). --}}
+                                            <x-work.button :disabled="$trip->stops_count < 1" :title="$trip->stops_count < 1 ? __('This trip has no stores yet.') : null">{{ __('Confirm') }}</x-work.button>
                                         </form>
                                     @else
                                         <svg data-browse-only class="h-5 w-5 self-center text-gray-400 transition duration-200 group-hover:translate-x-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>

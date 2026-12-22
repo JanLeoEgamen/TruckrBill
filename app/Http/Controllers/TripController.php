@@ -86,7 +86,8 @@ class TripController extends Controller implements HasMiddleware
 
         $counts = Trip::countsByStatus($scope, $filters);
         $canPick = $request->user()->can('confirm trips') && in_array($filters['status'], [null, 'pending'], true);
-        $shown = $canPick ? $trips->getCollection()->where('status', 'pending')->pluck('id')->all() : [];
+        // A trip with no stops cannot be confirmed, so it is not ticked either.
+        $shown = $canPick ? $trips->getCollection()->where('status', 'pending')->where('stops_count', '>', 0)->pluck('id')->all() : [];
 
         return view('trips.index', [
             'trips' => $trips,
@@ -165,29 +166,18 @@ class TripController extends Controller implements HasMiddleware
 
     public function confirm(Request $request, $id)
     {
-        $trip = $this->trip($request, (int) $id);
-        $late = false;
+        $this->trip($request, (int) $id);
 
-        // A trip the depot sent out before the trucker answered (Trip::awaitsConfirmation) can still be confirmed: the truck
-        // is already out, so the status stays and only who and when are kept. The tag goes away, the flag stays as history.
-        return $this->attempt((int) $id, ['pending', 'dispatched', 'closed'], function (object $locked) use ($request, $id, &$late) {
-            if ($locked->status !== 'pending') {
-                if (! Trip::awaitsConfirmation($locked)) {
-                    throw new RuleViolation('This trip has moved on. Reload the page to see where it is now.');
-                }
-
-                $late = true;
-                Trip::update((int) $id, ['confirmed_by' => $request->user()->id, 'confirmed_at' => now()]);
-
-                return;
+        // Only a Pending trip can be confirmed. One the depot sent out before the trucker answered stays tagged
+        // "Not confirmed by trucker" (Trip::awaitsConfirmation): the truck is already out, so there is nothing left to confirm.
+        return $this->attempt((int) $id, ['pending'], function (object $locked) use ($request, $id) {
+            // Checked under the row lock, with the status: a trip with no stores has nothing to drive.
+            if (! DB::table('trip_stops')->where('trip_id', $locked->id)->exists()) {
+                throw new RuleViolation('This trip has no stores yet, so it cannot be confirmed.');
             }
 
             Trip::update((int) $id, ['status' => 'confirmed', 'confirmed_by' => $request->user()->id, 'confirmed_at' => now(), 'reason' => null]);
-        }, 'Trip confirmed.', function () use ($trip, &$late) {
-            if ($late) {
-                $this->tellStaff($trip, 'trip_confirmed_late', 'confirmed a trip after it was dispatched', 'Confirmed after dispatch');
-            }
-        }, fn () => $this->toTrips($request));
+        }, 'Trip confirmed.', null, fn () => $this->toTrips($request));
     }
 
     // The trips ticked on the list, in one press. One that is not Pending any more (or belongs to

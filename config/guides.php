@@ -52,7 +52,7 @@ return [
         'steps' => [
             ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
             ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it or decline it. If you want another rate, ask for it: the trip goes on and Logistics answers when it is billed.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
-            ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
+            ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected. A trip with no stores yet cannot be confirmed, so it is left out.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
             ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
             ['Add just one trip', 'Add trip is for a single truck on a single day: pick the date, depot and truck, then type the store codes.', 'Add trip', ['form', 'Add trip', null, ['Truck|ABC 1234', 'Stores|10000675'], 'Trip added'], 'upload trips'],
         ],

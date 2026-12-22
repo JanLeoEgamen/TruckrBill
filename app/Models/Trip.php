@@ -365,10 +365,18 @@ class Trip
 
         return self::filtered($query, $truckerId, $filters)
             ->where('trips.status', 'pending')
+            ->whereExists(self::hasStops())
             ->whereNotIn('trips.id', $shown)
             ->orderByDesc('trips.delivery_date')
             ->limit(self::CONFIRM_MAX - count($shown))
             ->get(['trips.id', 'trips.rate']);
+    }
+
+    // A trip with no stops has nothing to drive, so it cannot be confirmed. The correlated "has at least one stop" check
+    // for whereExists(); $tripId is the trips.id column of the outer query.
+    public static function hasStops(string $tripId = 'trips.id'): \Closure
+    {
+        return fn ($q) => $q->selectRaw('1')->from('trip_stops')->whereColumn('trip_stops.trip_id', $tripId);
     }
 
     // Confirm many at once; returns how many were. ONE update that re-checks the status itself, so it
@@ -378,6 +386,7 @@ class Trip
         return DB::table('trips')
             ->whereIn('id', $ids)
             ->where('status', 'pending')
+            ->whereExists(self::hasStops())
             ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'trucker_id', $truckerId))
             ->update(['status' => 'confirmed', 'confirmed_by' => $userId, 'confirmed_at' => now(), 'reason' => null, 'updated_at' => now()]);
     }

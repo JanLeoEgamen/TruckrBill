@@ -411,9 +411,29 @@ class TripTest extends TestCase
             DB::table('trip_declines')->get(['trip_id', 'trucker_id', 'reason'])->map(fn ($row) => (array) $row)->all());
     }
 
+    public function test_a_trip_with_no_stores_cannot_be_confirmed(): void
+    {
+        $empty = $this->trip();
+        $full = $this->trip(['delivery_date' => '2026-12-05']);
+        $this->withOneStop($full);
+        $this->actingAs($this->userWith('view trips', 'confirm trips'));
+
+        // The page draws the button off, and the server refuses it anyway (a hidden button is not the check).
+        $this->get(route('trips.show', $empty))->assertOk()->assertSee('This trip has no stores yet.');
+        $this->post(route('trips.confirm', $empty))->assertSessionHasErrors('trip');
+        $this->assertSame('pending', DB::table('trips')->where('id', $empty)->value('status'));
+
+        // In bulk the empty one is left out and the other goes through; it is not offered for ticking either.
+        $this->get(route('trips.index'))->assertOk()->assertSee('Select all (1)');
+        $this->post(route('trips.confirm-many'), ['trips' => [$empty, $full]])->assertSessionHas('success');
+        $this->assertSame('pending', DB::table('trips')->where('id', $empty)->value('status'));
+        $this->assertSame('confirmed', DB::table('trips')->where('id', $full)->value('status'));
+    }
+
     public function test_a_rate_request_is_a_note_that_does_not_stop_the_trip(): void
     {
         $tripId = $this->trip();
+        $this->withOneStop($tripId);
         $before = DB::table('trips')->value('rate');
         $staff = $this->userWith('view trips', 'confirm trips', 'manage trips', 'view rates');
 
@@ -469,6 +489,7 @@ class TripTest extends TestCase
     public function test_what_the_trucker_owes_floats_in_an_action_bar_with_its_dialogs_outside_it(): void
     {
         $tripId = $this->trip();
+        $this->withOneStop($tripId);
         $staff = $this->userWith('view trips', 'confirm trips', 'view rates');
 
         $html = $this->actingAs($staff)->get(route('trips.show', $tripId))->assertOk()
@@ -577,31 +598,24 @@ class TripTest extends TestCase
         $this->assertTrue(DB::table('user_notifications')->where('user_id', $account->id)->where('type', 'trip_dispatched_unconfirmed')->exists());
     }
 
-    public function test_the_trucker_can_still_confirm_a_trip_that_was_dispatched_without_it(): void
+    public function test_the_trucker_cannot_confirm_a_trip_that_was_dispatched_without_it(): void
     {
         $tripId = $this->trip(['status' => 'dispatched', 'dispatched_unconfirmed' => true]);
         $account = $this->userWith('view trips', 'confirm trips');
         $account->forceFill(['trucker_id' => $this->truckerId])->save();
-        $staff = $this->userWith('view trips', 'manage trips');
 
-        // The trucker is asked, on the trip and in the list; the truck is already out, so there is no decline or new rate.
+        // The tag shows, but there is no Confirm button or bar: the truck is already out.
         $this->actingAs($account)->get(route('trips.show', $tripId))
-            ->assertOk()->assertSee('Not confirmed by trucker')->assertSee('Confirm trip')->assertDontSee('Decline this trip');
-        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker');
+            ->assertOk()->assertSee('Not confirmed by trucker')->assertDontSee('Confirm this trip')->assertDontSee(route('trips.confirm', $tripId), false)->assertDontSee('Decline this trip');
+        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker')->assertDontSee(route('trips.confirm', $tripId), false);
 
-        $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
-
-        // The status stays (it is on the road); who and when are kept, the tag goes and the flag stays as history.
+        // A posted confirm is refused and nothing is kept.
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasErrors('trip');
         $trip = DB::table('trips')->where('id', $tripId)->first();
         $this->assertSame('dispatched', $trip->status);
-        $this->assertNotNull($trip->confirmed_at);
-        $this->assertSame($account->id, (int) $trip->confirmed_by);
+        $this->assertNull($trip->confirmed_at);
+        $this->assertNull($trip->confirmed_by);
         $this->assertTrue((bool) $trip->dispatched_unconfirmed);
-        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('Not confirmed by trucker')->assertSee('confirmed');
-        $this->assertTrue(DB::table('user_notifications')->where('user_id', $staff->id)->where('type', 'trip_confirmed_late')->exists());
-
-        // A second press changes nothing: it is not waiting for the trucker any more.
-        $this->post(route('trips.confirm', $tripId))->assertSessionHasErrors('trip');
     }
 
     public function test_a_trip_that_was_dispatched_the_usual_way_cannot_be_confirmed_again(): void
@@ -711,6 +725,7 @@ class TripTest extends TestCase
     public function test_the_message_after_an_action_offers_the_next_page_only_to_who_may_open_it(): void
     {
         $tripId = $this->trip();
+        $this->withOneStop($tripId);
         $this->actingAs($this->userWith('view trips', 'confirm trips'));
 
         $this->from(route('trips.show', $tripId))->post(route('trips.confirm', $tripId))
@@ -970,6 +985,7 @@ class TripTest extends TestCase
         $second = $this->trip(['delivery_date' => '2026-12-05', 'rate' => null]);
         $declined = $this->trip(['delivery_date' => '2026-12-06', 'status' => 'declined']);
         $untouched = $this->trip(['delivery_date' => '2026-12-07']);
+        array_map(fn (int $id) => $this->withOneStop($id), [$first, $second, $untouched]);
         $user = $this->userWith('view trips', 'confirm trips');
         $this->actingAs($user);
 
@@ -991,6 +1007,7 @@ class TripTest extends TestCase
         $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
         $own = $this->trip();
         $theirs = $this->trip(['trucker_id' => $other]);
+        array_map(fn (int $id) => $this->withOneStop($id), [$own, $theirs]);
         $account = $this->userWith('confirm trips');
         $account->forceFill(['trucker_id' => $this->truckerId])->save();
 
@@ -1003,11 +1020,11 @@ class TripTest extends TestCase
     public function test_select_all_reaches_pending_trips_on_other_pages(): void
     {
         foreach (range(1, 25) as $day) {
-            $this->trip(['delivery_date' => sprintf('2026-11-%02d', $day)]);
+            $this->withOneStop($this->trip(['delivery_date' => sprintf('2026-11-%02d', $day)]));
         }
 
         $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
-        $this->trip(['trucker_id' => $other]);
+        $this->withOneStop($this->trip(['trucker_id' => $other]));
         $account = $this->userWith('confirm trips');
         $account->forceFill(['trucker_id' => $this->truckerId])->save();
         $this->actingAs($account);
