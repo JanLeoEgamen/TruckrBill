@@ -237,7 +237,7 @@ class InternalTruckingTest extends TestCase
     {
         ScheduleImport::create(array_map(fn (string $code) => [
             'line' => 2, 'delivery_date' => '2026-12-04', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'call_time' => '',
-            'group_number' => '', 'total_boxes' => '', 'pcs' => '', 'store_code' => $code, 'store_name' => '', 'store_address' => '',
+            'trip_number' => '', 'total_boxes' => '', 'pcs' => '', 'store_code' => $code, 'store_name' => '', 'store_address' => '',
             'location' => '', 'driver' => '', 'helper' => $helper,
         ], $stores));
 

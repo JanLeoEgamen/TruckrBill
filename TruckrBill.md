@@ -440,13 +440,15 @@ EXCEPTIONS
 | SCH-02 | Uploading shall create a **preview** that saves nothing, keyed by a random token and visible only to the uploader, kept for one hour. | M |
 | SCH-03 | The system shall check every row (date, depot, truck, store) and show each problem against its row. | M |
 | SCH-04 | Repeated rows of one store shall be treated as **one stop**, not an error. | M |
-| SCH-05 | The user shall be able to correct the five editable columns (date, depot, plate, group number, store code) in the preview, and copies of one stop shall be corrected together. The check shall run again after each edit. | M |
+| SCH-05 | The user shall be able to correct the five editable columns (date, depot, plate, trip number, store code) in the preview, and copies of one stop shall be corrected together. The check shall run again after each edit. | M |
 | SCH-06 | Submitting shall re-check and then save every trip, or nothing if any row has a problem. | M |
 | SCH-07 | The system shall price each trip by BR-01 to BR-03, setting the trip's own truck type. | M |
 | SCH-08 | A trip on an outside trucker's truck shall be *Pending* and the trucker shall be told; a trip on an Internal trucker's truck shall be *Confirmed* and priced from the salary matrix (BR-09). | M |
 | SCH-09 | A user shall be able to save a checked file as a **draft** (up to 20 per person, each up to 2,000 rows), reopen it later (it is re-checked on opening) and delete it; a draft is used up when submitted. Drafts are private to their owner. | S |
-| SCH-10 | A user with `upload trips` shall be able to add a **single trip by hand** (date, depot, truck, store codes, optional call time, group number, boxes, pieces, helper), which shall pass through the same checks and pricing as an upload. | M |
+| SCH-10 | A user with `upload trips` shall be able to add a **single trip by hand** (date, depot, truck, store codes, optional call time, trip number, boxes, pieces, helper), which shall pass through the same checks and pricing as an upload. | M |
 | SCH-11 | A store listed on a stop that is not found shall be reported, not guessed. | M |
+| SCH-13 | A truck's trips of one day shall be numbered by **trip number**: empty or 1 is the first trip, 2 the second, 3 the third; rows with the same truck, day and trip number are the stops of ONE trip. A trip added by hand without a number takes the truck's next free one. | M |
+| SCH-14 | A trip that is a copy of another (same depot, truck and day with the very same stores, whatever its trip number) shall be refused, in a file and by hand. | M |
 | SCH-12 | An upload shall not be able to bypass a rule a CSV could not (editing and drafts grant nothing more than a fresh upload). | M |
 
 ### 4.6 Trip lifecycle (TRP)
@@ -787,7 +789,7 @@ rates 1-* rate_histories                           audit_logs (copies of user na
 
 | Entity | Key attributes | Notes |
 |---|---|---|
-| **Trip** | delivery date, depot, truck, **own truck type**, trucker, driver, helper, call time, group number, boxes, pieces, rate (null = no rate), rate locked, status, share token, who/when confirmed, dispatched, closed, signature, bill, internal flag and pay fields | One truck, one day, many stops |
+| **Trip** | delivery date, depot, truck, **own truck type**, trucker, driver, helper, call time, trip number, boxes, pieces, rate (null = no rate), rate locked, status, share token, who/when confirmed, dispatched, closed, signature, bill, internal flag and pay fields | One truck, one day, many stops |
 | **Trip stop** | trip (null = waiting), store, depot, delivery date, rate, result (served / backload), remarks, arrival time and place | |
 | **Stop document** | stop, private path, original name, uploader | Max 10 per stop |
 | **Bill** | number, trucker, period, status, VAT and withholding code/name/rate (copied), subtotal, VAT, total, withholding, charges amount, adjustment amount and remarks, SI number and files, RFP number, reason | |

@@ -55,7 +55,7 @@ class TripTest extends TestCase
 
         $rows = ScheduleImport::check(array_map(fn (array $row) => array_combine(
             ['delivery_date', 'depot', 'plate_number', 'store_code'], $row,
-        ) + ['group_number' => '', 'line' => 2], [
+        ) + ['trip_number' => '', 'line' => 2], [
             ['13/45/2026', 'STA ROSA', 'ABC 1234', '100'],
             ['12/4/2026', 'NOWHERE', 'ABC 1234', '100'],
             ['12/4/2026', 'STA ROSA', 'XYZ 999', '100'],
@@ -69,9 +69,38 @@ class TripTest extends TestCase
         ], array_column($rows, 'problem'));
     }
 
+    public function test_a_copy_of_a_trip_is_refused_but_a_second_trip_with_other_stores_is_not(): void
+    {
+        $row = ['delivery_date' => '12/4/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'trip_number' => '', 'store_code' => '100'];
+
+        // An empty trip number is trip 1; the same truck and day with number 2 and the same stores is a copy; other stores are a 2nd trip.
+        $rows = ScheduleImport::check([
+            $row + ['line' => 2],
+            ['trip_number' => '2'] + $row + ['line' => 3],
+            ['trip_number' => '3', 'store_code' => '200'] + $row + ['line' => 4],
+        ]);
+
+        $this->assertSame([null, 'Same trip already scheduled', null], array_column($rows, 'problem'));
+
+        // The same trip, saved, then sent again under a new number or none: refused both times.
+        ScheduleImport::create(array_values(array_filter($rows, fn (array $r) => $r['ok'])));
+        $this->assertSame(['1', '3'], DB::table('trips')->orderBy('id')->pluck('trip_number')->all());
+
+        $again = ScheduleImport::check([$row + ['line' => 2], ['trip_number' => '4'] + $row + ['line' => 3]]);
+        $this->assertSame(['Truck already scheduled that day', 'Same trip already scheduled'], array_column($again, 'problem'));
+    }
+
+    public function test_an_old_file_with_a_group_number_column_is_still_read(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'csv');
+        file_put_contents($path, "delivery_date,depot,plate_number,group_number,store_code\n12/4/2026,STA ROSA,ABC 1234,2,100\n");
+
+        $this->assertSame('2', ScheduleImport::read($path)[0]['trip_number']);
+    }
+
     public function test_a_repeated_row_is_one_line_even_when_it_has_a_problem(): void
     {
-        $row = ['delivery_date' => '12/4/2026', 'depot' => 'STA ROSA', 'plate_number' => 'XYZ 999', 'group_number' => '', 'store_code' => '100'];
+        $row = ['delivery_date' => '12/4/2026', 'depot' => 'STA ROSA', 'plate_number' => 'XYZ 999', 'trip_number' => '', 'store_code' => '100'];
 
         $rows = ScheduleImport::check([$row + ['line' => 2], $row + ['line' => 3], ['store_code' => '200'] + $row + ['line' => 4]]);
 
@@ -131,15 +160,22 @@ class TripTest extends TestCase
         $this->actingAs($this->userWith('upload trips'));
         $form = ['delivery_date' => '2026-12-20', 'depot_id' => $this->depotId, 'truck_id' => $this->truckId, 'store_codes' => '100'];
 
-        // Same truck, same day: a second trip needs its own group number.
-        $this->post(route('trips.store'), $form)->assertSessionHasErrors('truck_id');
+        // Same truck, same day, the same trip number (an empty one is trip 1): refused.
+        $this->post(route('trips.store'), ['trip_number' => '1'] + $form)->assertSessionHasErrors('truck_id');
         $this->post(route('trips.store'), ['delivery_date' => '2026-12-21', 'store_codes' => '100, 999'] + $form)->assertSessionHasErrors('store_codes');
         $this->post(route('trips.store'), ['store_codes' => ' '] + $form)->assertSessionHasErrors('store_codes');
         $this->post(route('trips.store'), ['depot_id' => 9999] + $form)->assertSessionHasErrors('depot_id');
         $this->assertSame(1, DB::table('trips')->count());
 
-        $this->post(route('trips.store'), ['group_number' => '2'] + $form)->assertSessionHasNoErrors();
+        // No number typed: the truck's next trip of the day, 2. The same stores again would be a copy.
+        $this->post(route('trips.store'), $form)->assertSessionHasNoErrors();
         $this->assertSame(2, DB::table('trips')->count());
+        $this->assertSame('2', DB::table('trips')->orderByDesc('id')->value('trip_number'));
+        $this->post(route('trips.store'), $form)->assertSessionHasErrors('store_codes');
+        $this->post(route('trips.store'), ['trip_number' => '3'] + $form)->assertSessionHasErrors('store_codes');
+        $this->post(route('trips.store'), ['store_codes' => '200'] + $form)->assertSessionHasNoErrors();
+        $this->assertSame('3', DB::table('trips')->orderByDesc('id')->value('trip_number'));
+        $this->assertSame(3, DB::table('trips')->count());
     }
 
     // Upload a CSV as the signed-in person and return the preview token.
@@ -244,15 +280,15 @@ class TripTest extends TestCase
     public function test_a_stop_listed_on_several_rows_is_edited_and_removed_as_one(): void
     {
         $rows = array_map(fn (int $line) => [
-            'delivery_date' => '12/20/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'group_number' => '', 'store_code' => '100', 'driver' => 'Joe', 'line' => $line,
+            'delivery_date' => '12/20/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'trip_number' => '', 'store_code' => '100', 'driver' => 'Joe', 'line' => $line,
         ], [2, 3, 4]);
-        $rows[] = ['delivery_date' => '12/21/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'group_number' => '', 'store_code' => '100', 'driver' => '', 'line' => 5];
+        $rows[] = ['delivery_date' => '12/21/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'trip_number' => '', 'store_code' => '100', 'driver' => '', 'line' => 5];
 
         // Only the shown row (line 2) is sent, yet its copies on lines 3 and 4 move with it; other columns are not editable.
-        $moved = ScheduleImport::edit($rows, [2 => ['group_number' => ' 2 ', 'driver' => 'Someone else']]);
-        $this->assertSame(['2', '2', '2', ''], array_column($moved, 'group_number'));
+        $moved = ScheduleImport::edit($rows, [2 => ['trip_number' => ' 2 ', 'driver' => 'Someone else']]);
+        $this->assertSame(['2', '2', '2', ''], array_column($moved, 'trip_number'));
         $this->assertSame(['Joe', 'Joe', 'Joe', ''], array_column($moved, 'driver'));
-        $this->assertCount(0, array_filter(ScheduleImport::check($moved), fn (array $row) => $row['repeat'] && $row['group_number'] !== '2'));
+        $this->assertCount(0, array_filter(ScheduleImport::check($moved), fn (array $row) => $row['repeat'] && $row['trip_number'] !== '2'));
 
         // Taking the stop out takes its copies out; a line that is not in the file is ignored.
         $this->assertSame([5], array_column(ScheduleImport::edit($rows, [], [2, 99]), 'line'));

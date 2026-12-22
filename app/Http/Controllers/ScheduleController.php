@@ -85,7 +85,7 @@ class ScheduleController extends Controller implements HasMiddleware
             'rows.*.delivery_date' => ['nullable', 'string', 'max:30'],
             'rows.*.depot' => ['nullable', 'string', 'max:100'],
             'rows.*.plate_number' => ['nullable', 'string', 'max:30'],
-            'rows.*.group_number' => ['nullable', 'string', 'max:20'],
+            'rows.*.trip_number' => ['nullable', 'string', 'max:20'],
             'rows.*.store_code' => ['nullable', 'string', 'max:30'],
             'remove' => ['nullable', 'array', 'max:' . ScheduleImport::MAX_ROWS],
             'remove.*' => ['integer'],
@@ -270,7 +270,7 @@ class ScheduleController extends Controller implements HasMiddleware
             'depot_id' => ['required', 'integer', $existing('depots')],
             'truck_id' => ['required', 'integer', $existing('trucks')],
             'call_time' => ['nullable', 'string', 'max:20'],
-            'group_number' => ['nullable', 'string', 'max:20'],
+            'trip_number' => ['nullable', 'string', 'max:20'],
             'total_boxes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'total_pcs' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'helper' => ['nullable', 'string', 'max:150'],
@@ -287,12 +287,21 @@ class ScheduleController extends Controller implements HasMiddleware
         $depot = DB::table('depots')->where('id', $data['depot_id'])->value('name');
         $plate = DB::table('trucks')->where('id', $data['truck_id'])->value('plate_number');
 
+        // No number typed: this is the truck's next trip of the day (2nd, 3rd ...), not a refusal.
+        $tripNumber = trim((string) ($data['trip_number'] ?? ''));
+
+        if ($tripNumber === '') {
+            $tripNumber = (string) (1 + DB::table('trips')->where('truck_id', $data['truck_id'])
+                ->whereBetween('delivery_date', [$data['delivery_date'], $data['delivery_date'] . ' 23:59:59'])
+                ->where('status', '!=', 'cancelled')->count());
+        }
+
         $rows = [];
 
         foreach ($codes as $index => $code) {
             $rows[] = [
                 'delivery_date' => $data['delivery_date'], 'depot' => $depot, 'plate_number' => $plate,
-                'call_time' => trim((string) ($data['call_time'] ?? '')), 'group_number' => trim((string) ($data['group_number'] ?? '')),
+                'call_time' => trim((string) ($data['call_time'] ?? '')), 'trip_number' => $tripNumber,
                 'total_boxes' => (string) ($data['total_boxes'] ?? ''), 'pcs' => (string) ($data['total_pcs'] ?? ''),
                 'store_code' => $code, 'store_name' => '', 'store_address' => '', 'location' => '', 'driver' => '',
                 'helper' => trim((string) ($data['helper'] ?? '')), 'line' => $index + 1,
@@ -308,7 +317,11 @@ class ScheduleController extends Controller implements HasMiddleware
         }
 
         if (collect($checked)->contains('problem', 'Truck already scheduled that day')) {
-            $errors['truck_id'] = 'That truck already has a trip that day. For a second trip, give it another group number.';
+            $errors['truck_id'] = 'That truck already has a trip with that trip number that day. Use the next trip number.';
+        }
+
+        if (collect($checked)->contains('problem', 'Same trip already scheduled')) {
+            $errors['store_codes'] = 'That truck already has this same trip (same day, depot and stores).';
         }
 
         if ($errors === [] && ($other = collect($checked)->firstWhere('ok', false))) {

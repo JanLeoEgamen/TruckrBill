@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
 // stale (a truck deleted, the same file sent twice) cannot save bad trips.
 class ScheduleImport
 {
-    public const COLUMNS = ['delivery_date', 'depot', 'plate_number', 'call_time', 'group_number', 'total_boxes', 'pcs', 'store_code', 'store_name', 'store_address', 'location', 'driver', 'helper'];
+    public const COLUMNS = ['delivery_date', 'depot', 'plate_number', 'call_time', 'trip_number', 'total_boxes', 'pcs', 'store_code', 'store_name', 'store_address', 'location', 'driver', 'helper'];
 
     // What a person may change on the preview (edit()): the columns a problem comes from.
-    public const EDITABLE = ['delivery_date', 'depot', 'plate_number', 'group_number', 'store_code'];
+    public const EDITABLE = ['delivery_date', 'depot', 'plate_number', 'trip_number', 'store_code'];
 
     private const REQUIRED = ['delivery_date', 'depot', 'plate_number', 'store_code'];
 
@@ -31,6 +31,8 @@ class ScheduleImport
 
         // Excel puts a byte order mark before the first header.
         $header = array_map(fn ($name) => mb_strtolower(trim(str_replace("\xEF\xBB\xBF", '', (string) $name))), $header);
+        // Files made before the rename call the column "group_number".
+        $header = array_map(fn ($name) => $name === 'group_number' ? 'trip_number' : $name, $header);
 
         if ($missing = array_diff(self::REQUIRED, $header)) {
             throw new RuleViolation('The file has no column: ' . implode(', ', $missing) . '. Use the CSV template.');
@@ -95,10 +97,55 @@ class ScheduleImport
         if ($dates !== []) {
             DB::table('trips')->where('status', '!=', 'cancelled')
                 ->whereBetween('delivery_date', [min($dates), max($dates) . ' 23:59:59'])
-                ->get(['delivery_date', 'depot_id', 'truck_id', 'group_number'])
+                ->get(['delivery_date', 'depot_id', 'truck_id', 'trip_number'])
                 ->each(function ($trip) use (&$scheduled) {
-                    $scheduled[self::key(substr($trip->delivery_date, 0, 10), $trip->depot_id, $trip->truck_id, $trip->group_number)] = true;
+                    $scheduled[self::key(substr($trip->delivery_date, 0, 10), $trip->depot_id, $trip->truck_id, $trip->trip_number)] = true;
                 });
+        }
+
+        // A copy of a trip is refused whatever number it carries: the same depot, truck and day with the very same
+        // stores as a trip already saved, or as another trip of this file, is the same trip twice.
+        $saved = [];
+
+        if ($dates !== []) {
+            DB::table('trips')
+                ->join('trip_stops', 'trip_stops.trip_id', '=', 'trips.id')
+                ->join('stores', 'stores.id', '=', 'trip_stops.store_id')
+                ->where('trips.status', '!=', 'cancelled')
+                ->whereBetween('trips.delivery_date', [min($dates), max($dates) . ' 23:59:59'])
+                ->get(['trips.id', 'trips.delivery_date', 'trips.depot_id', 'trips.truck_id', 'stores.code'])
+                ->groupBy('id')
+                ->each(function ($lines) use (&$saved) {
+                    $first = $lines->first();
+                    $saved[substr($first->delivery_date, 0, 10) . '|' . $first->depot_id . '|' . $first->truck_id][self::storeSet($lines->pluck('code'))] = true;
+                });
+        }
+
+        $codesOf = [];
+        $dayOf = [];
+
+        foreach ($rows as $row) {
+            $date = self::date($row['delivery_date']);
+            $depot = $depots->get(self::plain($row['depot']));
+            $truck = $trucks->get(self::plain($row['plate_number']));
+
+            if ($date && $depot && $truck) {
+                $key = self::key($date, $depot->id, $truck->id, $row['trip_number']);
+                $codesOf[$key][] = $row['store_code'];
+                $dayOf[$key] = $date . '|' . $depot->id . '|' . $truck->id;
+            }
+        }
+
+        $copies = [];
+
+        foreach ($codesOf as $key => $codes) {
+            $set = self::storeSet($codes);
+
+            if (isset($saved[$dayOf[$key]][$set])) {
+                $copies[$key] = true;
+            }
+
+            $saved[$dayOf[$key]][$set] = true;
         }
 
         $finder = new RateFinder();
@@ -106,7 +153,7 @@ class ScheduleImport
         $seen = [];
 
         // The helper is typed on any one row of a truck's day: an internal trip pays a crew only with one.
-        $truckDay = fn (array $row) => implode('|', [self::date($row['delivery_date']), self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number'])]);
+        $truckDay = fn (array $row) => implode('|', [self::date($row['delivery_date']), self::plain($row['depot']), self::plain($row['plate_number']), self::tripNumber($row['trip_number'])]);
         $helpers = [];
 
         foreach ($rows as $row) {
@@ -115,12 +162,12 @@ class ScheduleImport
             }
         }
 
-        return array_map(function (array $row) use ($depots, $trucks, $stores, $scheduled, $finder, $salaries, $truckDay, $helpers, &$seen) {
+        return array_map(function (array $row) use ($depots, $trucks, $stores, $scheduled, $copies, $finder, $salaries, $truckDay, $helpers, &$seen) {
             $date = self::date($row['delivery_date']);
             $depot = $depots->get(self::plain($row['depot']));
             $truck = $trucks->get(self::plain($row['plate_number']));
             $store = $stores->get($row['store_code']);
-            $key = $date && $depot && $truck ? self::key($date, $depot->id, $truck->id, $row['group_number']) : null;
+            $key = $date && $depot && $truck ? self::key($date, $depot->id, $truck->id, $row['trip_number']) : null;
 
             $problem = match (true) {
                 $date === null => trim($row['delivery_date']) === ''
@@ -130,6 +177,7 @@ class ScheduleImport
                 $truck === null => 'Plate not in masterlist',
                 $store === null => 'Unknown store code',
                 isset($scheduled[$key]) => 'Truck already scheduled that day',
+                isset($copies[$key]) => 'Same trip already scheduled',
                 default => null,
             };
 
@@ -180,7 +228,7 @@ class ScheduleImport
     {
         $date = self::date((string) $row['delivery_date']);
 
-        return implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), trim((string) $row['group_number']), $row['store_code']]);
+        return implode('|', [$date ?? $row['delivery_date'], self::plain($row['depot']), self::plain($row['plate_number']), self::tripNumber($row['trip_number']), $row['store_code']]);
     }
 
     // The preview after a person's edits. `$changes` is [line => [column => new text]] (only EDITABLE columns
@@ -275,7 +323,7 @@ class ScheduleImport
                     'driver_id' => $first['driver_id'],
                     'helper' => $helper,
                     'call_time' => mb_substr((string) $any('call_time'), 0, 20) ?: null,
-                    'group_number' => mb_substr((string) $first['group_number'], 0, 20),
+                    'trip_number' => mb_substr(self::tripNumber($first['trip_number']), 0, 20),
                     'total_boxes' => $number('total_boxes'),
                     'total_pcs' => $number('pcs'),
                     'rate' => $rate,
@@ -318,8 +366,25 @@ class ScheduleImport
         return preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $value));
     }
 
-    private static function key(string $date, int|string $depotId, int|string $truckId, ?string $group): string
+    // Which trip of the truck that day: the first when nothing is typed, then 2, 3 ... The same truck on the same
+    // day with the same number is ONE trip (its stores are the stops).
+    public static function tripNumber(?string $value): string
     {
-        return $date . '|' . $depotId . '|' . $truckId . '|' . trim((string) $group);
+        $value = trim((string) $value);
+
+        return $value === '' ? '1' : $value;
+    }
+
+    private static function key(string $date, int|string $depotId, int|string $truckId, ?string $tripNumber): string
+    {
+        return $date . '|' . $depotId . '|' . $truckId . '|' . self::tripNumber($tripNumber);
+    }
+
+    // The stores of a trip as one text (sorted), to tell a copy of a trip from a different one.
+    private static function storeSet(iterable $codes): string
+    {
+        $codes = collect($codes)->map(fn ($code) => (string) $code)->unique()->sort()->values()->all();
+
+        return implode(',', $codes);
     }
 }
