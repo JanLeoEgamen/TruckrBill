@@ -244,6 +244,14 @@ class ScheduleController extends Controller implements HasMiddleware
         // The page may be showing a flash message that has not been read yet.
         $request->session()->reflash();
 
+        // `codes` (comma separated) is the exact lookup behind the name shown under each box: a pasted or
+        // restored list has no search to learn the names from. One query, however many codes.
+        if ($request->query->has('codes')) {
+            $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', mb_substr((string) $request->query('codes', ''), 0, 5000)))))), 0, self::MAX_STOPS);
+
+            return response()->json(DB::table('stores')->whereNull('deleted_at')->whereIn('code', $codes)->get(['code', 'name', 'city', 'province']));
+        }
+
         $words = array_slice(preg_split('/\s+/', mb_substr(trim((string) $request->query('q', '')), 0, 60), -1, PREG_SPLIT_NO_EMPTY), 0, 6);
 
         $query = DB::table('stores')->whereNull('deleted_at');

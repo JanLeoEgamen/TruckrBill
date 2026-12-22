@@ -91,6 +91,11 @@ class TripTest extends TestCase
         $this->getJson(route('trips.stores', ['q' => '100%']))->assertOk()->assertJsonCount(0);
         $this->getJson(route('trips.stores'))->assertOk()->assertJsonCount(20);
 
+        // The name shown under a box: an exact lookup of the codes, a deleted or unknown one comes back empty-handed.
+        $this->getJson(route('trips.stores', ['codes' => '200, 100,300,NOPE,200']))->assertOk()->assertJsonCount(2);
+        $this->assertEqualsCanonicalizing(['100', '200'], array_column($this->getJson(route('trips.stores', ['codes' => '200,100,300,NOPE']))->json(), 'code'));
+        $this->getJson(route('trips.stores', ['codes' => '']))->assertOk()->assertJsonCount(0);
+
         $this->actingAs($this->userWith('view trips'))->getJson(route('trips.stores'))->assertForbidden();
     }
 

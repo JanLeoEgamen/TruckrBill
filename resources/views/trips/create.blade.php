@@ -41,7 +41,7 @@
                      The boxes have no name: the script keeps the hidden store_codes in step, one code per line,
                      which is what the server has always read. Not a <label>: it would hold only the first box. --}}
                 <div id="trip-stores" data-max="{{ \App\Http\Controllers\ScheduleController::MAX_STOPS }}"
-                     data-search-url="{{ route('trips.stores') }}" data-empty="{{ __('No store matches. Press Enter to use what you typed.') }}"
+                     data-search-url="{{ route('trips.stores') }}" data-unknown="{{ __('Not in the store list') }}" data-empty="{{ __('No store matches. Press Enter to use what you typed.') }}"
                      data-initial="{{ json_encode(preg_split('/[\s,;]+/', trim((string) old('store_codes')), -1, PREG_SPLIT_NO_EMPTY)) }}">
                     <div class="mb-1 flex items-baseline justify-between gap-2">
                         <span id="trip-stores-label" class="block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Stores') }}</span>
@@ -59,6 +59,8 @@
                                 <input type="text" data-field="store" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false"
                                        role="combobox" aria-autocomplete="list" aria-expanded="false"
                                        aria-label="{{ __('Store code') }}" placeholder="{{ __('Search a store, or type its code, e.g. 10000675') }}" class="work-input font-mono">
+                                {{-- The name of the store whose code is in the box (filled by trip-create.js). --}}
+                                <p data-store-name hidden class="mt-1 truncate px-1 text-xs text-gray-500 dark:text-gray-400"></p>
                             </div>
                             <button type="button" data-remove-row
                                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:invisible dark:hover:bg-red-900/30 dark:focus:ring-indigo-400/30">

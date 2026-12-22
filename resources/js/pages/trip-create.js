@@ -24,10 +24,59 @@ const start = () => {
     const codesOf = (text) => text.split(/[,;\n]+/).map((code) => code.trim()).filter(Boolean);
     const boxes = () => [...rows.querySelectorAll('[data-field="store"]')];
 
+    // ---- Names: the store behind each code is written under its box. ------------------------------
+    // Learned from the suggestions, or from one exact lookup (`?codes=`) for a pasted or restored list.
+    // Keyed in lower case: the database matches a code without regard to case.
+    const known = new Map();
+    const missing = new Set();   // codes the lookup did not find (shown only once asked, never guessed)
+    const keyOf = (code) => code.trim().toLowerCase();
+    const remember = (stores) => stores.forEach((store) => known.set(keyOf(store.code), store));
+
+    const showName = (box) => {
+        const note = box.parentElement.querySelector('[data-store-name]');
+        const codes = codesOf(box.value);
+        const store = codes.length === 1 ? known.get(keyOf(codes[0])) : null;
+        const absent = codes.length === 1 && !store && missing.has(keyOf(codes[0]));
+
+        note.hidden = !store && !absent;
+        note.textContent = store ? [store.name, store.city].filter(Boolean).join(' · ') : (absent ? root.dataset.unknown || '' : '');
+        note.classList.toggle('text-amber-600', absent);
+        note.classList.toggle('dark:text-amber-400', absent);
+        note.classList.toggle('text-gray-500', !absent);
+        note.classList.toggle('dark:text-gray-400', !absent);
+    };
+
+    // Ask the server for the codes it does not know yet (50 at a time), then redraw every name.
+    const resolve = async (codes) => {
+        const wanted = [...new Set(codes.map(keyOf))].filter((code) => code && !known.has(code) && !missing.has(code));
+
+        for (let at = 0; at < wanted.length; at += 50) {
+            const chunk = wanted.slice(at, at + 50);
+
+            try {
+                const response = await fetch(root.dataset.searchUrl + '?codes=' + encodeURIComponent(chunk.join(',')), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
+                });
+
+                if (!response.ok) {
+                    return;
+                }
+
+                remember(await response.json());
+                chunk.forEach((code) => known.has(code) || missing.add(code));
+            } catch {
+                return;   // offline: the codes are still taken, only the names are missing
+            }
+        }
+
+        boxes().forEach(showName);
+    };
+
     // The hidden value, the count, the last row that cannot go and the limit on adding.
     const sync = () => {
         const codes = [...new Set(boxes().flatMap((box) => codesOf(box.value)))];
 
+        boxes().forEach(showName);
         hidden.value = codes.join('\n');
         counter.textContent = codes.length === 0 ? '' : codes.length + (codes.length === 1 ? ' stop' : ' stops');
         rows.querySelectorAll('[data-remove-row]').forEach((button) => {
@@ -85,6 +134,7 @@ const start = () => {
     };
 
     const pick = (store) => {
+        remember([store]);
         current.value = store.code;
         sync();
         // The box still has focus (a click on a suggestion does not take it), so nothing to refocus.
@@ -155,6 +205,8 @@ const start = () => {
             }
 
             found = await response.json();
+            remember(found);
+            showName(box);
             draw();
             box.parentElement.append(list);
             list.hidden = false;
@@ -176,6 +228,7 @@ const start = () => {
     const initial = JSON.parse(root.dataset.initial || '[]');
 
     (initial.length ? initial : ['']).slice(0, max).forEach((code) => addRow(code));
+    resolve(initial);
 
     add.addEventListener('click', () => addRow().focus());
 
@@ -189,7 +242,11 @@ const start = () => {
     });
 
     rows.addEventListener('focusout', (event) => {
-        event.target.matches('[data-field="store"]') && close();
+        if (event.target.matches('[data-field="store"]')) {
+            close();
+            // A code typed by hand: find out whose it is (or that nobody has it).
+            resolve(codesOf(event.target.value));
+        }
     });
 
     // A click anywhere else puts the list away (the document listener goes when the page is left).
@@ -291,6 +348,7 @@ const start = () => {
         });
 
         sync();
+        resolve(codes.slice(0, room));
         last.querySelector('[data-field="store"]').focus();
     });
 };

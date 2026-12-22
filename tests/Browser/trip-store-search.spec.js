@@ -40,6 +40,9 @@ test('a store box suggests stores and a typed code is still taken', async ({ pag
     await expect(boxes.nth(1)).toHaveValue('OTH1');
     await expect(hidden).toHaveValue('BRW1\nOTH1');
 
+    // The picked store's name stays under its box.
+    await expect(root.locator('[data-store-name]').first()).toContainText('Browser St');
+
     // A code that is in no list is kept, and Escape puts the list away.
     await boxes.nth(1).fill('99999999');
     await expect(root.getByText('No store matches')).toBeVisible();
