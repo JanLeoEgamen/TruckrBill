@@ -49,7 +49,15 @@
 
         <div class="flex flex-wrap justify-end gap-3 border-t border-gray-100 px-6 py-4 dark:border-gray-700">
             <x-work.button type="button" variant="secondary" x-on:click="show = false">{{ $dismiss ?? __('Cancel') }}</x-work.button>
-            <x-work.button :variant="$variant === 'danger' ? 'danger-solid' : 'primary'" :data-nudge-on-file="$nudgeOnFile ? 'true' : null">{{ $submit ?? $title }}</x-work.button>
+            @if ($upload)
+                {{-- While the pictures are made smaller and sent, the button spins (app.css) and its words change (aria-busy is set by ui/work.js). --}}
+                <x-work.button class="group" :variant="$variant === 'danger' ? 'danger-solid' : 'primary'" :data-nudge-on-file="$nudgeOnFile ? 'true' : null">
+                    <span class="group-aria-busy:hidden">{{ $submit ?? $title }}</span>
+                    <span class="hidden group-aria-busy:inline">{{ __('Uploading…') }}</span>
+                </x-work.button>
+            @else
+                <x-work.button :variant="$variant === 'danger' ? 'danger-solid' : 'primary'" :data-nudge-on-file="$nudgeOnFile ? 'true' : null">{{ $submit ?? $title }}</x-work.button>
+            @endif
         </div>
     </form>
 </x-ui.modal>

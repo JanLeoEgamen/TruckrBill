@@ -18,6 +18,7 @@
  * The sending itself (in the background, without a reload) is ui/soft-nav.js.
  */
 import { confirmDialog } from './confirm-dialog';
+import { shrink, worthShrinking } from './shrink-image';
 
 const peso = (value) => `₱${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -55,6 +56,72 @@ document.addEventListener('submit', (event) => {
         form.setAttribute('data-confirmed', '');
         form.requestSubmit(button ?? undefined);
         form.removeAttribute('data-confirmed');
+    });
+});
+
+// A form that posts photos: each big picture is made smaller BEFORE it is sent (a phone photo is several MB, and ten of them
+// in one post were what made "Attach" so slow), then the form goes as usual. The button spins from the first moment, and an
+// upload dialog's button says "Uploading…" while it does (components/work/dialog). Nothing happens, and nothing waits, for
+// a form with no picture over the limit (PDFs, small files). Runs after the confirm question above: a form that asked
+// first reaches here on its second submit.
+const preparing = new WeakSet();
+const AT_ONCE = 3;
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+
+    // Only the work dialogs (<x-work.dialog>): a form such as the logo upload needs its file exactly as it is (a PNG's see-through).
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !form.hasAttribute('data-work-dialog') || form.method !== 'post'
+        || preparing.has(form) || !form.closest('#page-root') || form.dataset.softNav === 'off') {
+        return;
+    }
+
+    const fields = [...form.querySelectorAll('input[type=file]')].filter((field) => [...field.files].some(worthShrinking));
+
+    if (fields.length === 0) {
+        return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const button = event.submitter;
+
+    button?.setAttribute('aria-busy', 'true');
+    form.setAttribute('data-preparing', '');
+    preparing.add(form);
+
+    (async () => {
+        for (const field of fields) {
+            const files = [...field.files];
+            const small = new Array(files.length);
+            let next = 0;
+
+            // A few at a time: decoding ten big photos at once would fill a phone's memory.
+            await Promise.all(Array.from({ length: Math.min(AT_ONCE, files.length) }, async () => {
+                for (let at = next++; at < files.length; at = next++) {
+                    small[at] = await shrink(files[at]);
+                }
+            }));
+
+            const data = new DataTransfer();
+
+            small.forEach((file) => data.items.add(file));
+            field.files = data.files;
+        }
+    })().catch(() => {
+        // The pictures go as they are: the server takes them, only slower.
+    }).finally(() => {
+        form.removeAttribute('data-preparing');
+
+        // Sent the same way as any form: the spinner, soft-nav.js and the unsaved-changes note hear it as usual.
+        try {
+            form.requestSubmit(button ?? undefined);
+        } catch {
+            button?.removeAttribute('aria-busy');
+        }
+
+        preparing.delete(form);
     });
 });
 
@@ -216,6 +283,24 @@ const hold = (input, wanted, note = '') => {
         return tiles.get(file);
     }));
     nudgeAfterFile(input.form);
+    // A page that sends the files itself listens for this: a pick, a removed thumbnail or setDropFiles.
+    input.dispatchEvent(new CustomEvent('dropchange', { bubbles: true }));
+};
+
+// For a page that sends the files itself (the delivery result window): puts exactly these files in a `multiple` box
+// (none = empty it, which also forgets what it held), up to `max` when that is given.
+export const setDropFiles = (input, files, max = null) => {
+    const group = dropzoneOf(input)?.closest('[data-drop-group]');
+
+    if (!group) {
+        return;
+    }
+
+    if (max !== null) {
+        group.dataset.dropMax = String(max);
+    }
+
+    hold(input, files);
 };
 
 document.addEventListener('change', (event) => {
