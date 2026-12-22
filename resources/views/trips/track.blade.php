@@ -129,10 +129,11 @@
                                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold',
                                 'bg-indigo-600' => $stop->result === 'served',
                                 'bg-amber-500' => $stop->result === 'backload',
+                                'bg-gray-500' => $stop->result === 'cancelled',
                                 'border-2 border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200' => ! $stop->result,
                             ])>
                             @if ($stop->result)
-                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $stop->result === 'served' ? 'M5 12.5l4.5 4.5L19 7.5' : 'M7 7l10 10M17 7L7 17' }}" /></svg>
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ match ($stop->result) { 'served' => 'M5 12.5l4.5 4.5L19 7.5', 'cancelled' => 'M6 12h12', default => 'M7 7l10 10M17 7L7 17' } }}" /></svg>
                             @else
                                 {{ $loop->iteration }}
                             @endif

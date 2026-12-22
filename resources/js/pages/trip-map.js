@@ -10,7 +10,7 @@
  */
 import { brandColour, createMap, fitTo, pin } from '../ui/map';
 
-const kinds = { served: 'served', backload: 'backload' };
+const kinds = { served: 'served', backload: 'backload', cancelled: 'cancelled' };
 
 // "just now", "5 min ago", "2 h ago" from the texts the view printed (so they are translated).
 const ago = (root, at) => {
@@ -68,7 +68,7 @@ const start = ({ signal }) => {
             const at = [stop.lng, stop.lat];
 
             // The pin says its result by its colour AND its mark: a check or a cross, so colour alone never carries it.
-            const mark = stop.result === 'served' ? '✓' : stop.result === 'backload' ? '✕' : String(stop.n);
+            const mark = stop.result === 'served' ? '✓' : stop.result === 'backload' ? '✕' : stop.result === 'cancelled' ? '–' : String(stop.n);
             const title = stop.n + '. ' + stop.name + (stop.rough ? ' (' + root.dataset.rough + ')' : '');
 
             pin(map, at, { kind: kinds[stop.result] ?? 'pending', label: mark, title, rough: stop.rough });

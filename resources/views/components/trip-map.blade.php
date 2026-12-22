@@ -41,6 +41,9 @@
                 @if ($kinds->contains('backload'))
                     <li class="flex items-center gap-1.5"><span class="map-pin map-pin--backload map-pin--key" aria-hidden="true">✕</span>{{ $public ? __('Not delivered') : __('Backload') }}</li>
                 @endif
+                @if ($kinds->contains('cancelled'))
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--cancelled map-pin--key" aria-hidden="true">–</span>{{ __('Cancelled') }}</li>
+                @endif
             </ul>
         @endif
 

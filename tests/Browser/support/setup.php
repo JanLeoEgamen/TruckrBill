@@ -115,6 +115,35 @@ DB::table('trip_stops')->insert([
     'created_at' => now(), 'updated_at' => now(),
 ]);
 
+// A truck that is out with a Consignment store whose stops carry named files (stop-file-types.spec.js).
+$typed = DB::table('trucks')->insertGetId(['plate_number' => 'TYP 1000', 'trucker_id' => $trucker, 'truck_type_id' => $type]);
+$typedTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => $typed, 'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $typedTrip, 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'TYP1', 'name' => 'Consignment Store', 'sale_type' => 'Consignment']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+// The same kind of store on a trip of its own, for the cancelled store (files of any kind).
+$cancelTrip = DB::table('trips')->insertGetId([
+    'delivery_date' => now()->toDateString(), 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'),
+    'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'TYP 2000', 'trucker_id' => $trucker, 'truck_type_id' => $type]),
+    'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'dispatched', 'rate' => 3850,
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('trip_stops')->insert([
+    'trip_id' => $cancelTrip, 'depot_id' => DB::table('trips')->where('id', $trip)->value('depot_id'), 'delivery_date' => now()->toDateString(),
+    'store_id' => DB::table('stores')->insertGetId(['code' => 'TYP2', 'name' => 'Closed Consignment Store', 'sale_type' => 'Consignment']),
+    'created_at' => now(), 'updated_at' => now(),
+]);
+DB::table('stop_file_types')->insert([
+    ['sale_type' => 'Consignment', 'name' => 'Delivery receipt', 'files' => 2, 'created_at' => now(), 'updated_at' => now()],
+    ['sale_type' => 'Consignment', 'name' => 'Photo of the goods', 'files' => 1, 'created_at' => now(), 'updated_at' => now()],
+]);
+
 // Two stores waiting for a truck, and the one trip that can take them (stops-bulk.spec.js). Their
 // own depot, so that putting them on it reprices no other spec's trip.
 $bulkDepot = DB::table('depots')->insertGetId(['name' => 'BULK DEPOT']);
@@ -124,7 +153,6 @@ $confirmedTrip = DB::table('trips')->insertGetId([
     'trucker_id' => $trucker, 'truck_type_id' => $type, 'status' => 'confirmed', 'rate' => 3850,
     'created_at' => now(), 'updated_at' => now(),
 ]);
-// The first one has a map pin and the second has none (maps.spec.js reads the waiting stops map; nothing there changes them).
 foreach (['BLK1' => ['First Waiting Store', 14.6000000, 121.0000000], 'BLK2' => ['Second Waiting Store', null, null]] as $code => [$name, $lat, $lng]) {
     DB::table('trip_stops')->insert([
         'trip_id' => null, 'depot_id' => $bulkDepot, 'delivery_date' => now()->toDateString(),
@@ -192,6 +220,8 @@ file_put_contents(getenv('BROWSER_TEST_DIR') . '/fixtures.json', json_encode([
     'mapTrip' => $mapTrip,
     'mapShare' => $mapShare,
     'outTrip' => $outTrip,
+    'typedTrip' => $typedTrip,
+    'cancelTrip' => $cancelTrip,
     'confirmedTrip' => $confirmedTrip,
     'returnedBill' => $returned,
     'roles' => DB::table('roles')->pluck('id', 'name'),

@@ -52,7 +52,11 @@ class StopDocumentTest extends TestCase
 
         $this->get(route('trips.show', $this->tripId))->assertOk()->assertSee('receipt.pdf')->assertSee('goods.jpg');
         $this->get(route('trips.stops.documents.index', [$this->tripId, $this->stopId]))->assertOk()->assertSee('goods.jpg');
-        $this->get(route('trips.stops.documents.show', [$this->tripId, $this->stopId, $files[0]->id]))->assertOk();
+        $this->get(route('trips.stops.documents.show', [$this->tripId, $this->stopId, $files[0]->id]))
+            ->assertOk()->assertHeader('Content-Disposition', 'inline; filename=receipt.pdf');
+        // The Download button of the Files and note window asks for it as an attachment.
+        $this->get(route('trips.stops.documents.show', [$this->tripId, $this->stopId, $files[0]->id, 'download' => 1]))
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename=receipt.pdf');
 
         $this->deleteJson(route('trips.stops.documents.destroy', [$this->tripId, $this->stopId, $files[0]->id]))->assertOk();
         Storage::disk('local')->assertMissing($files[0]->path);

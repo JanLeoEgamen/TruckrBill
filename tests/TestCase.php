@@ -53,6 +53,17 @@ abstract class TestCase extends BaseTestCase
         return $user;
     }
 
+    // The proof file a Served stop needs before its trip can close (a backload needs none).
+    protected function proofFor(int ...$stopIds): void
+    {
+        foreach ($stopIds as $stopId) {
+            \Illuminate\Support\Facades\DB::table('trip_stop_documents')->insert([
+                'trip_stop_id' => $stopId, 'path' => 'stop-documents/proof.pdf', 'name' => 'proof.pdf',
+                'uploaded_by' => null, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
     // A user holding exactly the given permissions, for the 403 cases.
     protected function userWith(string ...$permissions): User
     {

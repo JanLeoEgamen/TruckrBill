@@ -1,5 +1,10 @@
 <x-app-layout>
     @php
+        // The store's sale type may ask for named files, each in full (System Configuration → Stop files).
+        $typesOf = fn ($stop) => $fileTypes->get(\App\Models\StopFileType::key($stop->sale_type), collect());
+        $lacksFile = fn ($stop) => $stop->result === 'served' && ($typesOf($stop)->isEmpty()
+            ? $documents->get($stop->id, collect())->isEmpty()
+            : \App\Models\StopFileType::missing($typesOf($stop), $documents->get($stop->id, collect()))->isNotEmpty());
         $user = auth()->user();
         $open = in_array($trip->status, \App\Models\Trip::OPEN, true);
         $canEditStops = in_array($trip->status, ['pending', 'confirmed'], true) && $user->canAny(['manage trips', 'dispatch trips']);
@@ -21,9 +26,8 @@
         };
         // The depot may send a Pending trip out before the trucker answers; it is tagged (trips.dispatched_unconfirmed).
         $unconfirmedDispatch = $trip->status === 'pending' && $user->can('dispatch trips');
-        // The trucker can still confirm a trip that was dispatched without it: the tag stays until they do.
+        // A trip dispatched without the trucker's answer keeps the tag for good: there is nothing left to confirm.
         $awaitsConfirmation = \App\Models\Trip::awaitsConfirmation($trip);
-        $lateConfirm = $awaitsConfirmation && $user->can('confirm trips');
         $canChange = $user->can('manage trips') && ! $trip->bill_id && $trip->status !== 'cancelled';
         // Without anything for the side column, the trip takes the whole width.
         // A running link can always be turned off; a new one only while there is something to follow.
@@ -41,7 +45,6 @@
         $todo = match (true) {
             $trip->status === 'pending' && $user->can('confirm trips') => __('Check the date, the stores and the rate, then confirm. If you want another rate, ask for it: it does not stop the trip, and Logistics answers it when the trip is billed. If you cannot do it, decline.'),
             $trip->status === 'confirmed' && $user->can('dispatch trips') => __('When the truck is loaded, let the driver sign under Dispatch.'),
-            $lateConfirm => __('The depot sent this truck out before you confirmed the trip. Check the date, the stores and the rate, then confirm.'),
             $unconfirmedDispatch && ! $user->can('confirm trips') => __('The trucker has not confirmed yet. If the truck has to leave anyway, you can dispatch it under Dispatch: it is tagged as not confirmed by the trucker.'),
             $trip->status === 'declined' && $user->can('manage trips') => __('Give the trip to another truck, or cancel it, under Change this trip.'),
             $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
@@ -159,20 +162,27 @@
                 @php
                     $served = $stops->where('result', 'served')->count();
                     $backload = $stops->where('result', 'backload')->count();
-                    $waiting = $stops->count() - $served - $backload;
+                    $cancelled = $stops->where('result', 'cancelled')->count();
+                    $waiting = $stops->count() - $served - $backload - $cancelled;
+                    // A served store needs a file; a backload does not (the server checks it when closing).
+                    $missing = $stops->filter($lacksFile)->count();
                     // trip.js words these the same way while the answers are being given.
                     $texts = [
-                        'counts' => __(':served served · :backload backload · :waiting not answered'),
+                        'counts' => __(':served served · :backload backload · :cancelled cancelled · :waiting not answered'),
                         'waiting' => __('Answer every store in step 1 first. Still to answer: :waiting.'),
+                        'files' => __('Upload a file for every Served store first. Still missing: :missing.'),
                         'ready' => __('Every store is answered. Press Close trip.'),
                         'back' => __('Backload stores (:backload) go back to the waiting stops, for another trip.'),
-                        'confirm' => __('Served: :served. Backload: :backload. You cannot change these answers after closing.')
+                        'confirm' => __('Served: :served. Backload: :backload. Cancelled: :cancelled. You cannot change these answers after closing.')
                             . ($afterClose === 'bill' ? ' ' . __('The trip goes on the next weekly bill.') : ''),
                     ];
-                    $say = fn (string $text) => strtr($text, [':served' => $served, ':backload' => $backload, ':waiting' => $waiting]);
+                    $say = fn (string $text) => strtr($text, [':served' => $served, ':backload' => $backload, ':cancelled' => $cancelled, ':waiting' => $waiting, ':missing' => $missing]);
                 @endphp
 
-                <div data-results class="mb-2 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                <div data-results
+                     data-serve-yes="{{ __('Yes, served') }}" data-serve-no="{{ __('Cancel') }}"
+                     data-all-title="{{ __('Mark the rest served?') }}" data-all-text="{{ __('All :count stores that are not answered yet are marked Served. Each one still needs a file.') }}"
+                     class="mb-2 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
                     <div>
                         <h4 class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
                             <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 1') }}</span>
@@ -185,6 +195,67 @@
                         <x-work.button type="button" variant="secondary" data-all-served>{{ __('Mark the rest served') }}</x-work.button>
                     </span>
                 </div>
+
+                {{-- One window for a store's answer (trip.js): Served (the proof file is required), Backload (it goes to the waiting
+                     stops), and *Edit files & note* on a store already answered. The note is typed here too. A native dialog (top
+                     layer, Esc closes it), so it covers a phone screen; its errors are written inside it because the toast would
+                     sit under it. --}}
+                <dialog data-serve-dialog aria-labelledby="serve-title"
+                        data-title-served="{{ __('Mark this store as served?') }}" data-title-backload="{{ __('Mark this store as backload?') }}" data-title-cancelled="{{ __('Mark this store as cancelled?') }}" data-title-edit="{{ __('Files and note') }}"
+                        data-text-typed="{{ __('Add each file below for :store. Every file is required for a served store.') }}"
+                        data-text-served="{{ __(':store received the goods. Add a file as proof, such as the signed receipt or a photo. It is required for a served store.') }}"
+                        data-text-backload="{{ __(':store did not take the goods. When you close the trip it goes to the waiting stops, to be delivered again by another truck.') }}"
+                        data-text-cancelled="{{ __(':store was cancelled and nothing was delivered there. It stays on this trip as a record, does not go to the waiting stops, and is left out of the trip rate. Say why. A photo or file is welcome.') }}"
+                        data-text-edit="{{ __('Add files or change the note for :store.') }}"
+                        data-yes-served="{{ __('Yes, served') }}" data-yes-backload="{{ __('Yes, backload') }}" data-yes-cancelled="{{ __('Yes, cancelled') }}" data-yes-edit="{{ __('Save') }}"
+                        class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-0 text-gray-900 shadow-xl backdrop:bg-gray-900/50 backdrop:backdrop-blur-sm dark:bg-gray-800 dark:text-white">
+                    <div class="flex items-start justify-between gap-3 border-b border-gray-100 p-5 dark:border-gray-700">
+                        <div>
+                            <h3 id="serve-title" data-serve-title class="text-lg font-semibold"></h3>
+                            <p data-serve-store class="mt-0.5 text-sm text-gray-500 dark:text-gray-400"></p>
+                        </div>
+                        <button type="button" data-serve-cancel aria-label="{{ __('Close') }}" class="rounded-full border border-gray-200 p-2 text-gray-500 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="space-y-3 p-5">
+                        <p data-serve-text class="text-sm text-gray-600 dark:text-gray-300"></p>
+
+                        {{-- Hidden for a person who cannot add files. No display class on this wrapper, so `hidden` works. --}}
+                        <div data-serve-upload class="space-y-3">
+                            {{-- The files already on the store: opened and removed here, where the row of the store shows only how many. --}}
+                            <div data-serve-existing-box hidden class="space-y-1.5">
+                                <p data-serve-existing class="text-sm font-medium text-gray-700 dark:text-gray-200"
+                                   data-one="{{ __('1 file on this store') }}" data-many="{{ __(':count files on this store') }}"></p>
+                                <ul data-serve-existing-list class="space-y-1.5"></ul>
+                            </div>
+
+                            {{-- A store whose sale type asks for named files: one card per kind, with its saved files, an example and its own add button (trip.js fills it). --}}
+                            <div data-serve-types hidden>
+                                <div data-serve-slots class="space-y-3"></div>
+                            </div>
+                            {{-- The same box as every other window with files (thumbnails, "Add more"). No form: trip.js sends each
+                                 file by itself and sets how many fit (data-drop-max) when the window opens. --}}
+                            <div data-serve-drop>
+                                <x-work.dropzone name="serve_files" multiple :required="false" :max="1" accept="image/jpeg,image/png,image/webp,application/pdf"
+                                                 :label="__('Proof files (photos or PDF)')" :hint="__('Press, or drop files here.')" />
+                            </div>
+
+                            <div data-serve-progress class="flex flex-wrap gap-2 empty:hidden"></div>
+                        </div>
+
+                        <label class="block">
+                            <span data-serve-note-label data-optional="{{ __('Note (optional)') }}" data-required="{{ __('Note (required: why was it cancelled?)') }}" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">{{ __('Note (optional)') }}</span>
+                            <input type="text" data-serve-note maxlength="500" class="work-input">
+                        </label>
+
+                        <p data-serve-error role="alert" hidden class="text-sm font-medium text-red-700 dark:text-red-300"></p>
+                    </div>
+                    <div class="flex flex-wrap justify-end gap-2 border-t border-gray-100 p-5 dark:border-gray-700">
+                        <button type="button" data-serve-cancel class="rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600">{{ __('Cancel') }}</button>
+                        <button type="button" data-serve-yes data-sending="{{ __('Uploading…') }}" class="rounded-full bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-indigo-800"></button>
+                    </div>
+                </dialog>
             @elseif ($showRates && $stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
                 <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest rate among its stores, shown at the top. The store rates are not added up.') }}</p>
             @endif
@@ -257,32 +328,72 @@
                         @if ($delivering)
                             {{-- On its own row under the store, indented past the number. --}}
                             {{-- A phone needs the full width: there it covers the route line. --}}
-                            <fieldset class="relative col-span-full mt-3 flex min-w-0 flex-wrap items-center gap-2 bg-white text-sm dark:bg-gray-800 sm:col-start-2">
+                            {{-- trip.js takes each store in order: 1 the result buttons, 2 the file (required when Served), 3 the note (last, optional).
+                                 The next store opens when this one is complete. Without the script everything shows. --}}
+                            <fieldset data-result-box class="relative col-span-full mt-3 flex min-w-0 flex-wrap items-center gap-2 bg-white text-sm dark:bg-gray-800 sm:col-start-2">
                                 <legend class="sr-only">{{ __('Result for :store', ['store' => $stop->store_name]) }}</legend>
-                                {{-- Two large buttons, each saying what it means: the depot presses these on a phone. The
-                                     circle turns into a check on the chosen one, so a colour alone never says which it is. --}}
+                                {{-- Two large buttons, each with its own icon and a line saying what it means: the depot presses
+                                     these on a phone. Pale with a coloured border until chosen, then solid with a check, so a
+                                     colour alone never says which one it is. --}}
                                 @foreach ([
-                                    'served' => [__('Served'), __('Store received it'), 'peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white'],
-                                    'backload' => [__('Backload'), __('Goods came back'), 'peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-gray-900'],
-                                ] as $value => [$label, $meaning, $chosen])
+                                    'served' => [
+                                        __('Served'), __('Store received it'),
+                                        'border-emerald-600 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-400 dark:bg-emerald-400/10 dark:text-emerald-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white',
+                                        'M10 18a8 8 0 100-16 8 8 0 000 16zm3.86-9.81a.75.75 0 00-1.22-.88l-3.24 4.53-1.62-1.62a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.09l3.75-5.25z',
+                                    ],
+                                    'backload' => [
+                                        __('Backload'), __('Goods came back'),
+                                        'border-amber-500 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-400 dark:bg-amber-400/10 dark:text-amber-200 peer-checked:border-amber-500 peer-checked:bg-amber-500 peer-checked:text-gray-900',
+                                        'M7.793 2.232a.75.75 0 01-.025 1.06L3.622 7.25h10.003a5.375 5.375 0 010 10.75H10.75a.75.75 0 010-1.5h2.875a3.875 3.875 0 000-7.75H3.622l4.146 3.957a.75.75 0 01-1.036 1.085l-5.5-5.25a.75.75 0 010-1.085l5.5-5.25a.75.75 0 011.06.025z',
+                                    ],
+                                    'cancelled' => [
+                                        __('Cancelled'), __('Nothing delivered'),
+                                        'border-gray-400 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-gray-500 dark:bg-gray-400/10 dark:text-gray-200 peer-checked:border-gray-600 peer-checked:bg-gray-600 peer-checked:text-white',
+                                        'M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z',
+                                    ],
+                                ] as $value => [$label, $meaning, $chosen, $icon])
                                     <label class="relative flex-1 cursor-pointer sm:flex-none">
                                         <input type="radio" form="results-form" name="results[{{ $stop->id }}]" value="{{ $value }}" @checked($stop->result === $value) class="peer sr-only">
-                                        <span class="flex min-h-12 items-center gap-2 rounded-xl border border-gray-300 px-3 py-1.5 text-gray-700 sm:px-4 transition duration-200 hover:border-gray-400 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 peer-active:scale-95 peer-checked:[&>i]:hidden peer-checked:[&>svg]:block dark:border-gray-600 dark:text-gray-200 {{ $chosen }}">
-                                            <i aria-hidden="true" class="h-5 w-5 shrink-0 rounded-full border-2 border-current opacity-40"></i>
-                                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="hidden h-5 w-5 shrink-0"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.86-9.81a.75.75 0 00-1.22-.88l-3.24 4.53-1.62-1.62a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.09l3.75-5.25z" clip-rule="evenodd"/></svg>
+                                        <span class="flex min-h-14 items-center gap-2.5 rounded-xl border-2 px-3 py-2 font-medium shadow-sm transition duration-200 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 peer-active:scale-95 peer-checked:shadow-md peer-checked:[&>svg.tick]:block {{ $chosen }}">
+                                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-6 w-6 shrink-0"><path fill-rule="evenodd" d="{{ $icon }}" clip-rule="evenodd"/></svg>
                                             <span class="leading-tight">
                                                 <span class="block font-semibold">{{ $label }}</span>
                                                 <span class="block text-xs opacity-80">{{ $meaning }}</span>
                                             </span>
+                                            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="tick ml-auto hidden h-5 w-5 shrink-0"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd"/></svg>
                                         </span>
                                     </label>
                                 @endforeach
-                                <input type="text" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}" maxlength="500" placeholder="{{ __('Note (optional)') }}" aria-label="{{ __('Note for :store', ['store' => $stop->store_name]) }}" class="work-input sm:!w-auto sm:flex-1">
                             </fieldset>
                         @endif
 
-                        {{-- Always there, so trip.js can redraw it. --}}
-                        <div class="col-start-2 mt-2 empty:hidden sm:col-end-4" data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect())])</div>
+                        {{-- Shown by trip.js on a store marked Served that has no file yet: the upload is required then, not for a backload. --}}
+                        @if ($delivering)
+                            <p data-need-file @if (! $lacksFile($stop)) hidden @endif class="col-start-2 mt-2 flex items-center gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-200 sm:col-end-4">
+                                <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 shrink-0"><path d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z"/><path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z"/></svg>
+                                {{ __('The files are required when the store is served. Use Edit files & note to add them.') }}
+                            </p>
+                        @endif
+
+                        {{-- Always there, so trip.js can redraw it. While the truck is out (the results window) it stays hidden: the files
+                             are shown, opened and removed inside the window, and only counted on the edit button. --}}
+                        <div class="col-start-2 mt-2 empty:hidden sm:col-end-4" @if ($delivering) data-no-add hidden @endif data-documents="{{ route('trips.stops.documents.index', [$trip->id, $stop->id]) }}">@include('trips.partials.stop-documents', ['stopId' => (int) $stop->id, 'documents' => $documents->get($stop->id, collect()), 'types' => $typesOf($stop)])</div>
+
+                        {{-- The note is typed in the window (trip.js); this hidden input is what the form posts. The edit button opens the same
+                             window again for the files and the note. No display class on the wrapper, so `hidden` works. --}}
+                        @if ($delivering)
+                            <div data-edit-box class="col-start-2 mt-2 sm:col-end-4">
+                                <input type="hidden" form="results-form" name="remarks[{{ $stop->id }}]" value="{{ $stop->remarks }}">
+                                <p data-note-line @if (! $stop->remarks) hidden @endif class="mb-2 text-sm text-gray-600 dark:text-gray-300"><span class="font-medium">{{ __('Note') }}:</span> <span data-note-text>{{ $stop->remarks }}</span></p>
+                                <button type="button" data-edit-result class="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-semibold text-gray-700 transition hover:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-200 dark:border-gray-600 dark:text-gray-200 sm:min-h-9">
+                                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg>
+                                    {{ __('Edit files & note') }}
+                                    @php($fileCount = $documents->get($stop->id, collect())->count())
+                                    <span data-file-count data-one="{{ __('1 file') }}" data-many="{{ __(':count files') }}" @if (! $fileCount) hidden @endif
+                                          class="rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/10 dark:text-indigo-200">{{ $fileCount === 1 ? __('1 file') : __(':count files', ['count' => $fileCount]) }}</span>
+                                </button>
+                            </div>
+                        @endif
                     </li>
                 @empty
                     <li class="py-3 text-sm text-gray-500 dark:text-gray-400">{{ $canEditStops ? __('No stops yet. Add one with its store code.') : __('No stops.') }}</li>
@@ -451,10 +562,10 @@
                         <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">{{ __('Step 2') }}</span>
                         {{ __('Close the trip') }}
                     </span>
-                    <span data-close-note data-needs-start="{{ __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') }}" data-waiting="{{ $texts['waiting'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
-                          class="mt-1 block text-sm font-normal text-gray-500 dark:text-gray-400">{{ $awaitsStart ? __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') : $say($waiting ? $texts['waiting'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : '')) }}</span>
+                    <span data-close-note data-needs-start="{{ __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') }}" data-waiting="{{ $texts['waiting'] }}" data-files="{{ $texts['files'] }}" data-ready="{{ $texts['ready'] }}" data-back="{{ $texts['back'] }}"
+                          class="mt-1 block text-sm font-normal text-gray-500 dark:text-gray-400">{{ $awaitsStart ? __('Waiting for the driver to press Start trip. A trip cannot be closed before it is started.') : $say($waiting ? $texts['waiting'] : ($missing ? $texts['files'] : $texts['ready'] . ($backload ? ' ' . $texts['back'] : ''))) }}</span>
                 </x-slot:title>
-                <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0 || $awaitsStart" :data-needs-start="$awaitsStart ? '1' : null"
+                <x-work.button form="results-form" :formaction="route('trips.close', $trip->id)" data-close-trip :disabled="$waiting > 0 || $missing > 0 || $awaitsStart" :data-needs-start="$awaitsStart ? '1' : null"
                                :data-template="$texts['confirm']" :data-confirm="$say($texts['confirm'])"
                                :data-confirm-title="__('Close this trip?')" :data-confirm-yes="__('Close trip')">{{ __('Close trip') }}</x-work.button>
                 <x-work.button form="results-form" variant="secondary">{{ __('Save for later') }}</x-work.button>
@@ -473,16 +584,6 @@
         @endif
         {{-- What this person owes now floats at the bottom (<x-work.action-bar>), last in the container so it hangs
              while the page scrolls. Dialogs are drawn after the bar (part="modal"), never inside it. --}}
-        @if ($lateConfirm)
-            <x-work.action-bar :title="__('Confirm this trip')" class="flex gap-2 [&>*]:flex-1 sm:shrink-0 sm:[&>*]:flex-none">
-                <form method="POST" action="{{ route('trips.confirm', $trip->id) }}"
-                      data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
-                      data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
-                    @csrf
-                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
-                </form>
-            </x-work.action-bar>
-        @endif
         @if ($canAskRate)
             <x-work.dialog part="modal" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
                            :intro="__('The trip is not stopped: you can confirm it as it is. Logistics answers your request when the trip is billed.')">
@@ -501,7 +602,8 @@
                       data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
                       data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
                     @csrf
-                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
+                    {{-- A trip with no stores cannot be confirmed (the server refuses it too). --}}
+                    <x-work.button class="w-full" :disabled="$stops->isEmpty()" :title="$stops->isEmpty() ? __('This trip has no stores yet.') : null">{{ __('Confirm trip') }}</x-work.button>
                 </form>
 
                 <x-work.dialog part="trigger" name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :action="route('trips.decline', $trip->id)" class="w-full px-3" />

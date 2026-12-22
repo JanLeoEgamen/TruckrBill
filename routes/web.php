@@ -28,6 +28,7 @@ use App\Http\Controllers\PwaController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StopDocumentController;
+use App\Http\Controllers\StopFileTypeController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TaxCodeController;
 use App\Http\Controllers\UserController;
@@ -146,6 +147,13 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::get('/tax-codes/{id}/edit', [TaxCodeController::class, 'edit'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.edit');
     Route::put('/tax-codes/{id}', [TaxCodeController::class, 'update'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.update');
     Route::delete('/tax-codes/{id}', [TaxCodeController::class, 'destroy'])->defaults('type', 'tax-codes')->whereNumber('id')->name('tax-codes.destroy');
+
+    // Stop files: the files a stop carries, by the sale type of its store (System Configuration permissions).
+    Route::get('/stop-file-types', [StopFileTypeController::class, 'index'])->name('stop-file-types.index');
+    Route::post('/stop-file-types', [StopFileTypeController::class, 'store'])->name('stop-file-types.store');
+    Route::put('/stop-file-types/{id}', [StopFileTypeController::class, 'update'])->whereNumber('id')->name('stop-file-types.update');
+    Route::delete('/stop-file-types/{id}', [StopFileTypeController::class, 'destroy'])->whereNumber('id')->name('stop-file-types.destroy');
+    Route::get('/stop-file-types/{id}/example', [StopFileTypeController::class, 'example'])->whereNumber('id')->name('stop-file-types.example');
 
     // Which accounts sign in for a trucking company. Permission: edit users.
     Route::get('/truckers/{id}/accounts', [TruckerAccountController::class, 'index'])->whereNumber('id')->name('truckers.accounts');

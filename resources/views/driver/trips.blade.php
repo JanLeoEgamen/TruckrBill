@@ -171,6 +171,7 @@
                                         'bg-indigo-600 text-white' => $stop->result === 'served' || ($stepping && $stop->arrivedAt),
                                         'ring-4 ring-indigo-200 dark:ring-indigo-900' => $now,
                                         'bg-amber-500 text-white' => $stop->result === 'backload',
+                                        'bg-gray-500 text-white' => $stop->result === 'cancelled',
                                         'border-2 border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200' => ! $stop->result,
                                     ])>
                                         @if ($stop->result === 'served' || ($stepping && $stop->arrivedAt))
@@ -204,7 +205,7 @@
                                                 </form>
                                             @endif
                                             @if ($stop->result)
-                                                <x-work.status :status="$stop->result" :label="$stop->result === 'served' ? 'Delivered' : 'Not delivered'" />
+                                                <x-work.status :status="$stop->result" :label="match ($stop->result) { 'served' => 'Delivered', 'cancelled' => 'Cancelled', default => 'Not delivered' }" />
                                             @endif
                                             @unless ($waits)
                                             <a href="{{ $stop->map }}" target="_blank" rel="noopener noreferrer"

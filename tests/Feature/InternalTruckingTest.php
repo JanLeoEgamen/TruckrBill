@@ -250,6 +250,7 @@ class InternalTruckingTest extends TestCase
         $trip = $this->uploaded(['100'], $helper);
         DB::table('trips')->where('id', $trip->id)->update(['status' => 'dispatched']);
 
+        $this->proofFor((int) DB::table('trip_stops')->value('id'));
         $this->actingAs($this->superAdmin())->post(route('trips.close', $trip->id), [
             'results' => [DB::table('trip_stops')->value('id') => 'served'],
         ])->assertSessionHasNoErrors();

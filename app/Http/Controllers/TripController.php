@@ -8,6 +8,7 @@ use App\Models\Incident;
 use App\Models\Masterlist;
 use App\Models\Setting;
 use App\Models\StopDocument;
+use App\Models\StopFileType;
 use App\Models\Trip;
 use App\Support\CrewPay;
 use App\Support\MapPins;
@@ -144,6 +145,8 @@ class TripController extends Controller implements HasMiddleware
             'afterClose' => $trip->is_internal ? ($trip->pay_mode ?? Setting::internalAfterClose()) : 'bill',
             'stops' => $stops,
             'documents' => StopDocument::forStops($stops->pluck('id')->all()),
+            // The files each sale type of store asks for (sale type, lower case => types).
+            'fileTypes' => StopFileType::grouped(),
             // For the "Report an incident" window.
             'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
                 ? Incident::forTrip((int) $trip->id, $this->truckerScope($user, 'view incidents'))
@@ -612,7 +615,7 @@ class TripController extends Controller implements HasMiddleware
         return Storage::disk('local')->response($trip->signature_path);
     }
 
-    // Served or Backload, one answer per store. Saving only some is fine: closing asks for all.
+    // Served, Backload or Cancelled, one answer per store. Saving only some is fine: closing asks for all.
     public function results(Request $request, $id)
     {
         $this->trip($request, (int) $id);
@@ -639,7 +642,21 @@ class TripController extends Controller implements HasMiddleware
             $stops = DB::table('trip_stops')->where('trip_id', (int) $id)->get();
 
             if ($stops->contains(fn ($stop) => $stop->result === null)) {
-                throw new RuleViolation('Mark every store Served or Backload first.');
+                throw new RuleViolation('Mark every store Served, Backload or Cancelled first.');
+            }
+
+            // A cancelled store says why (a file is welcome, never required): the depot's word is all the record has of it.
+            $unexplained = $stops->filter(fn ($stop) => $stop->result === 'cancelled' && trim((string) $stop->remarks) === '');
+
+            if ($unexplained->isNotEmpty()) {
+                throw new RuleViolation('Write a note for every Cancelled store first. Missing: ' . DB::table('stores')->whereIn('id', $unexplained->pluck('store_id'))->orderBy('name')->pluck('name')->implode(', ') . '.');
+            }
+
+            // A served store needs a file (the signed receipt, a photo); a backload does not.
+            $missing = StopDocument::servedWithout((int) $id);
+
+            if ($missing->isNotEmpty()) {
+                throw new RuleViolation('Upload a file for every Served store first. Missing: ' . $missing->implode(', ') . '.');
             }
 
             $again = $stops->where('result', 'backload')->map(fn ($stop) => [
@@ -652,6 +669,11 @@ class TripController extends Controller implements HasMiddleware
 
             if ($again) {
                 DB::table('trip_stops')->insert($again);
+            }
+
+            // A cancelled store is not part of the trip: the trip is paid the highest of the stores that were not cancelled.
+            if ($stops->contains(fn ($stop) => $stop->result === 'cancelled')) {
+                Trip::dropCancelledFromRate((int) $id);
             }
 
             // Fixed now: a later change of the setting never bills a trip that was already paid.
@@ -667,7 +689,7 @@ class TripController extends Controller implements HasMiddleware
     {
         return $request->validate([
             'results' => ['nullable', 'array'],
-            'results.*' => ['required', 'in:served,backload'],
+            'results.*' => ['required', 'in:' . implode(',', Trip::RESULTS)],
             'remarks' => ['nullable', 'array'],
             'remarks.*' => ['nullable', 'string', 'max:500'],
         ]);

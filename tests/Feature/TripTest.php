@@ -664,14 +664,48 @@ class TripTest extends TestCase
         $this->actingAs($this->userWith('view trips', 'dispatch trips'));
 
         $this->post(route('trips.results', $tripId), ['results' => [$stops[0] => 'served']])->assertSessionHasNoErrors();
-        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('1 served · 0 backload · 1 not answered');
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('1 served · 0 backload · 0 cancelled · 1 not answered');
 
+        // The served store has no file yet: a delivery needs its proof, so it does not close (nothing is kept).
+        $this->post(route('trips.close', $tripId), ['results' => [$stops[1] => 'backload'], 'remarks' => [$stops[1] => 'Store closed']])
+            ->assertSessionHasErrors('trip');
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Upload a file for every Served store first');
+
+        $this->proofFor($stops[0]);
         $this->post(route('trips.close', $tripId), ['results' => [$stops[1] => 'backload'], 'remarks' => [$stops[1] => 'Store closed']])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
         $this->assertSame(['served', 'backload'], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('result')->all());
         $this->assertSame('Backload: Store closed', DB::table('trip_stops')->whereNull('trip_id')->value('remarks'));
+    }
+
+    public function test_a_cancelled_store_stays_on_the_trip_with_a_note_and_leaves_its_rate(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched', 'rate' => 5000]);
+        [$near, $far] = DB::table('stores')->orderBy('code')->limit(2)->pluck('id')->map(fn ($storeId, $i) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04', 'rate' => $i === 0 ? 3850 : 5000, 'rate_basis' => 'Test price',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+        $this->proofFor($near);
+
+        $this->post(route('trips.results', $tripId), ['results' => [$far => 'lost']])->assertSessionHasErrors('results.' . $far);
+
+        // The page offers it, and a cancelled store without a reason does not close the trip.
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Nothing delivered');
+        $this->post(route('trips.close', $tripId), ['results' => [$near => 'served', $far => 'cancelled']])->assertSessionHasErrors('trip');
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+
+        $this->post(route('trips.close', $tripId), ['results' => [$near => 'served', $far => 'cancelled'], 'remarks' => [$far => 'Store was closed for renovation']])
+            ->assertSessionHasNoErrors();
+
+        // It stays on the trip as a record: it does not go to the waiting stops, and the trip is paid the other store's rate.
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame(['served', 'cancelled'], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('result')->all());
+        $this->assertSame(0, DB::table('trip_stops')->whereNull('trip_id')->count());
+        $this->assertEquals(3850, DB::table('trips')->where('id', $tripId)->value('rate'));
+        $this->assertEquals(5000, DB::table('trip_stops')->where('id', $far)->value('rate'));
     }
 
     public function test_the_message_after_an_action_offers_the_next_page_only_to_who_may_open_it(): void
@@ -1071,6 +1105,7 @@ class TripTest extends TestCase
 
         // Once the driver has started it, it closes.
         DB::table('trips')->where('id', $tripId)->update(['started_at' => now()]);
+        $this->proofFor($stop);
         $this->post(route('trips.close', $tripId), ['results' => [$stop => 'served']])->assertSessionHasNoErrors();
         $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
     }
@@ -1084,6 +1119,7 @@ class TripTest extends TestCase
         // The button is off (the default): the rule is off.
         $off = $this->trip(['status' => 'dispatched', 'driver_id' => $driver]);
         $offStop = $stop($off);
+        $this->proofFor($offStop);
         $this->actingAs($staff)->post(route('trips.close', $off), ['results' => [$offStop => 'served']])->assertSessionHasNoErrors();
         $this->assertSame('closed', DB::table('trips')->where('id', $off)->value('status'));
 
@@ -1091,6 +1127,7 @@ class TripTest extends TestCase
         \App\Models\Setting::set(\App\Models\Setting::MAPS_STARTED, '1');
         $none = $this->trip(['status' => 'dispatched', 'truck_id' => DB::table('trucks')->insertGetId(['plate_number' => 'NODRV 1', 'trucker_id' => $this->truckerId, 'truck_type_id' => $this->truckTypeId('L300')])]);
         $noneStop = $stop($none);
+        $this->proofFor($noneStop);
         $this->post(route('trips.close', $none), ['results' => [$noneStop => 'served']])->assertSessionHasNoErrors();
         $this->assertSame('closed', DB::table('trips')->where('id', $none)->value('status'));
     }

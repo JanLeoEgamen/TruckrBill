@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesToTrucker;
 use App\Models\StopDocument;
+use App\Models\StopFileType;
 use App\Models\Trip;
 use App\Support\RuleViolation;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class StopDocumentController extends Controller implements HasMiddleware
         return view('trips.partials.stop-documents', [
             'trip' => $trip,
             'stopId' => (int) $stop,
+            'types' => $this->typesOf((int) $stop),
             'documents' => StopDocument::forStops([(int) $stop])->get((int) $stop, collect()),
         ]);
     }
@@ -51,7 +53,7 @@ class StopDocumentController extends Controller implements HasMiddleware
         }
 
         $file = $request->validate(
-            ['document' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:8192']],
+            ['document' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:8192'], 'file_type_id' => ['nullable', 'integer']],
             ['document.uploaded' => 'The file is larger than this server accepts.'],
             ['document' => 'file'],
         )['document'];
@@ -61,11 +63,29 @@ class StopDocumentController extends Controller implements HasMiddleware
         try {
             // The trip is locked, so two uploads at once cannot pass the limit together.
             Trip::change((int) $id, StopDocument::TRIP_STATUSES, function () use ($request, $stop, $path, $file) {
-                if (StopDocument::count((int) $stop) >= StopDocument::MAX) {
+                $types = $this->typesOf((int) $stop);
+                $typeId = null;
+
+                // A file added as one of the kinds the store's sale type asks for counts towards that kind, up to its number.
+                $type = $request->filled('file_type_id') ? $types->firstWhere('id', (int) $request->input('file_type_id')) : null;
+
+                if ($request->filled('file_type_id') && ! $type) {
+                    throw new RuleViolation('That kind of file is not asked for on this store.');
+                }
+
+                if ($type) {
+                    if (StopDocument::countOfType((int) $stop, (int) $type->id) >= (int) $type->files) {
+                        throw new RuleViolation($type->name . ' takes up to ' . $type->files . ' ' . ($type->files == 1 ? 'file' : 'files') . '. Remove one first.');
+                    }
+
+                    $typeId = (int) $type->id;
+                } elseif (StopDocument::countUntyped((int) $stop) >= StopDocument::MAX) {
+                    // Any other file (a cancelled store's proof, or a store with no kinds set) takes up to ten. It never counts as a kind:
+                    // a Served store still needs every kind in full when the trip closes.
                     throw new RuleViolation('A stop takes up to ' . StopDocument::MAX . ' files. Remove one first.');
                 }
 
-                StopDocument::create((int) $stop, $path, Str::limit($file->getClientOriginalName(), 147), (int) $request->user()->id);
+                StopDocument::create((int) $stop, $path, Str::limit($file->getClientOriginalName(), 147), (int) $request->user()->id, $typeId);
             });
         } catch (RuleViolation $violation) {
             Storage::disk('local')->delete($path);
@@ -81,6 +101,11 @@ class StopDocumentController extends Controller implements HasMiddleware
         $this->tripWithStop($request, (int) $id, (int) $stop);
         $file = StopDocument::find((int) $stop, (int) $document);
         abort_unless($file && Storage::disk('local')->exists($file->path), 404);
+
+        // ?download=1 saves it instead of opening it in the browser (the Download button of the Files and note window).
+        if ($request->boolean('download')) {
+            return Storage::disk('local')->download($file->path, $file->name);
+        }
 
         return Storage::disk('local')->response($file->path, $file->name);
     }
@@ -104,6 +129,14 @@ class StopDocumentController extends Controller implements HasMiddleware
         Storage::disk('local')->delete($file->path);
 
         return $this->successResponse('File removed.');
+    }
+
+    // The file types its store's sale type asks for (empty = any file goes). The caller has checked the stop is on the trip.
+    private function typesOf(int $stopId): \Illuminate\Support\Collection
+    {
+        $sale = DB::table('trip_stops')->join('stores', 'stores.id', '=', 'trip_stops.store_id')->where('trip_stops.id', $stopId)->value('stores.sale_type');
+
+        return StopFileType::forSale($sale);
     }
 
     // 404 for another company's trip, and for a stop that is not on this one.

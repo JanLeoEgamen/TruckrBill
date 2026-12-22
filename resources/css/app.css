@@ -3481,17 +3481,9 @@ details[open] > :not(summary) {
     @apply bg-amber-500 text-gray-900;
 }
 
-/* A store chosen on the waiting stops map: solid, with a halo; the ones that cannot be chosen now fade. */
-.map-pin--chosen {
-    border-color: white;
-    background-color: rgb(var(--brand-600));
-    color: white;
-    box-shadow: 0 0 0 3px rgb(var(--brand-600) / 0.35), 0 1px 4px rgb(0 0 0 / 0.35);
-}
-
-.map-pin--out {
-    opacity: 0.35;
-    pointer-events: none;
+/* A store the depot cancelled: gray, with a dash, so it is never taken for waiting or delivered. */
+.map-pin--cancelled {
+    @apply bg-gray-500 text-white;
 }
 
 /* The depot: a square, so it is never taken for a store. */
@@ -3604,4 +3596,82 @@ html.dark .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
 .map-pin--truck.map-pin--key::after {
     height: 0.4rem;
     width: 0.4rem;
+}
+
+/* Delivery results (pages/trip.js): each store's steps are shown and hidden with the `hidden` attribute, but these carry a
+   display class (flex) that would win over it, so the attribute needs its own rule. */
+[data-result-box][hidden],
+[data-need-file][hidden] {
+    display: none;
+}
+
+/* While the truck is out the file is added in the Served window, so the list of a store keeps its files (and their x) but
+   not the inline "Add files" button. The input stays in the page: the window reads its address and room from it. */
+[data-documents][data-no-add] label:has(> [data-document-input]) {
+    display: none;
+}
+
+/* Native dialogs of the trip page (the store's answer window, the full screen signature): they fade and scale in and out
+   like <x-ui.modal> (backdrop 300 ms, panel 200 ms). \`display\` and \`overlay\` are transitioned as discrete values so the
+   dialog stays on screen until the closing animation ends, and @starting-style gives the opening one its first frame.
+   A browser without them simply shows and hides the dialog at once. */
+dialog[data-serve-dialog],
+dialog[data-signature-full] {
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+}
+
+dialog[data-serve-dialog] {
+    transform: scale(0.95);
+}
+
+dialog[data-signature-full] {
+    transform: translateY(1rem);
+}
+
+dialog[data-serve-dialog][open],
+dialog[data-signature-full][open] {
+    opacity: 1;
+    transform: none;
+}
+
+dialog[data-serve-dialog]::backdrop,
+dialog[data-signature-full]::backdrop {
+    opacity: 0;
+    transition: opacity 0.3s ease, overlay 0.3s allow-discrete, display 0.3s allow-discrete;
+}
+
+dialog[data-serve-dialog][open]::backdrop,
+dialog[data-signature-full][open]::backdrop {
+    opacity: 1;
+}
+
+@starting-style {
+    dialog[data-serve-dialog][open],
+    dialog[data-signature-full][open] {
+        opacity: 0;
+    }
+
+    dialog[data-serve-dialog][open] {
+        transform: scale(0.95);
+    }
+
+    dialog[data-signature-full][open] {
+        transform: translateY(1rem);
+    }
+
+    dialog[data-serve-dialog][open]::backdrop,
+    dialog[data-signature-full][open]::backdrop {
+        opacity: 0;
+    }
+}
+
+/* ::backdrop is not matched by the global reduced motion rule above. */
+@media (prefers-reduced-motion: reduce) {
+    dialog[data-serve-dialog],
+    dialog[data-signature-full],
+    dialog[data-serve-dialog]::backdrop,
+    dialog[data-signature-full]::backdrop {
+        transition: none;
+    }
 }

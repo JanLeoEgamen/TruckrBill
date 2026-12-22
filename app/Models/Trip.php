@@ -52,6 +52,10 @@ class Trip
 
     // Why a stop waits for a truck: it came back from a trip, or it was taken off one. The stops of
     // a cancelled trip stay on it and wait only when the person chose so (a waiting copy is made).
+    // What the depot can say of a store on a trip. Only a backload goes back to the waiting stops; a cancelled store stays
+    // on the trip as a record and takes no part in its rate.
+    public const RESULTS = ['served', 'backload', 'cancelled'];
+
     public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
 
     // Where a waiting stop can go instead of a trip. It leaves the waiting list and stays on record
@@ -481,8 +485,8 @@ class Trip
             $rate = $found['amount'] ?? null;
             DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $rate, 'rate_basis' => $found['basis'] ?? null]);
 
-            // The trip is paid its highest stop, so that stop is where the trip's rate comes from.
-            if ($rate !== null && ($highest === null || $rate > $highest)) {
+            // The trip is paid its highest stop, so that stop is where the trip's rate comes from. A cancelled store is not one.
+            if ($stop->result !== 'cancelled' && $rate !== null && ($highest === null || $rate > $highest)) {
                 $highest = $rate;
                 $basis = $found['basis'];
             }
@@ -491,6 +495,28 @@ class Trip
         if (! $trip->rate_locked) {
             self::update($tripId, ['rate' => $highest, 'rate_basis' => $basis]);
         }
+    }
+
+    // A store the depot cancelled leaves the trip's rate: the highest rate of the others, as priced when the trip was made (the
+    // stores' own rates are kept as they are). An internal trip is priced again from the salary matrix, which skips it too.
+    // A rate a person set stays, and a trip already on a bill is left alone. No store left to be paid = no rate.
+    public static function dropCancelledFromRate(int $tripId): void
+    {
+        $trip = self::find($tripId);
+
+        if (! $trip || $trip->bill_id || $trip->rate_locked) {
+            return;
+        }
+
+        if ($trip->is_internal) {
+            self::repriceCrew($trip);
+
+            return;
+        }
+
+        $best = DB::table('trip_stops')->where('trip_id', $tripId)->where('result', '<>', 'cancelled')->whereNotNull('rate')->orderByDesc('rate')->first(['rate', 'rate_basis']);
+
+        self::update($tripId, ['rate' => $best->rate ?? null, 'rate_basis' => $best->rate_basis ?? null]);
     }
 
     // An internal trip is paid from the salary matrix: the highest driver and crew amounts of its
@@ -512,7 +538,7 @@ class Trip
                 'rate' => $pay === null ? null : $pay['driver'] + $pay['crew'], 'rate_basis' => $pay['basis'] ?? null,
             ]);
 
-            if ($pay !== null) {
+            if ($pay !== null && $stop->result !== 'cancelled') {
                 $driver = max($pay['driver'], $driver ?? 0);
                 $crew = max($pay['crew'], $crew ?? 0);
 

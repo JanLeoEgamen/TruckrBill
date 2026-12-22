@@ -75,6 +75,7 @@ return [
         'depots' => ['table' => 'depots', 'key' => 'id', 'label' => ['name'], 'hide' => []],
         'salary-rates' => ['table' => 'salary_rates', 'key' => 'id', 'label' => ['destination', 'truck_type_id'], 'hide' => [], 'lookup' => ['truck_type_id' => ['truck_types', 'name']]],
         'tax-codes' => ['table' => 'tax_codes', 'key' => 'id', 'label' => ['code'], 'hide' => []],
+        'stop-file-types' => ['table' => 'stop_file_types', 'key' => 'id', 'label' => ['sale_type', 'name'], 'hide' => ['example_path']],
         // A module adds its records here: 'trips' => ['table' => 'trips', 'key' => 'trip_id', 'label' => ['reference'], 'hide' => []],
     ],
 
@@ -198,6 +199,9 @@ return [
         'tax-codes.store' => 'Added a tax code',
         'tax-codes.update' => 'Edited a tax code',
         'tax-codes.destroy' => 'Deleted a tax code',
+        'stop-file-types.store' => 'Added a stop file type',
+        'stop-file-types.update' => 'Edited a stop file type',
+        'stop-file-types.destroy' => 'Removed a stop file type',
         'users.store' => 'Created a user',
         'users.invite' => 'Invited people by email',
         'invitations.resend' => 'Resent an invite',

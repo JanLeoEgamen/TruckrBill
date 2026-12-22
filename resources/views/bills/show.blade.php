@@ -172,7 +172,7 @@
                                         <div class="space-y-2 pb-1 pt-1">
                                             @foreach ($files->groupBy('trip_stop_id') as $stopFiles)
                                                 <div>
-                                                    <p class="mb-1 text-xs text-gray-500 dark:text-gray-400">{{ $stopFiles->first()->store_name }}</p>
+                                                    <p class="mb-1 text-xs text-gray-500 dark:text-gray-400">{{ $stopFiles->first()->store_name }}@foreach ($stopFiles->whereNotNull('type_name')->countBy('type_name') as $kind => $count) · {{ $kind }} ×{{ $count }}@endforeach</p>
                                                     <div class="flex flex-wrap gap-2">
                                                         @foreach ($stopFiles as $file)
                                                             <x-work.file-chip :url="route('bills.documents.show', [$bill->id, $file->id])" :path="$file->path" :name="$file->name" />

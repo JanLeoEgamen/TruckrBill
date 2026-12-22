@@ -66,6 +66,7 @@ class BillingFlowTest extends TestCase
         $stops = DB::table('trip_stops')->where('trip_id', $trip->id)->pluck('id');
         $this->post(route('trips.close', $trip->id))->assertSessionHasErrors('trip');
         $this->post(route('trips.results', $trip->id), ['results' => [$stops[0] => 'served', $stops[1] => 'backload']])->assertSessionHasNoErrors();
+        $this->proofFor($stops[0]);
         $this->post(route('trips.close', $trip->id))->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('trip_stops')->whereNull('trip_id')->count(), 'The backload waits for a new truck.');
 

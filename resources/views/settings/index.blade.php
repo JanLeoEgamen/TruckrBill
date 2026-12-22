@@ -292,6 +292,11 @@
                             </x-settings.field>
                         </x-settings.section>
 
+                        <x-settings.section :title="__('Stop files')"
+                            :description="__('Which files the depot attaches to each stop, with an example of each and how many. They differ for Consignment and Outright stores.')">
+                            <a href="{{ route('stop-file-types.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Stop Files') }}</a>
+                        </x-settings.section>
+
                         <x-settings.section :title="__('Taxes')"
                             :description="__('Tax rates are not set here. Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes.')">
                             <a href="{{ route('tax-codes.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Tax Codes') }}</a>
