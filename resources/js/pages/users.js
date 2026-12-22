@@ -7,6 +7,8 @@
  */
 import DataTable from 'datatables.net-dt';
 import { initTableToolbar } from '../ui/table-toolbar';
+// A failed load shows a notice with Try again, not the browser's alert (ui/table-errors.js).
+import '../ui/table-errors';
 import { clearFields, flagField, flagFields } from '../ui/field-errors';
 import { showToast } from '../ui/toast';
 
