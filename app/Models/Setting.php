@@ -87,13 +87,6 @@ class Setting
     // What happens to the driver and crew pay of our own trucks once a trip is closed.
     public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
 
-    public const INTERNAL_DRIVER_ALLOWANCE = 'internal.driver_allowance';
-
-    public const INTERNAL_CREW_ALLOWANCE = 'internal.crew_allowance';
-
-    // Percent taken off when the driver or crew refused to take backloads.
-    public const INTERNAL_BACKLOAD_DEDUCTION = 'internal.backload_deduction';
-
     // How long a pay period of the pay summary is, and where one starts: the weekday (weekly), a date
     // a period starts on (biweekly) or the day of the month (monthly). See App\Support\PayPeriod.
     public const INTERNAL_PAY_PERIOD = 'internal.pay_period';
@@ -159,9 +152,6 @@ class Setting
         self::INTERNAL_PAY_WEEKDAY => '1',
         self::INTERNAL_PAY_ANCHOR => '2026-01-05',
         self::INTERNAL_PAY_MONTH_DAY => '1',
-        self::INTERNAL_DRIVER_ALLOWANCE => '150',
-        self::INTERNAL_CREW_ALLOWANCE => '100',
-        self::INTERNAL_BACKLOAD_DEDUCTION => '10',
         self::SUPPORT_CONTENT => '',
         self::SUPPORT_EMAIL => '',
         self::SUPPORT_PHONE => '',
@@ -415,21 +405,6 @@ class Setting
     public static function payMonthDay(): int
     {
         return max(1, min(28, (int) self::get(self::INTERNAL_PAY_MONTH_DAY)));
-    }
-
-    public static function driverAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_DRIVER_ALLOWANCE);
-    }
-
-    public static function crewAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_CREW_ALLOWANCE);
-    }
-
-    public static function backloadDeduction(): float
-    {
-        return (float) self::get(self::INTERNAL_BACKLOAD_DEDUCTION);
     }
 
     // A stored value that is not a weekday reads as the default: Bill::period() counts days until it finds it.

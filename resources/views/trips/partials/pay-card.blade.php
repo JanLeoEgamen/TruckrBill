@@ -27,16 +27,6 @@
                 </div>
             @endforelse
         </dl>
-        @if ((float) $trip->driver_allowance > 0 || (float) $trip->crew_allowance > 0 || (float) $trip->deduction_rate > 0)
-            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                @if ((float) $trip->driver_allowance > 0 || (float) $trip->crew_allowance > 0)
-                    {{ __('Includes the allowance.') }}
-                @endif
-                @if ((float) $trip->deduction_rate > 0)
-                    {{ __(':rate% taken off for refusing backloads.', ['rate' => (float) $trip->deduction_rate]) }}
-                @endif
-            </p>
-        @endif
     @endif
 
     @if ($canSet)
@@ -67,14 +57,6 @@
                     </label>
                 @endcan
             </div>
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                <input type="checkbox" name="allowance" value="1" @checked((float) $trip->driver_allowance > 0 || (float) $trip->crew_allowance > 0) class="rounded border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-                {{ __('Give the extra allowance') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                <input type="checkbox" name="backload_refused" value="1" @checked((float) $trip->deduction_rate > 0) class="rounded border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-                {{ __('The driver or crew refused to take backloads') }}
-            </label>
             <x-work.button variant="secondary">{{ __('Save pay') }}</x-work.button>
         </form>
     @endif

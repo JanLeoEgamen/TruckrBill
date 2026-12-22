@@ -2,9 +2,9 @@
 
 namespace App\Support;
 
-// What the driver and helpers of an internal trip are paid: the matrix amounts kept on the trip, plus
-// the allowance, less the deduction for refusing backloads. The crew amount is for the whole crew:
-// two helpers share it, and a trip without a helper pays none.
+// What the driver and helpers of an internal trip are paid: the matrix amounts kept on the trip. The
+// crew amount is for the whole crew: two helpers share it, and a trip without a helper pays none.
+// Allowances are paid in cash outside the app, and a refused backload is charged on an incident report.
 class CrewPay
 {
     // "Ana / Ben", "Ana, Ben" and "Ana and Ben" are two helpers; "N/A" and "-" are none.
@@ -26,10 +26,9 @@ class CrewPay
             return null;
         }
 
-        $keep = 1 - (float) $trip->deduction_rate / 100;
         $names = self::helpers($trip->helper);
-        $driver = round(((float) $trip->driver_pay + (float) $trip->driver_allowance) * $keep, 2);
-        $crew = $names === [] ? 0.0 : round(((float) $trip->crew_pay + (float) $trip->crew_allowance) * $keep, 2);
+        $driver = round((float) $trip->driver_pay, 2);
+        $crew = $names === [] ? 0.0 : round((float) $trip->crew_pay, 2);
 
         $shares = [];
         $left = $crew;

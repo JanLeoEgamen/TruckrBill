@@ -46,13 +46,11 @@ class SettingController extends Controller implements HasMiddleware
                 'include_older' => Setting::billingIncludesOlder(),
                 'contest_days' => Setting::incidentContestDays(),
             ],
-            // Our own trucks: what happens to their pay, and the extras.
+            // Our own trucks: what happens to their pay.
             'internal' => [
                 'after_close' => Setting::internalAfterClose(),
                 'pay_period' => Setting::payPeriod(), 'pay_weekday' => Setting::payWeekday(),
                 'pay_anchor' => Setting::payAnchor(), 'pay_month_day' => Setting::payMonthDay(),
-                'driver_allowance' => Setting::driverAllowance(),
-                'crew_allowance' => Setting::crewAllowance(), 'backload_deduction' => Setting::backloadDeduction(),
             ],
             // The public legal pages (privacy, policy), each with its text and contact email.
             'legal' => collect(array_keys(Setting::LEGAL_PAGES))
@@ -112,9 +110,6 @@ class SettingController extends Controller implements HasMiddleware
             'internal_pay_weekday' => ['sometimes', 'required', 'integer', 'between:1,7'],
             'internal_pay_anchor' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'internal_pay_month_day' => ['sometimes', 'required', 'integer', 'between:1,28'],
-            'internal_driver_allowance' => ['sometimes', 'required', 'numeric', 'between:0,99999'],
-            'internal_crew_allowance' => ['sometimes', 'required', 'numeric', 'between:0,99999'],
-            'internal_backload_deduction' => ['sometimes', 'required', 'numeric', 'between:0,100'],
             // The users who get a copy of every notification. The form always sends the
             // key (an empty entry when nobody is picked), so leaving it out - an older
             // caller - changes nothing.
@@ -236,9 +231,6 @@ class SettingController extends Controller implements HasMiddleware
                 'internal_pay_weekday' => Setting::INTERNAL_PAY_WEEKDAY,
                 'internal_pay_anchor' => Setting::INTERNAL_PAY_ANCHOR,
                 'internal_pay_month_day' => Setting::INTERNAL_PAY_MONTH_DAY,
-                'internal_driver_allowance' => Setting::INTERNAL_DRIVER_ALLOWANCE,
-                'internal_crew_allowance' => Setting::INTERNAL_CREW_ALLOWANCE,
-                'internal_backload_deduction' => Setting::INTERNAL_BACKLOAD_DEDUCTION,
             ];
 
             foreach ($billing as $field => $key) {

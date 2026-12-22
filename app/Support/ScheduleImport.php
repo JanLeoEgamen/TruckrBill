@@ -147,7 +147,6 @@ class ScheduleImport
                 $pay = $salaries->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
                 $rate = $pay === null ? null : CrewPay::amounts((object) [
                     'driver_pay' => $pay['driver'], 'crew_pay' => $pay['crew'], 'helper' => $helpers[$truckDay($row)] ?? null,
-                    'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
                 ])['total'];
             } elseif ($problem === null) {
                 $rate = $finder->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
@@ -265,7 +264,6 @@ class ScheduleImport
                 $crewPay = $internal ? $stops->max('crew_pay') : null;
                 $rate = ! $internal ? $stops->max('rate') : (CrewPay::amounts((object) [
                     'driver_pay' => $driverPay, 'crew_pay' => $crewPay, 'helper' => $helper,
-                    'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
                 ])['total'] ?? null);
 
                 $tripId = DB::table('trips')->insertGetId([

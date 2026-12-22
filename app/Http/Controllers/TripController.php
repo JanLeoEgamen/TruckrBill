@@ -259,7 +259,6 @@ class TripController extends Controller implements HasMiddleware
                 'status' => $internal ? 'confirmed' : 'pending', 'reason' => null, 'requested_rate' => null, 'rate_locked' => false,
                 'confirmed_by' => null, 'confirmed_at' => $internal ? now() : null,
                 'is_internal' => $internal, 'driver_pay' => null, 'crew_pay' => null,
-                'driver_allowance' => 0, 'crew_allowance' => 0, 'deduction_rate' => 0,
             ]);
             Trip::reprice((int) $id);
         }, $internal ? 'Truck changed.' : 'Truck changed. The trucker has to confirm.',
@@ -277,8 +276,8 @@ class TripController extends Controller implements HasMiddleware
         }, 'Trip cancelled.', fn () => $this->tellTrucker($trip, 'trip_cancelled', 'A trip was cancelled'), fn () => $this->toTrips($request));
     }
 
-    // Internal trips: who drove and helped, the allowance, the backload deduction, and (Logistics)
-    // the amounts themselves when the salary matrix has none or a person knows better.
+    // Internal trips: who drove and helped, and (Logistics) the amounts themselves when the salary
+    // matrix has none or a person knows better.
     public function pay(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
@@ -287,13 +286,11 @@ class TripController extends Controller implements HasMiddleware
         $data = $request->validate([
             'driver_id' => ['nullable', 'integer', Rule::exists('drivers', 'id')->whereNull('deleted_at')->where('trucker_id', $trip->trucker_id)],
             'helper' => ['nullable', 'string', 'max:150'],
-            'allowance' => ['nullable', 'boolean'],
-            'backload_refused' => ['nullable', 'boolean'],
             'driver_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:crew_pay'],
             'crew_pay' => ['nullable', 'numeric', 'min:0', 'max:99999999', 'required_with:driver_pay'],
         ], [], ['driver_id' => 'driver', 'driver_pay' => 'driver amount', 'crew_pay' => 'crew amount']);
 
-        return $this->attempt((int) $id, ['pending', 'confirmed', 'dispatched', 'closed'], function (object $locked) use ($request, $data, $canPrice) {
+        return $this->attempt((int) $id, ['pending', 'confirmed', 'dispatched', 'closed'], function (object $locked) use ($data, $canPrice) {
             if (! $locked->is_internal) {
                 throw new RuleViolation('This trip is not on our own truck.');
             }
@@ -302,17 +299,9 @@ class TripController extends Controller implements HasMiddleware
                 throw new RuleViolation('This trip is on a bill. Change the amount on the bill.');
             }
 
-            $allowance = $request->boolean('allowance');
-            $refused = $request->boolean('backload_refused');
-            $has = (float) $locked->driver_allowance > 0 || (float) $locked->crew_allowance > 0;
-
-            // An amount already on the trip stays: a new setting does not reach it.
             $changes = [
                 'driver_id' => $data['driver_id'] ?? null,
                 'helper' => trim((string) ($data['helper'] ?? '')) ?: null,
-                'driver_allowance' => $allowance ? ($has ? $locked->driver_allowance : Setting::driverAllowance()) : 0,
-                'crew_allowance' => $allowance ? ($has ? $locked->crew_allowance : Setting::crewAllowance()) : 0,
-                'deduction_rate' => $refused ? ((float) $locked->deduction_rate > 0 ? $locked->deduction_rate : Setting::backloadDeduction()) : 0,
             ];
 
             // The form comes filled in: only a changed amount counts as typed.

@@ -345,7 +345,7 @@ EXCEPTIONS
 | BR-06 | **Weekly run:** every Wednesday (configurable), the closed trips delivered Thursday to Sunday (configurable) of the week before. Monday to Wednesday deliveries, and any older trip closed late, are billed the following Wednesday while *Also bill older trips* is on (default). |
 | BR-07 | A bill's **adjustment** (amount and remark) is recorded beside the total; it does not change the total, VAT or withholding. |
 | BR-08 | **Charges** change the total but not VAT or withholding; nobody is asked to confirm or approve again. Total = subtotal + VAT + charges. A charge that would take the total below zero is refused. |
-| BR-09 | **Own fleet:** a trucker marked Internal bills nothing. Its trips need no confirmation. Driver and crew are paid per trip from the salary matrix (highest of the stores). Two helpers share the crew amount; no helper means no crew pay. Allowances (₱150 driver, ₱100 crew by default) are added when ticked; 10% is deducted for refusing backloads. |
+| BR-09 | **Own fleet:** a trucker marked Internal bills nothing. Its trips need no confirmation. Driver and crew are paid per trip from the salary matrix (highest of the stores). Two helpers share the crew amount; no helper means no crew pay. There is no allowance or backload deduction in the app: allowances are paid in cash, and a refused backload is charged on an incident report. |
 | BR-10 | **Cancelled trip:** its stores stay on it and do **not** go to the waiting stops. A store that still needs delivery is scheduled again. Stops removed from a trip, and backloads, still wait for a truck. |
 | BR-11 | **RFP number** is required to move a bill from *For process* to *For release*. |
 | BR-12 | **Request adjustment** is available to the trucker only, while confirming a bill. **Disapprove** is for staff reviewers and archives the bill, releasing its trips. |
@@ -487,7 +487,7 @@ EXCEPTIONS
 | DLV-04 | The Depot or Logistics shall be able to attach **documents** to a stop (delivery receipts, photos): up to 10 per stop, `jpg`, `png`, `webp` or `pdf`, 8 MB each, only while the trip is *Confirmed*, *Dispatched* or *Closed*. Files are private and served only through authorised routes. | M |
 | DLV-05 | A trucker shall be able to see a stop's documents of their own company but not add or remove them. After the trip is billed only Logistics (`manage trips`) can remove one. | M |
 | DLV-06 | The bill's readers shall be able to open the stop documents of the trips on that bill without a trip permission, limited to those trips. | S |
-| DLV-07 | On an own-fleet trip the Depot or Logistics shall be able to set the driver, helpers, allowance ticks and backload refusal; Logistics (`manage trips`) may type the driver and crew amounts. | M |
+| DLV-07 | On an own-fleet trip the Depot or Logistics shall be able to set the driver and helpers; Logistics (`manage trips`) may type the driver and crew amounts. | M |
 | DLV-08 | When an own-fleet trip closes, the setting *After a trip is closed* shall be copied onto the trip as its pay mode, so a later change of setting never pays a trip twice. | M |
 | DLV-09 | The system shall record who confirmed, dispatched and closed a trip, and when. | M |
 | DLV-10 | The depot's result is a mark at the depot, not at the store: it is not a location. | S |
@@ -557,7 +557,7 @@ EXCEPTIONS
 | INT-01 | A trucker marked *Internal* shall bill nothing; its trips are *Confirmed* on upload. | M |
 | INT-02 | Pay shall be looked up in the **salary matrix** by depot, truck type and destination, the destination being matched with the store's name, city, province, then area; the trip takes the highest of its stores. | M |
 | INT-03 | Two helpers shall share the crew amount; with no helper there is no crew pay. | M |
-| INT-04 | Ticks on the trip shall add the driver allowance and the crew allowance (₱150 and ₱100 by default, settings) or deduct a percentage (10% by default) for refusing backloads. The table amount is the whole pay; the sheet's basic rates belong to payroll. | M |
+| INT-04 | The trip shall hold no allowance and no backload deduction: allowances are paid in cash outside the system and a refused backload is charged on an incident report. The table amount is the whole pay; the sheet's basic rates belong to payroll. | M |
 | INT-05 | The setting **After a trip is closed** shall choose: a pay summary (default), the normal bill flow, or only shown on the trip. | M |
 | INT-06 | The **Crew Pay** page shall list pay per driver and helper of closed internal trips marked for the summary, for a chosen period (weekly, biweekly or monthly; days and anchor are settings), and download it as Excel. | M |
 | INT-07 | The Crew Pay page and file shall require `view crew-pay`. | M |
@@ -691,7 +691,7 @@ EXCEPTIONS
 | SET-01 | System Configuration (`view settings` / `edit settings`) shall be one form with tabs; a refused save shall store nothing and show the errors above the save bar. | M |
 | SET-02 | **Branding:** app name (1 to 60 characters, plain text), logo (raster only: `jpeg`, `png`, `jpg`, `webp`, 2 MB; SVG and GIF refused), and colour theme chosen from a fixed list (default *Emerald*; light and quiet look; dark mode switch). | M |
 | SET-03 | **Billing:** run day (default Wednesday), first and last delivery day (default Thursday and Sunday), *Also bill older trips* (default on), and the *time to contest* incident charges (default 5 days). | M |
-| SET-04 | **Own fleet:** what happens after closing (summary / bill / show), pay period (weekly, biweekly, monthly) with its weekday, anchor date and month day, driver allowance, crew allowance and backload deduction percentage. | M |
+| SET-04 | **Own fleet:** what happens after closing (summary / bill / show), pay period (weekly, biweekly, monthly) with its weekday, anchor date and month day. | M |
 | SET-05 | **Notifications:** the watchers and the email switch (off by default); the page shall warn when the mailer only logs. | M |
 | SET-06 | **Maps:** show maps, public tracking map, style address (HTTPS), starting view, live position switches (live, interval, audience, show on tracking link, retention days), *I arrived* button. | M |
 | SET-07 | **Public pages:** support email, phone, hours and Markdown help text; privacy policy and terms of service text and contact email. | M |
@@ -999,7 +999,7 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | T1 | **P1** | Is the BOS template's swap of *Vat Code* and *Vat Code Name* intended? Is a signature on screen enough at dispatch? How is a **second trip** priced? Are *Request adjustment* and *Disapprove* meant as in §3.3? What changes between Consignment and Outright stores? |
 | T5 | **P1** | Is Finance's check for the bill's **total**, or the total less withholding? (No net amount is computed; AppSheet did not either.) |
 | T10 | **P1** | Charges: the BOS lines for charges (one per charge, exempt codes, last profit center, a deduction in *Credit*) are our choice; charges can change on a bill already approved, invoiced, exported or paid with no one told. |
-| T12 | **P1** | Own trucks: which trips get the +150 / +100 allowance (ticked by hand today); conflicting Forward crew amounts for some destinations (700 and 650; 700 used); destinations that match only a store of that name; no amount for Elf to BEPCO from the distribution centres. |
+| T12 | **P1** | Own trucks: conflicting Forward crew amounts for some destinations (700 and 650; 700 used); destinations that match only a store of that name; no amount for Elf to BEPCO from the distribution centres. |
 | T6 | **P2** | Trucker tax data to fix: three truckers have no VAT code and BOS code (the run skips them); two share a BOS code; every trucker holds the corporate withholding code. |
 | P1 | **P2** | Decide whether self-registration stays open, and what *Customer* means; replace the generic landing page, FAQ and legal text with trucking wording. |
 
@@ -1128,8 +1128,6 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `internal.after_close` | summary | Own-fleet trip after closing: summary / bill / show |
 | `internal.pay_period` | weekly | weekly / biweekly / monthly |
 | `internal.pay_weekday`, `internal.pay_anchor`, `internal.pay_month_day` | 1, 2026-01-05, 1 | Period start rules |
-| `internal.driver_allowance`, `internal.crew_allowance` | 150, 100 | Allowances (₱) |
-| `internal.backload_deduction` | 10 | Percent taken off for refusing backloads |
 | `notifications.watchers` | none | Users who receive a copy of every event |
 | `notifications.email_enabled` | 0 | Email copy of notifications |
 | `maps.enabled`, `maps.public_tracking` | off | Show maps; map on the tracking link |

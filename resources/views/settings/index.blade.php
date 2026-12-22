@@ -269,16 +269,6 @@
                                     @endforeach
                                 </select>
                             </x-settings.field>
-
-                            @foreach ([
-                                ['internal_driver_allowance', 'internal-driver-allowance', __('Driver allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['driver_allowance']],
-                                ['internal_crew_allowance', 'internal-crew-allowance', __('Crew allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['crew_allowance']],
-                                ['internal_backload_deduction', 'internal-backload-deduction', __('Backload refusal deduction (%)'), __('Taken off when the driver or crew refused to take backloads.'), $internal['backload_deduction']],
-                            ] as [$name, $id, $label, $hint, $value])
-                                <x-settings.field :label="$label" :for="$id" :hint="$hint">
-                                    <input type="number" name="{{ $name }}" id="{{ $id }}" required min="0" step="any" value="{{ $value }}" @disabled(! $canEdit) class="{{ $input }}">
-                                </x-settings.field>
-                            @endforeach
                         </x-settings.section>
 
                         <x-settings.section :title="__('Taxes')"
