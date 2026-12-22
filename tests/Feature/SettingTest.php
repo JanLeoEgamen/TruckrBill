@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -66,7 +67,7 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'incident_contest_days', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'incident_contest_days', 'incident_gl_account_id', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
     }
@@ -86,7 +87,7 @@ class SettingTest extends TestCase
         $this->assertSame([1, 1, 6, false], $days());
     }
 
-    public function test_the_time_to_contest_incident_charges_is_five_days_and_can_be_changed(): void
+    public function test_the_time_to_contest_incident_reports_is_five_days_and_can_be_changed(): void
     {
         $this->actingAs($this->userWith('view settings', 'edit settings'));
 
@@ -98,6 +99,28 @@ class SettingTest extends TestCase
         $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '31']))->assertUnprocessable()->assertJsonValidationErrors('incident_contest_days');
         $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '-1']))->assertUnprocessable();
         $this->assertSame(0, Setting::incidentContestDays());
+    }
+
+    public function test_the_gl_account_of_incident_charges_is_picked_from_the_list_and_can_be_cleared(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+        $account = (int) DB::table('gl_accounts')->insertGetId(['account_number' => '5102', 'name' => 'Towing', 'created_at' => now(), 'updated_at' => now()]);
+        $gone = (int) DB::table('gl_accounts')->insertGetId(['account_number' => '5103', 'name' => 'Old', 'deleted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->assertNull(Setting::incidentGlAccount());
+        $this->get(route('settings.index'))->assertOk()->assertSee('GL account for incident charges')->assertSee('5102 - Towing');
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => $account]))->assertOk();
+        $this->assertSame(['5102', 'Towing'], [Setting::incidentGlAccount()->account_number, Setting::incidentGlAccount()->name]);
+
+        // Not a number from the list, a deleted account, not a number at all: nothing changes.
+        foreach ([999999, $gone, 'abc'] as $bad) {
+            $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => $bad]))->assertUnprocessable()->assertJsonValidationErrors('incident_gl_account_id');
+        }
+        $this->assertSame($account, (int) Setting::incidentGlAccount()->id);
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => '']))->assertOk();
+        $this->assertNull(Setting::incidentGlAccount());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void

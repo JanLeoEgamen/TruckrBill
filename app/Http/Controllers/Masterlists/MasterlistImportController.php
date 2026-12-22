@@ -17,6 +17,7 @@ class MasterlistImportController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
+            new Middleware(Masterlist::guardPriced()),
             new Middleware('permission:edit masterlists'),
             new Middleware('throttle:20,1', only: ['import']),
         ];

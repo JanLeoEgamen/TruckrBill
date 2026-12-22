@@ -15,7 +15,7 @@ class ActionStickers
     // status in Trip / BillFlow never goes missing from the corner. Urgent ones are drawn solid.
     private const CATALOGUE = [
         'Trips.pending' => ['clipboard', 'Confirm your trips', true],
-        'Trips.rate_requested' => ['message', 'Answer rate requests', false],
+        'Trips.rate_asked' => ['message', 'Answer rate requests on the bill', false],
         'Trips.declined' => ['repeat', 'Reassign declined trips', false],
         'Trips.confirmed' => ['truck', 'Dispatch the trucks', false],
         'Trips.dispatched' => ['pin', 'Close trips on the road', false],
@@ -29,9 +29,10 @@ class ActionStickers
         'Bills.for_closing' => ['mail', 'Confirm your payment', true],
         'Bills.returned' => ['undo', 'Fix returned bills', false],
         'Incidents.open' => ['alert', 'Resolve incidents', true],
-        'Incidents.to_approve' => ['shield', 'Approve incident charges', true],
-        'Incidents.contested' => ['message', 'Decide contests', true],
-        'Incidents.contestable' => ['alert', 'Contest charges', true],
+        'Incidents.pending' => ['shield', 'Approve incident reports', true],
+        'Incidents.to_validate' => ['check', 'Validate incident reports', true],
+        'Incidents.to_charge' => ['banknote', 'Charge incident reports', true],
+        'Incidents.contestable' => ['alert', 'Contest incident reports', true],
     ];
 
     // The order they are drawn in: money first, then the trips, then the rest.

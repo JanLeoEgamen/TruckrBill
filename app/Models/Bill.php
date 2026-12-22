@@ -39,7 +39,7 @@ class Bill
         return self::query()->where('bills.id', $id)->first();
     }
 
-    public static function paginate(?int $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trips')->selectRaw('count(*)')->whereColumn('bill_id', 'bills.id'), 'trips_count')
@@ -100,7 +100,7 @@ class Bill
     }
 
     // status => how many bills sit there, among those the filters leave.
-    public static function countsByStatus(?int $truckerId, array $filters = []): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters = []): array
     {
         $query = DB::table('bills')->join('truckers', 'truckers.id', '=', 'bills.trucker_id');
 
@@ -112,10 +112,10 @@ class Bill
     }
 
     // Every filter but the status: search, trucker, and trips delivered inside the dates.
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'bills.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('bills.trucker_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_end', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_start', '<=', $date))
@@ -136,7 +136,7 @@ class Bill
             ->where('trips.bill_id', $billId)
             ->orderBy('trips.delivery_date')
             ->orderBy('trips.id')
-            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center', 'truck_types.name as truck_type'])
+            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trips.requested_rate', 'trips.rate_request_reason', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center', 'truck_types.name as truck_type'])
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
             ->get();
     }
@@ -191,41 +191,27 @@ class Bill
     }
 
     // The charges of an incident report, with the bill each is on (none yet = waiting). The copy a
-    // disapproved bill keeps is not one of them. $approvedOnly = what the company may see: a proposal
-    // nobody approved yet, or one turned down, is staff's business.
-    public static function incidentCharges(int $incidentId, bool $approvedOnly = false): Collection
+    // disapproved bill keeps is not one of them.
+    public static function incidentCharges(int $incidentId): Collection
     {
         return DB::table('bill_charges')
             ->leftJoin('bills', 'bills.id', '=', 'bill_charges.bill_id')
             ->leftJoin('users as proposer', 'proposer.id', '=', 'bill_charges.user_id')
             ->where('bill_charges.incident_id', $incidentId)
-            ->when($approvedOnly, fn (Builder $q) => $q->where('bill_charges.approval', 'approved'))
             ->where(fn (Builder $q) => $q->whereNull('bills.id')->orWhere('bills.status', '!=', 'archived'))
             ->orderBy('bill_charges.id')
             ->get(['bill_charges.*', 'bills.number as bill_number', DB::raw(User::fullNameSql('proposer') . ' as proposer_name')]);
     }
 
-    // A charge nobody can hold against the company any more: approved, past the contest window (if any), and
-    // with no contest open on its incident. Only such a charge may go onto a bill.
+    // A charge nobody can hold against the company any more: its report was approved by the depot head, the company's time
+    // to contest it is over and Logistics validated it (validating decides any contest, and is only possible after the
+    // time is over or a contest is open). Only such a charge may go onto a bill.
     private static function applicable(Builder $query): Builder
     {
-        return $query
-            ->where('bill_charges.approval', 'approved')
-            ->where(fn (Builder $q) => $q->whereNull('bill_charges.apply_after')->orWhere('bill_charges.apply_after', '<=', now()))
-            ->whereNotExists(fn (Builder $q) => $q->from('incident_contests')
-                ->whereColumn('incident_contests.incident_id', 'bill_charges.incident_id')
-                ->where('incident_contests.status', 'open'));
-    }
-
-    // Can the company still contest this incident's charges? Some are approved, not on a bill and still inside the window.
-    public static function contestWindowOpen(int $incidentId): bool
-    {
-        return DB::table('bill_charges')
-            ->where('incident_id', $incidentId)
-            ->where('approval', 'approved')
-            ->whereNull('bill_id')
-            ->where('apply_after', '>', now())
-            ->exists();
+        return $query->whereExists(fn (Builder $q) => $q->from('incidents as gate')
+            ->whereColumn('gate.id', 'bill_charges.incident_id')
+            ->whereIn('gate.status', Incident::APPROVED)
+            ->whereNotNull('gate.validated_at'));
     }
 
     // Put a charge on $bill (null = it waits for its trip to be billed). $charge = description, amount and
@@ -255,12 +241,18 @@ class Bill
         }
     }
 
-    // A charge from an incident report is only a PROPOSAL: it is on no bill and counts for nothing until someone
-    // else approves it (decideIncidentCharges) and the company's time to contest it is over (applyIncidentCharges
-    // or the next run). Throws RuleViolation.
-    public static function proposeIncidentCharge(object $incident, array $charge, int $userId): void
+    // A charge from a VALIDATED incident report (a manager adds it). It is on no bill yet: the weekly run or
+    // applyIncidentCharges() takes it (see applicable()). Throws RuleViolation.
+    public static function addIncidentCharge(int $incidentId, array $charge, int $userId): void
     {
-        DB::transaction(function () use ($incident, $charge, $userId) {
+        DB::transaction(function () use ($incidentId, $charge, $userId) {
+            // The report first, so a decision on it (a withdrawal, say) cannot slip in between.
+            $incident = DB::table('incidents')->where('id', $incidentId)->lockForUpdate()->first();
+
+            if (! $incident || ! Incident::validated($incident)) {
+                throw new RuleViolation('Charges can only be added to a report that Logistics validated.');
+            }
+
             $trip = DB::table('trips')->where('id', $incident->trip_id)->lockForUpdate()->first();
 
             if ((int) $trip->trucker_id !== (int) $incident->trucker_id) {
@@ -271,35 +263,8 @@ class Bill
                 throw new RuleViolation('The trip was cancelled, so no bill can take this charge.');
             }
 
-            DB::table('bill_charges')->insert($charge + [
-                'bill_id' => null, 'incident_id' => $incident->id, 'user_id' => $userId, 'approval' => 'proposed', 'created_at' => now(),
-            ]);
-        });
-    }
-
-    // Approve or turn down EVERY charge still proposed on the incident (the approver sees them as one set). Whoever
-    // proposed one of them cannot decide on it. An approval opens the company's contest window of $days (0 = none).
-    // Returns the charges decided. Throws RuleViolation.
-    public static function decideIncidentCharges(int $incidentId, bool $approve, int $userId, ?string $reason, int $days): Collection
-    {
-        return DB::transaction(function () use ($incidentId, $approve, $userId, $reason, $days) {
-            $proposed = DB::table('bill_charges')->where('incident_id', $incidentId)->where('approval', 'proposed')->orderBy('id')->lockForUpdate()->get();
-
-            if ($proposed->isEmpty()) {
-                throw new RuleViolation('These charges were already decided. Reload the page to see where they are now.');
-            }
-
-            if ($proposed->contains(fn (object $charge) => (int) $charge->user_id === $userId)) {
-                throw new RuleViolation('You proposed one of these charges, so someone else has to decide on them.');
-            }
-
-            $now = now();
-
-            DB::table('bill_charges')->whereIn('id', $proposed->pluck('id')->all())->update($approve
-                ? ['approval' => 'approved', 'approved_by' => $userId, 'approved_at' => $now, 'apply_after' => $days > 0 ? $now->copy()->addDays($days) : null]
-                : ['approval' => 'rejected', 'approved_by' => $userId, 'approved_at' => $now, 'reject_reason' => $reason]);
-
-            return $proposed;
+            DB::table('bill_charges')->insert($charge + ['bill_id' => null, 'incident_id' => $incidentId, 'user_id' => $userId, 'created_at' => now()]);
+            Incident::markCharged($incidentId, $userId);
         });
     }
 

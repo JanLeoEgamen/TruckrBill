@@ -25,7 +25,7 @@ class WorkFilterTest extends TestCase
         $early = $this->trip(['delivery_date' => '2026-12-04']);
         $late = $this->trip(['delivery_date' => '2026-12-10', 'rate' => null]);
 
-        $this->actingAs($this->userWith('view trips'));
+        $this->actingAs($this->userWith('view trips', 'view rates'));
 
         $this->assertListed(['from' => '2026-12-05'], [$late], [$early]);
         $this->assertListed(['to' => '2026-12-05'], [$early], [$late]);

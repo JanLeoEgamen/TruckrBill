@@ -84,15 +84,20 @@ class Setting
     // them before. 0 = no wait.
     public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
 
+    // The GL account (id) every bill charge from an incident report is booked to. Empty until an admin picks one.
+    public const INCIDENT_GL_ACCOUNT = 'incidents.gl_account_id';
+
+    // How an account that signs in for several trucking companies sees them: one at a time (it switches in the account
+    // menu) or every company together in the same lists. See App\Support\CompanyScope.
+    public const COMPANY_MODE = 'trucker.company_mode';
+
+    public const COMPANY_MODES = [
+        'switch' => 'One company at a time (the account switches in its menu)',
+        'combined' => 'All its companies combined',
+    ];
+
     // What happens to the driver and crew pay of our own trucks once a trip is closed.
     public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
-
-    public const INTERNAL_DRIVER_ALLOWANCE = 'internal.driver_allowance';
-
-    public const INTERNAL_CREW_ALLOWANCE = 'internal.crew_allowance';
-
-    // Percent taken off when the driver or crew refused to take backloads.
-    public const INTERNAL_BACKLOAD_DEDUCTION = 'internal.backload_deduction';
 
     // How long a pay period of the pay summary is, and where one starts: the weekday (weekly), a date
     // a period starts on (biweekly) or the day of the month (monthly). See App\Support\PayPeriod.
@@ -154,14 +159,13 @@ class Setting
         self::BILLING_TO_DAY => '7',
         self::BILLING_INCLUDE_OLDER => '1',
         self::INCIDENT_CONTEST_DAYS => '5',
+        self::INCIDENT_GL_ACCOUNT => '',
+        self::COMPANY_MODE => 'switch',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
         self::INTERNAL_PAY_WEEKDAY => '1',
         self::INTERNAL_PAY_ANCHOR => '2026-01-05',
         self::INTERNAL_PAY_MONTH_DAY => '1',
-        self::INTERNAL_DRIVER_ALLOWANCE => '150',
-        self::INTERNAL_CREW_ALLOWANCE => '100',
-        self::INTERNAL_BACKLOAD_DEDUCTION => '10',
         self::SUPPORT_CONTENT => '',
         self::SUPPORT_EMAIL => '',
         self::SUPPORT_PHONE => '',
@@ -384,6 +388,22 @@ class Setting
         return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
     }
 
+    // The account for incident charges: its number and name are copied onto each charge. Null until one is picked,
+    // and again if the account is deleted afterwards (nothing is then booked to a dead account).
+    public static function incidentGlAccount(): ?object
+    {
+        $id = self::get(self::INCIDENT_GL_ACCOUNT);
+
+        return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
+    }
+
+    public static function companyMode(): string
+    {
+        $mode = (string) self::get(self::COMPANY_MODE);
+
+        return isset(self::COMPANY_MODES[$mode]) ? $mode : 'switch';
+    }
+
     public static function internalAfterClose(): string
     {
         $mode = (string) self::get(self::INTERNAL_AFTER_CLOSE);
@@ -415,21 +435,6 @@ class Setting
     public static function payMonthDay(): int
     {
         return max(1, min(28, (int) self::get(self::INTERNAL_PAY_MONTH_DAY)));
-    }
-
-    public static function driverAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_DRIVER_ALLOWANCE);
-    }
-
-    public static function crewAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_CREW_ALLOWANCE);
-    }
-
-    public static function backloadDeduction(): float
-    {
-        return (float) self::get(self::INTERNAL_BACKLOAD_DEDUCTION);
     }
 
     // A stored value that is not a weekday reads as the default: Bill::period() counts days until it finds it.

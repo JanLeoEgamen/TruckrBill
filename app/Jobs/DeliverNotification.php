@@ -27,7 +27,7 @@ class DeliverNotification implements ShouldQueue
     public int $timeout = 30;
 
     /**
-     * @param  string  $kind  'user' (one event about one account) or 'work' (a trip or a bill).
+     * @param  string  $kind  'user' (one event about one account), 'work' (a trip or a bill) or 'announcement'.
      * @param  array<string, mixed>  $data
      */
     public function __construct(
@@ -48,6 +48,7 @@ class DeliverNotification implements ShouldQueue
     {
         match ($this->kind) {
             'work' => Notifier::deliverWork($this->data, $this->actorId),
+            'announcement' => Notifier::deliverAnnouncement($this->data),
             default => Notifier::deliver($this->data['user_id'], $this->data['event'], $this->data['context'] ?? [], $this->actorId),
         };
     }

@@ -33,6 +33,9 @@
     </x-slot>
 
     @php
+        // The depot does not see what a trip pays ("view rates"): no rate on a card and no rate filter. The controller
+        // has already emptied the amounts for them; this keeps "No rate" from showing in their place.
+        $showRates = auth()->user()->can('view rates');
         // A status chip keeps the search and the filters; a pill takes one filter off.
         $kept = array_filter(\Illuminate\Support\Arr::except($filters, 'status'));
         $query = array_filter($filters);
@@ -42,7 +45,7 @@
             'to' => $filters['to'] ? __('Until :date', ['date' => $short($filters['to'])]) : null,
             'depot' => $filters['depot'] ? ($depots[$filters['depot']] ?? __('Depot')) : null,
             'trucker' => $filters['trucker'] ? ($truckers[$filters['trucker']] ?? __('Trucker')) : null,
-            'rate' => $filters['rate'] ? __('Without a rate') : null,
+            'rate' => $filters['rate'] ? ($filters['rate'] === 'asked' ? __('Rate requested') : __('Without a rate')) : null,
         ]);
         $applied = [];
         // Trips that can be ticked and confirmed together: those on this page, plus the other pages'.
@@ -96,12 +99,15 @@
                     </select>
                 </x-work.field>
             @endif
-            <x-work.field :label="__('Rate')">
-                <select name="rate" class="work-input pr-10">
-                    <option value="">{{ __('Any') }}</option>
-                    <option value="none" @selected($filters['rate'] === 'none')>{{ __('Without a rate') }}</option>
-                </select>
-            </x-work.field>
+            @if ($showRates)
+                <x-work.field :label="__('Rate')">
+                    <select name="rate" class="work-input pr-10">
+                        <option value="">{{ __('Any') }}</option>
+                        <option value="none" @selected($filters['rate'] === 'none')>{{ __('Without a rate') }}</option>
+                        <option value="asked" @selected($filters['rate'] === 'asked')>{{ __('Rate requested') }}</option>
+                    </select>
+                </x-work.field>
+            @endif
         </x-work.filters>
 
         @if ($trips->isEmpty())
@@ -148,15 +154,26 @@
                                     <span class="ml-auto"><x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" /></span>
                                 </div>
                                 <p class="mt-1 truncate text-sm text-gray-700 dark:text-gray-300">{{ $trip->company_name }}</p>
+                                @if (\App\Models\Trip::awaitsConfirmation($trip))
+                                    <p class="mt-1"><x-work.unconfirmed-tag /></p>
+                                @endif
                                 <p class="truncate text-sm text-gray-500 dark:text-gray-400">
                                     {{ $trip->call_time ? $trip->call_time . ' · ' : '' }}{{ $trip->depot_name }} · {{ trans_choice(':count stop|:count stops', $trip->stops_count) }}
                                 </p>
 
                                 <div class="mt-3 flex min-h-11 flex-1 items-end justify-between gap-3">
-                                    <span class="self-center text-base font-semibold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
-                                        {{ $trip->rate === null ? __('No rate') : '₱' . number_format((float) $trip->rate, 2) }}
-                                    </span>
-                                    @if ($trip->status === 'pending' && auth()->user()->can('confirm trips'))
+                                    <div class="min-w-0 self-center">
+                                        @if ($showRates)
+                                            <span class="block text-base font-semibold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                                                {{ $trip->rate === null ? __('No rate') : '₱' . number_format((float) $trip->rate, 2) }}
+                                            </span>
+                                            {{-- Where the rate came from: the price list's place, the salary matrix, or the person who set it. --}}
+                                            @if ($trip->rate !== null && $trip->rate_basis)
+                                                <span class="block truncate text-xs text-gray-500 dark:text-gray-400" title="{{ __('Basis of the rate') }}: {{ $trip->rate_basis }}">{{ $trip->rate_basis }}</span>
+                                            @endif
+                                        @endif
+                                    </div>
+                                    @if (($trip->status === 'pending' || \App\Models\Trip::awaitsConfirmation($trip)) && auth()->user()->can('confirm trips'))
                                         <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="relative z-10" data-browse-only
                                               data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $when->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : '₱' . number_format((float) $trip->rate, 2)]) }}"
                                               data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">

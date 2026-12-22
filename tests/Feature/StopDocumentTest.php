@@ -81,7 +81,7 @@ class StopDocumentTest extends TestCase
         $id = (int) DB::table(StopDocument::TABLE)->value('id');
         $remove = route('trips.stops.documents.destroy', [$this->tripId, $this->stopId, $id]);
 
-        foreach (['pending', 'rate_requested', 'declined', 'cancelled'] as $status) {
+        foreach (['pending', 'declined', 'cancelled'] as $status) {
             DB::table('trips')->where('id', $this->tripId)->update(['status' => $status]);
 
             $this->upload()->assertStatus(422);

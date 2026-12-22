@@ -26,14 +26,19 @@ class Role extends SpatieRole
         // "view trips" / "view bills" see every company; "confirm …" is the trucker side (own company only).
         // (No apostrophes in this list: scripts/harness.php reads every quoted string as a permission.)
         'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips', 'share trips',
+        // What a trip is paid: the rate on a trip and the Rates and Salary matrix lists. The Depot and Depot Head roles do not hold it.
+        'view rates',
         'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
-        // Problems on trips. "view incidents" sees every company. A charge from a report is proposed by whoever can
-        // adjust bills, approved by someone else who holds the permission below, and contested by the company it is against.
-        'view incidents', 'report incidents', 'resolve incidents', 'approve incident charges', 'contest incidents',
+        // Problems on trips. "view incidents" sees every company. The depot files a report, the depot head approves it
+        // (someone other than the filer), and only then is the company told and allowed to contest it. Logistics validates
+        // it (the report of the depot and the contest of the company), and a manager adds the bill charges of a validated report.
+        'view incidents', 'report incidents', 'approve incidents', 'contest incidents', 'validate incidents', 'resolve incidents', 'charge incidents',
         // Pay of the drivers and helpers of our own trucks.
         'view crew-pay',
         // The trucker side: the drivers and helpers of their own company.
         'manage drivers',
+        // Messages to everyone or to chosen roles (a holiday cut-off, a depot closure).
+        'send announcements',
         // The dashboard cards.
         'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar',
         'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery',
@@ -44,7 +49,7 @@ class Role extends SpatieRole
     // (the words after the action in a permission name). Only the picker's layout;
     // nothing is checked against it.
     public const PERMISSION_SECTIONS = [
-        'Operations' => ['trips', 'bills', 'incidents', 'incident charges', 'drivers', 'crew-pay', 'masterlists', 'work-queue'],
+        'Operations' => ['trips', 'rates', 'bills', 'incidents', 'drivers', 'crew-pay', 'announcements', 'masterlists', 'work-queue'],
         'Administration' => ['roles', 'users', 'settings', 'audit-logs', 'quick-links'],
     ];
 
@@ -57,11 +62,13 @@ class Role extends SpatieRole
 
     // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
     public const BUSINESS_ROLES = [
-        self::TRUCKER => ['confirm trips', 'confirm bills', 'manage drivers', 'report incidents', 'contest incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
-        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'share trips', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'report incidents', 'resolve incidents', 'approve incident charges', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        self::TRUCKER => ['confirm trips', 'view rates', 'confirm bills', 'manage drivers', 'contest incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
+        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'share trips', 'view rates', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'validate incidents', 'resolve incidents', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
         'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
-        'Manager' => ['view crew-pay', 'view trips', 'view bills', 'approve-final bills', 'view incidents', 'approve incident charges', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
-        'Finance' => ['view crew-pay', 'view bills', 'process bills', 'view masterlists', 'view work-queue'],
+        // The head of a depot: all of the Depot, and approves the incident reports the depot files (never their own).
+        'Depot Head' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'approve incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Manager' => ['view crew-pay', 'view trips', 'view rates', 'view bills', 'approve-final bills', 'view incidents', 'charge incidents', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
+        'Finance' => ['view crew-pay', 'view rates', 'view bills', 'process bills', 'view masterlists', 'view work-queue'],
     ];
 
     // The seeded role that holds every permission.

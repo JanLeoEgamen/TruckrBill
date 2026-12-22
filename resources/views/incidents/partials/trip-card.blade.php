@@ -22,7 +22,7 @@
 
         @if ($canReport)
             <x-work.dialog name="report-incident" upload :title="__('Report an incident')" :submit="__('Send report')" :action="route('trips.incidents.store', $trip->id)"
-                           :intro="__('For an accident, a breakdown, a delay or damaged goods. Logistics is told at once.')">
+                           :intro="__('For an accident, a breakdown, a delay or damaged goods. The depot head approves it before the company is told.')">
                 <x-work.field :label="__('What kind of problem?')">
                     <select name="type" required class="work-input pr-10">
                         @foreach (\App\Models\Incident::TYPES as $value => $label)
@@ -30,16 +30,6 @@
                         @endforeach
                     </select>
                 </x-work.field>
-                @can('adjust bills')
-                    <x-work.field :label="__('GL account (optional)')">
-                        <select name="gl_account_id" class="work-input pr-10">
-                            <option value="">{{ __('None') }}</option>
-                            @foreach ($glAccounts as $id => $label)
-                                <option value="{{ $id }}" @selected($reopened && (int) old('gl_account_id') === (int) $id)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </x-work.field>
-                @endcan
                 <x-work.field :label="__('When did it happen?')">
                     <input type="datetime-local" name="happened_at" required max="{{ now()->format('Y-m-d\TH:i') }}" value="{{ $reopened ? old('happened_at') : now()->format('Y-m-d\TH:i') }}" class="work-input">
                 </x-work.field>

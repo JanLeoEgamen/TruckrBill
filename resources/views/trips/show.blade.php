@@ -33,6 +33,9 @@
         // The depot does not see what a trip pays (the "view rates" permission): the controller has already emptied
         // the amounts for them, so this only keeps "No rate" and the rate forms from showing in their place.
         $showRates = $user->can('view rates');
+        // Asking for another rate is a note, so it is not part of the answer the bar asks for: a button by the rate, while the trip is not billed.
+        $canAskRate = $showRates && $user->can('confirm trips') && ! $trip->is_internal && ! $trip->bill_id
+            && in_array($trip->status, ['pending', 'confirmed', 'dispatched', 'closed'], true);
         $date = \Illuminate\Support\Carbon::parse($trip->delivery_date);
         // What the person reading has to do now; null = nothing, so they are told what happens next.
         $todo = match (true) {
@@ -83,6 +86,9 @@
                         </p>
                         @if ($trip->rate !== null && $trip->rate_basis)
                             <p class="text-sm text-gray-500 dark:text-gray-400 sm:text-right">{{ __('Basis') }}: {{ $trip->rate_basis }}</p>
+                        @endif
+                        @if ($canAskRate)
+                            <x-work.dialog part="trigger" name="ask-rate" :title="$trip->requested_rate === null ? __('Ask for a new rate') : __('Change my rate request')" :action="route('trips.ask-rate', $trip->id)" class="!min-h-9 px-4" />
                         @endif
                     @endif
                     <div class="flex flex-wrap items-center gap-1 sm:justify-end">
@@ -466,19 +472,7 @@
                 </form>
             </x-work.action-bar>
         @endif
-        @if ($trip->status === 'pending' && $user->can('confirm trips'))
-            <x-work.action-bar :title="__('Will you do this trip?')" class="grid grid-cols-2 gap-2 sm:w-full sm:max-w-xl sm:grid-cols-3">
-                <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="col-span-2 sm:col-span-1"
-                      data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
-                      data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
-                    @csrf
-                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
-                </form>
-
-                <x-work.dialog part="trigger" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" class="w-full px-3" />
-                <x-work.dialog part="trigger" name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :action="route('trips.decline', $trip->id)" class="w-full px-3" />
-            </x-work.action-bar>
-
+        @if ($canAskRate)
             <x-work.dialog part="modal" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
                            :intro="__('The trip is not stopped: you can confirm it as it is. Logistics answers your request when the trip is billed.')">
                 <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
@@ -488,6 +482,19 @@
                     <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'ask-rate' ? old('reason') : '' }}</textarea>
                 </x-work.field>
             </x-work.dialog>
+
+        @endif
+        @if ($trip->status === 'pending' && $user->can('confirm trips'))
+            <x-work.action-bar :title="__('Will you do this trip?')" class="grid grid-cols-2 gap-2 sm:w-full sm:max-w-md">
+                <form method="POST" action="{{ route('trips.confirm', $trip->id) }}"
+                      data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
+                      data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
+                    @csrf
+                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
+                </form>
+
+                <x-work.dialog part="trigger" name="decline" variant="danger" :title="__('Decline this trip')" :trigger="__('Decline')" :action="route('trips.decline', $trip->id)" class="w-full px-3" />
+            </x-work.action-bar>
 
             <x-work.dialog part="modal" name="decline" variant="danger" :title="__('Decline this trip')" :submit="__('Decline trip')"
                            :action="route('trips.decline', $trip->id)" :intro="__('Logistics is told, and gives the trip to another truck.')">

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Bill;
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\Trip;
 use App\Models\User;
 use App\Support\BillFlow;
 use App\Support\BillStatement;
@@ -293,6 +294,65 @@ class BillingFlowTest extends TestCase
         $this->step($logistics, $billId, 'resubmit', 'waiting_trucker', ['reason' => 'Rate fixed']);
     }
 
+    public function test_a_trip_rate_request_is_answered_on_the_bill_before_the_trucker_confirms_it(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $logistics = $this->person('Logistics');
+        $trucker = $this->person('Trucker', $this->truckerId);
+        $tripId = DB::table('trips')->value('id');
+        DB::table('trips')->where('id', $tripId)->update(['requested_rate' => 3500, 'rate_request_reason' => 'Far away']);
+
+        $this->assertSame('waiting_trucker', DB::table('bills')->value('status'));
+
+        // Both see the request on the bill; only Logistics gets the rate form.
+        $this->actingAs($trucker)->get(route('bills.show', $billId))->assertOk()->assertSee('Rate request')->assertSee('Far away')->assertDontSee('Save rate');
+        $this->actingAs($logistics)->get(route('bills.show', $billId))->assertOk()->assertSee('Rate request')->assertSee("'open-modal', 'rate-{$tripId}'", false)
+            // One button per trip; the choices (keep, accept, another amount) are in its dialog.
+            ->assertSee('Accept ₱3,500.00')->assertSee('Keep ₱4,000.00')->assertSee('Or set another amount');
+
+        $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasNoErrors();
+
+        $trip = DB::table('trips')->first();
+        $this->assertEquals(3500, $trip->rate);
+        $this->assertNull($trip->requested_rate);
+        $this->assertNull($trip->rate_request_reason);
+        $this->assertSame(Trip::BASIS_REQUESTED, $trip->rate_basis);
+        $this->assertEquals(3920, DB::table('bills')->value('total'));
+        $this->assertSame('waiting_trucker', DB::table('bills')->value('status'));
+        $this->assertSame('Rate changed', DB::table('bill_events')->latest('id')->value('action'));
+
+        // Nothing to answer now, and the same rate again is not a change.
+        $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasErrors('bill');
+    }
+
+    public function test_keeping_the_rate_answers_a_request_without_changing_the_bill(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $tripId = DB::table('trips')->value('id');
+        DB::table('trips')->where('id', $tripId)->update(['requested_rate' => 5000, 'rate_request_reason' => 'Fuel']);
+        $total = DB::table('bills')->value('total');
+
+        $this->actingAs($this->person('Logistics'))->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 4000])->assertSessionHasNoErrors();
+
+        $this->assertEquals(4000, DB::table('trips')->value('rate'));
+        $this->assertNull(DB::table('trips')->value('requested_rate'));
+        $this->assertEquals($total, DB::table('bills')->value('total'));
+        $this->assertSame('Rate request kept', DB::table('bill_events')->latest('id')->value('action'));
+    }
+
+    public function test_a_rate_on_the_bill_is_closed_once_the_trucker_has_confirmed_it(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $tripId = DB::table('trips')->value('id');
+        $logistics = $this->person('Logistics');
+
+        foreach (['for_logistics', 'for_manager', 'for_check', 'awaiting_si'] as $status) {
+            DB::table('bills')->where('id', $billId)->update(['status' => $status]);
+
+            $this->actingAs($logistics)->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasErrors('bill');
+            $this->assertEquals(4000, DB::table('trips')->value('rate'));
+        }
+    }
     public function test_only_the_trucker_step_can_request_an_adjustment(): void
     {
         $billId = $this->billedTrip(1000);

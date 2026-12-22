@@ -127,8 +127,8 @@ class ThemeShellTest extends TestCase
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // The logo that also leads home, Dashboard, 20 pages in three groups, and one link on each group's title.
-        $this->assertSame(25, substr_count($sidebar, '<a '));
+        // The logo that also leads home, Dashboard, 21 pages in three groups, and one link on each group's title.
+        $this->assertSame(26, substr_count($sidebar, '<a '));
         foreach (['operations', 'master-data', 'access'] as $group) {
             $this->assertStringContainsString('href="' . route('overview.show', $group) . '"', $sidebar);
         }
@@ -148,8 +148,8 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Twenty-one pages: four stay, seventeen are marked as extra (a group's title is no page of the bar).
-        $this->assertSame(17, substr_count($sidebar, 'sidebar-link nav-extra'));
+        // Twenty-two pages: four stay, eighteen are marked as extra (a group's title is no page of the bar).
+        $this->assertSame(18, substr_count($sidebar, 'sidebar-link nav-extra'));
         $this->assertStringContainsString('data-nav-more', $sidebar);
         $this->assertStringContainsString('data-nav-sheet', $sidebar);
     }
@@ -158,8 +158,8 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Twenty-one pages: eight stay on a tablet, thirteen are marked for its sheet, and its More button is shown.
-        $this->assertSame(13, substr_count($sidebar, 'nav-extra-md'));
+        // Twenty-two pages: eight stay on a tablet, fourteen are marked for its sheet, and its More button is shown.
+        $this->assertSame(14, substr_count($sidebar, 'nav-extra-md'));
         $this->assertStringContainsString('data-tablet-more', $sidebar);
     }
 

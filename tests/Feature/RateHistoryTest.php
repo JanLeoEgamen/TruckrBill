@@ -36,7 +36,7 @@ class RateHistoryTest extends TestCase
 
     public function test_only_real_price_changes_are_recorded_with_who_made_them(): void
     {
-        $user = $this->userWith('view masterlists', 'edit masterlists');
+        $user = $this->userWith('view masterlists', 'edit masterlists', 'view rates');
         $this->actingAs($user);
         $id = $this->taguigId();
 
@@ -60,7 +60,7 @@ class RateHistoryTest extends TestCase
     public function test_the_history_holds_every_start_date_of_the_same_price_only(): void
     {
         $this->travelTo('2026-12-16 09:00');
-        $user = $this->userWith('view masterlists', 'edit masterlists');
+        $user = $this->userWith('view masterlists', 'edit masterlists', 'view rates');
         $this->actingAs($user);
         $id = $this->taguigId();
 
@@ -81,7 +81,7 @@ class RateHistoryTest extends TestCase
 
     public function test_an_import_records_who_added_and_changed(): void
     {
-        $user = $this->userWith('view masterlists', 'edit masterlists');
+        $user = $this->userWith('view masterlists', 'edit masterlists', 'view rates');
         $this->actingAs($user);
         $id = $this->taguigId();
 
@@ -101,7 +101,7 @@ class RateHistoryTest extends TestCase
     public function test_the_list_shows_each_place_once_at_the_price_in_effect(): void
     {
         $this->travelTo('2026-12-16 09:00');
-        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'));
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists', 'view rates'));
         $old = $this->taguigId();
         $current = Masterlist::create('rates', $this->rate(['city' => 'Taguig City', 'amount' => 4000, 'effective_date' => '2026-06-01']));
         Masterlist::create('rates', $this->rate(['amount' => 4200, 'effective_date' => '2027-01-01']));
@@ -136,7 +136,7 @@ class RateHistoryTest extends TestCase
         $this->actingAs($this->userWith())->getJson(route('rates.history', $id))->assertForbidden();
 
         // Looking is enough: no edit permission.
-        $this->actingAs($this->userWith('view masterlists'));
+        $this->actingAs($this->userWith('view masterlists', 'view rates'));
         $this->getJson(route('rates.history', $id))->assertOk()->assertJsonMissingPath('versions.0.delete_url');
         $this->getJson(route('rates.history', 999999))->assertNotFound();
         $this->assertStringContainsString('data-history-url', $this->getJson(route('rates.index'), ['X-Requested-With' => 'XMLHttpRequest'])->json('data.0.action'));

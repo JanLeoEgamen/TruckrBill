@@ -48,7 +48,9 @@
             <div class="min-w-0 space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-1 {{ $historyBelowTrips ? '' : 'lg:row-span-2' }}">
                 <x-work.card :title="__('Trips') . ' (' . $trips->count() . ')'">
                     @if ($editable)
-                        <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('Fix a rate (press Save rate), remove a trip that should not be here, or add an adjustment. Then press Resubmit.') }}</p>
+                        <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('Fix a rate (press Change rate), remove a trip that should not be here, or add an adjustment. Then press Resubmit.') }}</p>
+                    @elseif ($rateEditable)
+                        <p class="mb-2 text-sm text-gray-500 dark:text-gray-400">{{ __('A rate can still be changed here, before the trucker confirms the bill. A dot on a trip means its trucker asked for another rate.') }}</p>
                     @endif
 
                     <ul class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -65,25 +67,102 @@
                                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ $trip->depot_name }} · {{ trans_choice(':count stop|:count stops', $trip->stops_count) }}</p>
                                 </div>
 
-                                @if ($editable)
+                                @if ($rateEditable)
+                                    @php
+                                        $asked = $trip->requested_rate !== null;
+                                    @endphp
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="flex gap-2" data-confirm-amount="rate"
-                                              data-confirm="{{ __('The rate of the :date trip (:plate) changes from :old to :new, and the bill total is worked out again.', ['date' => \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j'), 'plate' => $trip->plate_number, 'old' => $money($trip->rate)]) }}"
-                                              data-confirm-title="{{ __('Save this rate?') }}" data-confirm-yes="{{ __('Save rate') }}">
-                                            @csrf
-                                            <input type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" value="{{ $trip->rate }}" required aria-label="{{ __('Rate') }}" class="work-input !w-32">
-                                            <x-work.button variant="secondary">{{ __('Save rate') }}</x-work.button>
-                                        </form>
-                                        <form method="POST" action="{{ route('bills.trips.destroy', [$bill->id, $trip->id]) }}"
-                                              data-confirm="{{ __('The trip of :date is taken off this bill. It can be billed again.', ['date' => \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j')]) }}"
-                                              data-confirm-title="{{ __('Remove this trip?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
-                                            @csrf
-                                            @method('DELETE')
-                                            <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
-                                        </form>
+                                        <p class="mr-1 font-semibold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->rate) }}</p>
+
+                                        {{-- One quiet button per trip. A request shows as a dot on it; the choices are in the dialog, one step at a time. --}}
+                                        <x-work.button type="button" variant="secondary" aria-haspopup="dialog" x-on:click="$dispatch('open-modal', 'rate-{{ $trip->id }}')">
+                                            @if ($asked)
+                                                <span class="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true"></span>
+                                                {{ __('Rate request') }}
+                                            @else
+                                                {{ __('Change rate') }}
+                                            @endif
+                                        </x-work.button>
+
+                                        @if ($editable)
+                                            <form method="POST" action="{{ route('bills.trips.destroy', [$bill->id, $trip->id]) }}"
+                                                  data-confirm="{{ __('The trip of :date is taken off this bill. It can be billed again.', ['date' => \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j')]) }}"
+                                                  data-confirm-title="{{ __('Remove this trip?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
+                                                @csrf
+                                                @method('DELETE')
+                                                <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
+                                            </form>
+                                        @endif
                                     </div>
+
+                                    <x-ui.modal :name="'rate-' . $trip->id" size="md">
+                                        <div class="flex items-center justify-between gap-3 border-b border-gray-100 px-6 py-4 dark:border-gray-700">
+                                            <div>
+                                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ $asked ? __('Rate request') : __('Change rate') }}</h3>
+                                                <p class="text-sm text-gray-500 dark:text-gray-400">{{ \Illuminate\Support\Carbon::parse($trip->delivery_date)->format('M j') }} · {{ $trip->plate_number }}</p>
+                                            </div>
+                                            <button type="button" x-on:click="show = false"
+                                                    class="rounded-full border border-gray-200 p-2.5 text-gray-500 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
+                                                <span class="sr-only">{{ __('Close') }}</span>
+                                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12" /></svg>
+                                            </button>
+                                        </div>
+
+                                        <div class="space-y-4 whitespace-normal p-6 text-left font-normal">
+                                            @if ($asked)
+                                                <div class="grid grid-cols-2 gap-3 text-center">
+                                                    <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                                                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Rate now') }}</p>
+                                                        <p class="text-lg font-bold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->rate) }}</p>
+                                                    </div>
+                                                    <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/30">
+                                                        <p class="text-xs text-amber-800 dark:text-amber-200">{{ __('Trucker asks') }}</p>
+                                                        <p class="text-lg font-bold tabular-nums text-amber-900 dark:text-amber-100">{{ $money($trip->requested_rate) }}</p>
+                                                    </div>
+                                                </div>
+
+                                                @if ($trip->rate_request_reason)
+                                                    <p class="rounded-xl bg-gray-50 p-3 text-sm text-gray-700 dark:bg-gray-700/50 dark:text-gray-200">{{ $trip->rate_request_reason }}</p>
+                                                @endif
+
+                                                <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="grid grid-cols-2 gap-3">
+                                                    @csrf
+                                                    <x-work.button name="rate" :value="$trip->rate" variant="secondary">{{ __('Keep :rate', ['rate' => $money($trip->rate)]) }}</x-work.button>
+                                                    <x-work.button name="rate" :value="$trip->requested_rate">{{ __('Accept :rate', ['rate' => $money($trip->requested_rate)]) }}</x-work.button>
+                                                </form>
+
+                                                <details class="group text-sm">
+                                                    <summary class="cursor-pointer select-none font-semibold text-indigo-700 dark:text-indigo-300">{{ __('Or set another amount') }}</summary>
+                                                    <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="mt-3 flex gap-2">
+                                                        @csrf
+                                                        <input type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" value="{{ $trip->rate }}" required aria-label="{{ __('Rate') }}" class="work-input">
+                                                        <x-work.button variant="secondary">{{ __('Save rate') }}</x-work.button>
+                                                    </form>
+                                                </details>
+                                            @else
+                                                <form method="POST" action="{{ route('bills.trips.rate', [$bill->id, $trip->id]) }}" class="space-y-4">
+                                                    @csrf
+                                                    <x-work.field :label="__('Rate (₱)')" :hint="__('The bill total is worked out again.')">
+                                                        <input type="number" step="0.01" min="1" name="rate" max="{{ \App\Models\Trip::MAX_RATE }}" value="{{ $trip->rate }}" required class="work-input">
+                                                    </x-work.field>
+                                                    <div class="flex justify-end gap-3">
+                                                        <x-work.button type="button" variant="secondary" x-on:click="show = false">{{ __('Cancel') }}</x-work.button>
+                                                        <x-work.button>{{ __('Save rate') }}</x-work.button>
+                                                    </div>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </x-ui.modal>
                                 @else
                                     <p class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ $money($trip->rate) }}</p>
+                                @endif
+
+                                {{-- The trucker asked for another rate on the trip: answered here, while the bill can still be changed. --}}
+                                @if ($trip->requested_rate !== null && ! $rateEditable && in_array($bill->status, ['waiting_trucker', 'returned', 'for_logistics'], true))
+                                    <p class="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
+                                        <strong>{{ __('Rate request: :asked instead of :rate.', ['asked' => $money($trip->requested_rate), 'rate' => $money($trip->rate)]) }}</strong>
+                                        {{ $trip->rate_request_reason }}
+                                    </p>
                                 @endif
 
                                 {{-- What the depot kept with each store. Folded, so a long bill stays short. --}}

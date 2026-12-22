@@ -98,6 +98,8 @@ class BillController extends Controller implements HasMiddleware
             'events' => Bill::events((int) $bill->id),
             'steps' => $steps,
             'editable' => $bill->status === 'returned' && $user->can('adjust bills'),
+            // Rates can also be changed while the bill waits for the trucker: that is where a trip's rate request is answered.
+            'rateEditable' => in_array($bill->status, ['returned', 'waiting_trucker'], true) && $user->can('adjust bills'),
         ]);
     }
 
@@ -291,18 +293,39 @@ class BillController extends Controller implements HasMiddleware
             ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')));
     }
 
-    /* -------- Fixing a returned bill -------- */
+    /* -------- Fixing a returned bill, and answering rate requests -------- */
 
+    // A trip's rate on its bill: while the bill is returned (the trucker's *Request adjustment*), and while it waits for
+    // the trucker, which is where the trucker's request for another rate on a trip is answered. Saving the same
+    // amount keeps the rate. Either way the request is answered and cleared, and the bill history says how.
     public function tripRate(Request $request, $id, $trip)
     {
         $rate = (float) $request->validate(['rate' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:' . Trip::MAX_RATE]], [], ['rate' => 'trip rate'])['rate'];
 
-        return $this->edit((int) $id, function () use ($request, $id, $trip, $rate) {
+        return $this->edit((int) $id, function (object $bill) use ($request, $id, $trip, $rate) {
             $row = $this->tripOnBill((int) $id, (int) $trip);
-            DB::table('trips')->where('id', $row->id)->update(['rate' => $rate, 'rate_locked' => true, 'updated_at' => now()]);
-            Bill::addEvent((int) $id, $request->user()->id, 'Rate changed', 'returned',
-                substr($row->delivery_date, 0, 10) . ': ' . number_format((float) $row->rate, 2) . ' to ' . number_format($rate, 2));
-        }, 'Rate changed.');
+            $asked = $row->requested_rate !== null;
+            $same = abs((float) $row->rate - $rate) < 0.005;
+
+            if ($same && ! $asked) {
+                throw new RuleViolation('That is the rate already.');
+            }
+
+            $changes = ['requested_rate' => null, 'rate_request_reason' => null, 'updated_at' => now()];
+
+            if (! $same) {
+                $changes += ['rate' => $rate, 'rate_locked' => true, 'rate_basis' => $asked && abs((float) $row->requested_rate - $rate) < 0.005 ? Trip::BASIS_REQUESTED : Trip::BASIS_TYPED];
+            }
+
+            DB::table('trips')->where('id', $row->id)->update($changes);
+
+            $day = substr($row->delivery_date, 0, 10);
+            $what = $same
+                ? $day . ': the rate stays ' . number_format($rate, 2) . ', the trucker asked for ' . number_format((float) $row->requested_rate, 2)
+                : $day . ': ' . number_format((float) $row->rate, 2) . ' to ' . number_format($rate, 2) . ($asked ? ' (the trucker asked for ' . number_format((float) $row->requested_rate, 2) . ')' : '');
+
+            Bill::addEvent((int) $id, $request->user()->id, $same ? 'Rate request kept' : 'Rate changed', $bill->status, $what);
+        }, 'Rate saved.', statuses: ['returned', 'waiting_trucker']);
     }
 
     public function removeTrip(Request $request, $id, $trip)

@@ -10,6 +10,7 @@ use App\Support\SalaryMatrix;
 use App\Support\ScheduleImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\MakesTruckingData;
 use Tests\TestCase;
 
@@ -50,19 +51,16 @@ class InternalTruckingTest extends TestCase
         $this->assertEquals(600, $this->uploaded(['100'], '')->rate);
     }
 
-    public function test_two_helpers_share_the_crew_amount_and_the_extras_apply(): void
+    public function test_two_helpers_share_the_crew_amount(): void
     {
-        $amounts = CrewPay::amounts((object) [
-            'driver_pay' => 600, 'crew_pay' => 500, 'helper' => 'Ana and Ben',
-            'driver_allowance' => 150, 'crew_allowance' => 100, 'deduction_rate' => 10,
-        ]);
+        $amounts = CrewPay::amounts((object) ['driver_pay' => 600, 'crew_pay' => 500, 'helper' => 'Ana and Ben']);
 
-        $this->assertEquals(675, $amounts['driver']);
-        $this->assertEquals(540, $amounts['crew']);
-        $this->assertSame([270.0, 270.0], array_column($amounts['helpers'], 'amount'));
+        $this->assertEquals(600, $amounts['driver']);
+        $this->assertEquals(500, $amounts['crew']);
+        $this->assertSame([250.0, 250.0], array_column($amounts['helpers'], 'amount'));
     }
 
-    public function test_the_pay_form_adds_the_allowance_and_the_deduction(): void
+    public function test_the_pay_form_has_no_allowance_or_backload_tick_and_ignores_them(): void
     {
         $trip = $this->uploaded(['100'], 'Ana');
 
@@ -71,9 +69,11 @@ class InternalTruckingTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $trip = DB::table('trips')->find($trip->id);
-        $this->assertEquals(1215, $trip->rate); // (600 + 150 + 500 + 100) less 10%
+        $this->assertEquals(1100, $trip->rate); // 600 + 500: no allowance, no deduction
         $this->assertEquals(0, $trip->rate_locked); // the prefilled amounts are not "typed"
-        $this->get(route('trips.show', $trip->id))->assertOk()->assertSee('Driver and crew pay');
+        $this->assertFalse(Schema::hasColumn('trips', 'driver_allowance'));
+        $this->get(route('trips.show', $trip->id))->assertOk()->assertSee('Driver and crew pay')
+            ->assertDontSee('allowance')->assertDontSee('refused to take backloads');
     }
 
     public function test_only_logistics_changes_the_amounts(): void
@@ -133,12 +133,14 @@ class InternalTruckingTest extends TestCase
     {
         $admin = $this->superAdmin();
 
-        $this->actingAs($admin)->putJson(route('settings.update'), ['internal_after_close' => 'bill', 'internal_driver_allowance' => '175'])->assertOk();
+        $this->actingAs($admin)->putJson(route('settings.update'), ['internal_after_close' => 'bill'])->assertOk();
         $this->assertSame('bill', Setting::internalAfterClose());
-        $this->assertSame(175.0, Setting::driverAllowance());
 
-        $this->putJson(route('settings.update'), ['internal_after_close' => 'never', 'internal_backload_deduction' => '101'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['internal_after_close', 'internal_backload_deduction']);
+        $this->putJson(route('settings.update'), ['internal_after_close' => 'never'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['internal_after_close']);
+
+        // The allowances and the backload deduction are gone from System Configuration.
+        $this->get(route('settings.index'))->assertOk()->assertDontSee('Driver allowance')->assertDontSee('Backload refusal deduction');
     }
 
     public function test_a_pay_period_is_a_week_two_weeks_or_a_month(): void
@@ -235,7 +237,7 @@ class InternalTruckingTest extends TestCase
     {
         ScheduleImport::create(array_map(fn (string $code) => [
             'line' => 2, 'delivery_date' => '2026-12-04', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'call_time' => '',
-            'group_number' => '', 'total_boxes' => '', 'pcs' => '', 'store_code' => $code, 'store_name' => '', 'store_address' => '',
+            'trip_number' => '', 'total_boxes' => '', 'pcs' => '', 'store_code' => $code, 'store_name' => '', 'store_address' => '',
             'location' => '', 'driver' => '', 'helper' => $helper,
         ], $stores));
 

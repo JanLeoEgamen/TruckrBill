@@ -66,19 +66,19 @@ class RateImportTest extends TestCase
 
     private function send(UploadedFile $file, bool $preview = false)
     {
-        return $this->actingAs($this->userWith('edit masterlists'))
+        return $this->actingAs($this->userWith('edit masterlists', 'view rates'))
             ->post(route('rates.import'), ['file' => $file, 'preview' => $preview ? '1' : '0'], ['Accept' => 'application/json']);
     }
 
     public function test_only_someone_who_may_edit_the_master_data_can_import(): void
     {
-        $this->actingAs($this->userWith('view masterlists'));
+        $this->actingAs($this->userWith('view masterlists', 'view rates'));
 
         $this->get(route('rates.import.template'))->assertForbidden();
         $this->post(route('rates.import'), ['file' => $this->file([$this->row()])])->assertForbidden();
         $this->get(route('rates.index'))->assertOk()->assertDontSee('id="import-records"', false);
 
-        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'))
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists', 'view rates'))
             ->get(route('rates.index'))->assertOk()->assertSee('id="import-records"', false);
     }
 
@@ -142,7 +142,7 @@ class RateImportTest extends TestCase
         $this->rate();
         $this->rate(['province' => 'Cavite', 'city' => null, 'location' => 'CAVITE', 'amount' => 5250.5]);
 
-        $response = $this->actingAs($this->userWith('edit masterlists'))->get(route('rates.import.template', ['current' => 1]))
+        $response = $this->actingAs($this->userWith('edit masterlists', 'view rates'))->get(route('rates.import.template', ['current' => 1]))
             ->assertOk()->assertDownload('rates.xlsx');
 
         $path = tempnam(sys_get_temp_dir(), 'rates');
@@ -162,7 +162,7 @@ class RateImportTest extends TestCase
         $this->rate(['amount' => 4000, 'effective_date' => '2026-06-01']);
         $this->rate(['amount' => 4200, 'effective_date' => '2027-01-01']);
 
-        $response = $this->actingAs($this->userWith('edit masterlists'))->get(route('rates.import.template', ['current' => 1]))->assertOk();
+        $response = $this->actingAs($this->userWith('edit masterlists', 'view rates'))->get(route('rates.import.template', ['current' => 1]))->assertOk();
         $path = tempnam(sys_get_temp_dir(), 'rates');
         file_put_contents($path, $response->streamedContent());
         $book = (new XlsxReader())->load($path);

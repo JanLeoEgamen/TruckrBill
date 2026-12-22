@@ -213,11 +213,32 @@
                             </x-settings.field>
                         </x-settings.section>
 
-                        <x-settings.section :title="__('Incident charges')"
-                            :description="__('A charge from an incident report is approved by someone other than who added it. The company it is against can then contest it.')">
+                        <x-settings.section :title="__('Incident reports')"
+                            :description="__('The depot head approves an incident report before the company hears of it. After that the company has this long to contest it, then Logistics validates it and a manager adds its charges.')">
                             <x-settings.field :label="__('Time to contest (days)')" for="incident-contest-days"
-                                :hint="__('How long the company has to contest approved charges. No bill takes them before. 0 means no wait.')">
+                                :hint="__('How long the company has to contest an approved report before Logistics can validate it. 0 means no wait.')">
                                 <input type="number" name="incident_contest_days" id="incident-contest-days" min="0" max="30" step="1" required value="{{ $billing['contest_days'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                            <x-settings.field :label="__('GL account for incident charges')" for="incident-gl-account"
+                                :hint="__('Every bill charge from an incident report is booked to this account. Its number goes in GL Account and its name in Item Remarks of the BOS file.')">
+                                <select name="incident_gl_account_id" id="incident-gl-account" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    <option value="">{{ __('Not picked yet') }}</option>
+                                    @foreach ($glAccounts as $accountId => $accountLabel)
+                                        <option value="{{ $accountId }}" @selected($accountId === $billing['incident_gl_account'])>{{ $accountLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Trucker accounts')"
+                            :description="__('An account can sign in for more than one trucking company (Master Data, Truckers, Accounts).')">
+                            <x-settings.field :label="__('An account with several companies sees')" for="company-mode" stacked
+                                :hint="__('One at a time: a Working for switch in the account menu, and every list is that company. Combined: trips, bills and incident reports of all its companies in the same lists. Drivers and crew are always kept for the company in use.')">
+                                <select name="company_mode" id="company-mode" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    @foreach (\App\Models\Setting::COMPANY_MODES as $value => $label)
+                                        <option value="{{ $value }}" @selected($value === $companyMode)>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
                             </x-settings.field>
                         </x-settings.section>
 
@@ -269,16 +290,6 @@
                                     @endforeach
                                 </select>
                             </x-settings.field>
-
-                            @foreach ([
-                                ['internal_driver_allowance', 'internal-driver-allowance', __('Driver allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['driver_allowance']],
-                                ['internal_crew_allowance', 'internal-crew-allowance', __('Crew allowance (₱)'), __('Added when the allowance is ticked on a trip.'), $internal['crew_allowance']],
-                                ['internal_backload_deduction', 'internal-backload-deduction', __('Backload refusal deduction (%)'), __('Taken off when the driver or crew refused to take backloads.'), $internal['backload_deduction']],
-                            ] as [$name, $id, $label, $hint, $value])
-                                <x-settings.field :label="$label" :for="$id" :hint="$hint">
-                                    <input type="number" name="{{ $name }}" id="{{ $id }}" required min="0" step="any" value="{{ $value }}" @disabled(! $canEdit) class="{{ $input }}">
-                                </x-settings.field>
-                            @endforeach
                         </x-settings.section>
 
                         <x-settings.section :title="__('Taxes')"

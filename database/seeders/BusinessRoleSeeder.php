@@ -7,7 +7,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
-// The job roles (Trucker, Logistics, Depot, Manager, Finance) and the depots with their profit
+// The job roles (Trucker, Logistics, Depot, Depot Head, Manager, Finance) and the depots with their profit
 // centers. Each is created only when missing, so running it again never undoes an admin's change,
 // except one: a permission in Role::NOT_FOR_TRUCKERS is taken off the Trucker role.
 // Run after PermissionSeeder.

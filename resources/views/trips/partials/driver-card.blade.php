@@ -10,7 +10,7 @@
     @if ($driverChoices->isEmpty())
         <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ __('There is no driver yet.') }}
-            @if ($user->can('manage drivers') && (int) $user->trucker_id === (int) $trip->trucker_id)
+            @if ($user->can('manage drivers') && \App\Support\CompanyScope::owns($user, (int) $trip->trucker_id))
                 <a href="{{ route('my-drivers.index') }}" class="font-semibold text-indigo-700 underline dark:text-indigo-300">{{ __('Add one in My Drivers') }}</a>
             @endif
         </p>

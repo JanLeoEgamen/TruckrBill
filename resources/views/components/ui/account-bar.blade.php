@@ -27,6 +27,10 @@
     $user = Auth::user();
     $initials = mb_strtoupper(mb_substr($user->first_name, 0, 1)) . mb_strtoupper(mb_substr($user->last_name, 0, 1));
     $role = $user->getRoleNames()->first();
+    // Trucker accounts only (one query, once a request): the company in use, and the others to switch to.
+    $companies = $user->companies();
+    $activeCompany = $companies->firstWhere('id', (int) $user->trucker_id);
+    $combined = $companies->count() > 1 && \App\Models\Setting::companyMode() === 'combined';
     $roundButton = 'relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white dark:focus:ring-gray-700';
     $panel = 'absolute z-50 mt-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card-lift dark:border-gray-700 dark:bg-gray-800';
     $menuItem = 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-gray-700 transition hover:bg-gray-100 hover:text-gray-900 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-700 dark:hover:text-white dark:focus:bg-gray-700';
@@ -112,6 +116,30 @@
                     @endif
                 </div>
             </div>
+
+            @if ($activeCompany)
+                {{-- The company every page is about. With more than one, each other one is a button (a whole page reload: it is a different set of trips and bills). --}}
+                <div class="border-b border-gray-100 px-4 py-3 dark:border-gray-700">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ $combined ? __('Trips and bills of') : __('Working for') }}</p>
+                    <p class="mt-0.5 truncate text-sm font-medium text-gray-900 dark:text-white">{{ $combined ? __('All your companies (:count)', ['count' => $companies->count()]) : $activeCompany->company_name }}</p>
+                    @if ($combined)
+                        <p class="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Drivers and crew for') }}</p>
+                        <p class="mt-0.5 truncate text-sm font-medium text-gray-900 dark:text-white">{{ $activeCompany->company_name }}</p>
+                    @endif
+
+                    @if ($companies->count() > 1)
+                        <form method="POST" action="{{ route('company.switch') }}" class="mt-2 space-y-1">
+                            @csrf
+                            @foreach ($companies->reject(fn ($company) => (int) $company->id === (int) $activeCompany->id) as $company)
+                                <button type="submit" name="trucker_id" value="{{ $company->id }}" class="flex w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-left text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-gray-600 dark:text-indigo-300 dark:hover:bg-indigo-900/30">
+                                    <span class="truncate">{{ $company->company_name }}</span>
+                                    <span class="shrink-0 text-gray-500 dark:text-gray-400">{{ __('Switch') }}</span>
+                                </button>
+                            @endforeach
+                        </form>
+                    @endif
+                </div>
+            @endif
 
             <div class="space-y-0.5 p-2">
                 <a href="{{ route('profile.edit') }}" data-soft-nav x-on:click="open = false" class="{{ $menuItem }}">

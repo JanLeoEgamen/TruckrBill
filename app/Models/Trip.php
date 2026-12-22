@@ -19,7 +19,6 @@ class Trip
 {
     public const STATUSES = [
         'pending' => 'Pending',
-        'rate_requested' => 'Rate request',
         'confirmed' => 'Confirmed',
         'declined' => 'Declined',
         'dispatched' => 'Dispatched',
@@ -30,7 +29,6 @@ class Trip
     // What happens next, in plain words, for the trip's page.
     public const HINTS = [
         'pending' => 'Waiting for the trucker to confirm the trip.',
-        'rate_requested' => 'Waiting for Logistics to answer the rate request.',
         'confirmed' => 'Waiting for the depot to dispatch the truck.',
         'declined' => 'Waiting for Logistics to give it to another truck, or cancel it.',
         'dispatched' => 'The truck is out. The depot marks each store, then closes the trip.',
@@ -38,14 +36,19 @@ class Trip
         'cancelled' => 'This trip will not happen, and its stores do not go to the waiting stops.',
     ];
 
+    // Where a rate came from when nothing priced it (`trips.rate_basis`; a price list or the salary matrix writes its own words).
+    public const BASIS_TYPED = 'Set by Logistics';
+
+    public const BASIS_REQUESTED = "Trucker's request, accepted on the bill";
+
     // The most a person can type as one trip's rate: a slipped key (3,600,000 for 3,600) is refused.
     public const MAX_RATE = 1000000;
 
     // Before the truck leaves: the stops and the truck can still change.
-    public const OPEN = ['pending', 'rate_requested', 'confirmed', 'declined'];
+    public const OPEN = ['pending', 'confirmed', 'declined'];
 
     // While the trip can still be driven, its driver can be changed (an outside trucker's trip; our own name it on the pay form).
-    public const DRIVER_EDITABLE = ['pending', 'rate_requested', 'confirmed', 'dispatched'];
+    public const DRIVER_EDITABLE = ['pending', 'confirmed', 'dispatched'];
 
     // Why a stop waits for a truck: it came back from a trip, or it was taken off one. The stops of
     // a cancelled trip stay on it and do not wait.
@@ -115,6 +118,13 @@ class Trip
         return $trip->status === 'dispatched' && $trip->driver_id !== null && $trip->started_at === null && Setting::live()['started'];
     }
 
+    // The depot sent the truck out before the trucker answered, and the trucker has not answered since: the tag on the trip.
+    // Works on a trip row as `find()` and `change()` give it. Once confirmed the flag stays (the history), the tag goes.
+    public static function awaitsConfirmation(object $trip): bool
+    {
+        return (bool) $trip->dispatched_unconfirmed && $trip->confirmed_at === null && in_array($trip->status, ['dispatched', 'closed'], true);
+    }
+
     // The trips a driver may see on their phone: confirmed ones from today on (a cancelled one too, so
     // nobody drives for nothing), any that are out, and the last DRIVER_PAST_DAYS days of completed ones.
     // A trip nobody has confirmed yet is not for the driver. Rows hold the rate: the caller picks fields.
@@ -146,7 +156,7 @@ class Trip
     }
 
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
-    public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, array $filters): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
@@ -158,7 +168,7 @@ class Trip
     }
 
     // status => how many trips match the other filters, for the numbers on the status chips.
-    public static function countsByStatus(?int $truckerId, array $filters): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters): array
     {
         $query = DB::table('trips')
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
@@ -171,16 +181,29 @@ class Trip
             ->all();
     }
 
-    // Every filter but the status: search, delivery dates, depot, trucker, "no rate".
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    // Trips with a trucker's request for another rate that nobody has answered: the note is still on the trip, the trip is not
+    // declined or cancelled, and it is not on a bill (yet) or its bill can still take a new rate (a bill the trucker has
+    // confirmed closes that door, see BillController::tripRate).
+    public static function whereRateAsked(Builder $query): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trips.trucker_id', $truckerId))
+            ->whereNotNull('trips.requested_rate')
+            ->whereNotIn('trips.status', ['declined', 'cancelled'])
+            ->where(fn (Builder $any) => $any
+                ->whereNull('trips.bill_id')
+                ->orWhereIn('trips.bill_id', DB::table('bills')->whereIn('status', ['waiting_trucker', 'returned'])->select('id')));
+    }
+
+    // Every filter but the status: search, delivery dates, depot, trucker, "no rate", "rate asked".
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
+    {
+        return $query
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'trips.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('trips.trucker_id', $id))
             ->when($filters['depot'] ?? null, fn (Builder $q, $id) => $q->where('trips.depot_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('trips.delivery_date', '<=', $date))
-            ->when($filters['rate'] ?? null, fn (Builder $q) => $q->whereNull('trips.rate'))
+            ->when($filters['rate'] ?? null, fn (Builder $q, $rate) => $rate === 'asked' ? self::whereRateAsked($q) : $q->whereNull('trips.rate'))
             ->when($filters['search'] ?? null, function (Builder $q, $search) {
                 $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
                 $q->where(fn (Builder $any) => $any
@@ -268,7 +291,7 @@ class Trip
 
     // The Pending trips that match the list's filters but are not on the page: their ids (and rates,
     // for the total in the question), so what is confirmed is exactly what was counted.
-    public static function otherPending(?int $truckerId, array $filters, array $shown): Collection
+    public static function otherPending(int|array|null $truckerId, array $filters, array $shown): Collection
     {
         $query = DB::table('trips')
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
@@ -284,12 +307,12 @@ class Trip
 
     // Confirm many at once; returns how many were. ONE update that re-checks the status itself, so it
     // is safe against a second click without locking first. $truckerId narrows as in paginate().
-    public static function confirmMany(array $ids, ?int $truckerId, int $userId): int
+    public static function confirmMany(array $ids, int|array|null $truckerId, int $userId): int
     {
         return DB::table('trips')
             ->whereIn('id', $ids)
             ->where('status', 'pending')
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'trucker_id', $truckerId))
             ->update(['status' => 'confirmed', 'confirmed_by' => $userId, 'confirmed_at' => now(), 'reason' => null, 'updated_at' => now()]);
     }
 
@@ -355,15 +378,22 @@ class Trip
 
         $finder = new RateFinder();
         $highest = null;
+        $basis = null;
 
         foreach (self::stops($tripId) as $stop) {
-            $rate = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, $stop, $trip->delivery_date);
-            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $rate]);
-            $highest = $rate === null ? $highest : max($rate, $highest ?? 0);
+            $found = $finder->explain((int) $trip->depot_id, (int) $trip->truck_type_id, $stop, $trip->delivery_date);
+            $rate = $found['amount'] ?? null;
+            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $rate, 'rate_basis' => $found['basis'] ?? null]);
+
+            // The trip is paid its highest stop, so that stop is where the trip's rate comes from.
+            if ($rate !== null && ($highest === null || $rate > $highest)) {
+                $highest = $rate;
+                $basis = $found['basis'];
+            }
         }
 
         if (! $trip->rate_locked) {
-            self::update($tripId, ['rate' => $highest]);
+            self::update($tripId, ['rate' => $highest, 'rate_basis' => $basis]);
         }
     }
 
@@ -374,22 +404,31 @@ class Trip
         $finder = new SalaryFinder();
         $driver = null;
         $crew = null;
+        $basis = null;
+        $best = null;
 
         foreach (self::stops((int) $trip->id) as $stop) {
             $pay = $finder->find((int) $trip->depot_id, (int) $trip->truck_type_id, (object) [
                 'name' => $stop->store_name, 'city' => $stop->city, 'province' => $stop->province, 'location' => $stop->location,
             ], $trip->delivery_date);
 
-            DB::table('trip_stops')->where('id', $stop->id)->update(['rate' => $pay === null ? null : $pay['driver'] + $pay['crew']]);
+            DB::table('trip_stops')->where('id', $stop->id)->update([
+                'rate' => $pay === null ? null : $pay['driver'] + $pay['crew'], 'rate_basis' => $pay['basis'] ?? null,
+            ]);
 
             if ($pay !== null) {
                 $driver = max($pay['driver'], $driver ?? 0);
                 $crew = max($pay['crew'], $crew ?? 0);
+
+                if ($best === null || $pay['driver'] + $pay['crew'] > $best) {
+                    $best = $pay['driver'] + $pay['crew'];
+                    $basis = $pay['basis'];
+                }
             }
         }
 
         if (! $trip->rate_locked) {
-            self::update((int) $trip->id, ['driver_pay' => $driver, 'crew_pay' => $crew]);
+            self::update((int) $trip->id, ['driver_pay' => $driver, 'crew_pay' => $crew, 'rate_basis' => $basis]);
         }
 
         self::recost((int) $trip->id);
