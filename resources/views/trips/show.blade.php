@@ -19,18 +19,27 @@
             $trip->status === 'cancelled' => -1,
             default => 0,
         };
+        // The depot may send a Pending trip out before the trucker answers; it is tagged (trips.dispatched_unconfirmed).
+        $unconfirmedDispatch = $trip->status === 'pending' && $user->can('dispatch trips');
+        // The trucker can still confirm a trip that was dispatched without it: the tag stays until they do.
+        $awaitsConfirmation = \App\Models\Trip::awaitsConfirmation($trip);
+        $lateConfirm = $awaitsConfirmation && $user->can('confirm trips');
         $canChange = $user->can('manage trips') && ! $trip->bill_id && $trip->status !== 'cancelled';
         // Without anything for the side column, the trip takes the whole width.
         // A running link can always be turned off; a new one only while there is something to follow.
         $canShare = $user->can('share trips') && ! \App\Models\Trip::shareEnded($trip) && ($trip->share_token || $trip->status !== 'cancelled');
         $aside = $canChange || $canShare || $trip->signature_path;
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
+        // The depot does not see what a trip pays (the "view rates" permission): the controller has already emptied
+        // the amounts for them, so this only keeps "No rate" and the rate forms from showing in their place.
+        $showRates = $user->can('view rates');
         $date = \Illuminate\Support\Carbon::parse($trip->delivery_date);
         // What the person reading has to do now; null = nothing, so they are told what happens next.
         $todo = match (true) {
-            $trip->status === 'pending' && $user->can('confirm trips') => __('Check the date, the stores and the rate, then confirm. If you cannot do it as it is, ask for a new rate or decline.'),
-            $trip->status === 'rate_requested' && $user->can('manage trips') => __('Accept the new rate or keep the current one. The trucker then confirms the trip.'),
+            $trip->status === 'pending' && $user->can('confirm trips') => __('Check the date, the stores and the rate, then confirm. If you want another rate, ask for it: it does not stop the trip, and Logistics answers it when the trip is billed. If you cannot do it, decline.'),
             $trip->status === 'confirmed' && $user->can('dispatch trips') => __('When the truck is loaded, let the driver sign under Dispatch.'),
+            $lateConfirm => __('The depot sent this truck out before you confirmed the trip. Check the date, the stores and the rate, then confirm.'),
+            $unconfirmedDispatch && ! $user->can('confirm trips') => __('The trucker has not confirmed yet. If the truck has to leave anyway, you can dispatch it under Dispatch: it is tagged as not confirmed by the trucker.'),
             $trip->status === 'declined' && $user->can('manage trips') => __('Give the trip to another truck, or cancel it, under Change this trip.'),
             $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
             default => null,
@@ -68,10 +77,22 @@
                     </p>
                 </div>
                 <div class="flex flex-col items-start gap-1 sm:items-end">
-                    <p class="text-2xl font-bold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
-                        {{ $trip->rate === null ? __('No rate') : $money($trip->rate) }}
-                    </p>
-                    <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                    @if ($showRates)
+                        <p class="text-2xl font-bold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                            {{ $trip->rate === null ? __('No rate') : $money($trip->rate) }}
+                        </p>
+                        @if ($trip->rate !== null && $trip->rate_basis)
+                            <p class="text-sm text-gray-500 dark:text-gray-400 sm:text-right">{{ __('Basis') }}: {{ $trip->rate_basis }}</p>
+                        @endif
+                    @endif
+                    <div class="flex flex-wrap items-center gap-1 sm:justify-end">
+                        <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                        @if ($awaitsConfirmation)
+                            <x-work.unconfirmed-tag />
+                        @elseif ($trip->dispatched_unconfirmed)
+                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('Dispatched before the trucker confirmed; confirmed :date.', ['date' => $trip->confirmed_at ? \Illuminate\Support\Carbon::parse($trip->confirmed_at)->format('M j, g:i A') : '—']) }}</span>
+                        @endif
+                    </div>
                 </div>
             </div>
 
@@ -80,11 +101,15 @@
             </div>
 
             @if ($trip->reason)
+                <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{{ $trip->reason }}</p>
+            @endif
+
+            {{-- The trucker's request for another rate: a note, it does not stop the trip. It is answered on the bill. --}}
+            @if ($showRates && $trip->requested_rate !== null && ! $trip->bill_id)
                 <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-                    @if ($trip->status === 'rate_requested')
-                        <strong>{{ __('Asks for') }} {{ $money($trip->requested_rate) }}.</strong>
-                    @endif
-                    {{ $trip->reason }}
+                    <strong>{{ __('The trucker asks for :rate.', ['rate' => $money($trip->requested_rate)]) }}</strong>
+                    {{ $trip->rate_request_reason }}
+                    <x-ui.info-tip :text="__('It does not stop the trip. Logistics answers it when the trip is billed.')" :label="__('About this rate request')" class="-my-1 align-middle text-amber-700 [&_button]:text-amber-700/70 [&_button]:hover:text-amber-900 dark:text-amber-200 dark:[&_button]:text-amber-200/70" />
                 </p>
             @endif
         </x-work.card>
@@ -105,7 +130,8 @@
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div class="space-y-4 {{ $aside ? 'lg:col-span-2' : 'lg:col-span-3' }}">
 
-        @if ($driverChoices !== null)
+        {{-- With a side column the driver card lives there (a modal picks the driver); without one it stays here. --}}
+        @if ($driverChoices !== null && ! $aside)
             @include('trips.partials.driver-card')
         @endif
 
@@ -153,7 +179,7 @@
                         <x-work.button type="button" variant="secondary" data-all-served>{{ __('Mark the rest served') }}</x-work.button>
                     </span>
                 </div>
-            @elseif ($stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
+            @elseif ($showRates && $stops->count() > 1 && ! $trip->rate_locked && $trip->rate !== null)
                 <p class="mb-1 text-sm text-gray-500 dark:text-gray-400">{{ __('The trip is paid one rate, the highest rate among its stores, shown at the top. The store rates are not added up.') }}</p>
             @endif
 
@@ -194,6 +220,9 @@
                                 @endif
                                 <span>{{ __('Code') }} {{ $stop->store_code }}</span>
                             </p>
+                            @if ($showRates && $stop->rate !== null && $stop->rate_basis)
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $money($stop->rate) }} · {{ $stop->rate_basis }}</p>
+                            @endif
                             @if ($arrivals && $stop->arrived_at)
                                 <p class="mt-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                                     {{ __('Driver arrived :time', ['time' => \Illuminate\Support\Carbon::parse($stop->arrived_at)->format('g:i A')]) }}
@@ -273,12 +302,22 @@
 
         </div>
 
-        @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
-            <x-work.card :title="__('Dispatch')" id="dispatch-section" data-dispatch-card class="scroll-mt-24 border-2 border-indigo-500">
+        @if (($trip->status === 'confirmed' || $trip->status === 'pending') && $user->can('dispatch trips'))
+            <x-work.card :title="__('Dispatch')" id="dispatch-section" data-dispatch-card class="scroll-mt-24 border-2 {{ $unconfirmedDispatch ? 'border-amber-400' : 'border-indigo-500' }}">
                 <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
                       data-unsigned="{{ __('The driver has to sign first.') }}" class="space-y-3">
                     @csrf
                     <input type="hidden" name="signature">
+                    @if ($unconfirmedDispatch)
+                        <div class="rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-400/50 dark:bg-amber-400/10 dark:text-amber-100">
+                            <p class="font-semibold">{{ __('The trucker has not confirmed this trip.') }}</p>
+                            <p class="mt-1">{{ __('You can still send the truck out. The trip is tagged "Not confirmed by trucker" and the trucker is told.') }}</p>
+                            <label class="mt-2 flex items-start gap-2 font-medium">
+                                <input type="checkbox" name="without_confirmation" value="1" required class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                                <span>{{ __('Dispatch it without the trucker\'s confirmation') }}</span>
+                            </label>
+                        </div>
+                    @endif
                     <x-work.steps :items="[
                         __('Check that the truck carries every store in the list above.'),
                         __('The driver signs in the box.'),
@@ -318,6 +357,10 @@
 
         @if ($aside)
             <div class="space-y-4">
+                @if ($driverChoices !== null)
+                    @include('trips.partials.driver-card')
+                @endif
+
                 @if ($canShare)
                     @include('trips.partials.share-card')
                 @endif
@@ -325,7 +368,7 @@
                 @if ($canChange)
                     <x-work.card :title="__('Change this trip')">
                         <div class="space-y-4">
-                            @if (! $trip->is_internal)
+                            @if (! $trip->is_internal && $showRates)
                             <form method="POST" action="{{ route('trips.rate', $trip->id) }}" data-confirm-amount="rate"
                                   data-confirm="{{ $trip->rate === null ? __('The trip rate is set to :new.') : __('The trip rate changes from :old to :new.', ['old' => $money($trip->rate)]) }}"
                                   data-confirm-title="{{ __('Set this rate?') }}" data-confirm-yes="{{ __('Set rate') }}">
@@ -403,8 +446,8 @@
 
         {{-- A confirmed trip waits for the depot: the Dispatch card is far down the page (stops, files, map), so a bar
              floats at the bottom with a button that scrolls to it. trip.js hides the bar while the card is on screen. --}}
-        @if ($trip->status === 'confirmed' && $user->can('dispatch trips'))
-            <x-work.action-bar :title="__('Ready to dispatch')" class="flex gap-2 [&>*]:flex-1 sm:shrink-0 sm:[&>*]:flex-none">
+        @if (($trip->status === 'confirmed' || $unconfirmedDispatch) && $user->can('dispatch trips'))
+            <x-work.action-bar :title="$unconfirmedDispatch ? __('Not confirmed by trucker') : __('Ready to dispatch')" class="flex gap-2 [&>*]:flex-1 sm:shrink-0 sm:[&>*]:flex-none">
                 <x-work.button type="button" data-dispatch-jump>
                     {{ __('Go to Dispatch') }}
                     <svg class="ml-2 inline h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m0 0l-6-6m6 6l6-6" /></svg>
@@ -413,6 +456,16 @@
         @endif
         {{-- What this person owes now floats at the bottom (<x-work.action-bar>), last in the container so it hangs
              while the page scrolls. Dialogs are drawn after the bar (part="modal"), never inside it. --}}
+        @if ($lateConfirm)
+            <x-work.action-bar :title="__('Confirm this trip')" class="flex gap-2 [&>*]:flex-1 sm:shrink-0 sm:[&>*]:flex-none">
+                <form method="POST" action="{{ route('trips.confirm', $trip->id) }}"
+                      data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $date->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : $money($trip->rate)]) }}"
+                      data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
+                    @csrf
+                    <x-work.button class="w-full">{{ __('Confirm trip') }}</x-work.button>
+                </form>
+            </x-work.action-bar>
+        @endif
         @if ($trip->status === 'pending' && $user->can('confirm trips'))
             <x-work.action-bar :title="__('Will you do this trip?')" class="grid grid-cols-2 gap-2 sm:w-full sm:max-w-xl sm:grid-cols-3">
                 <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="col-span-2 sm:col-span-1"
@@ -427,7 +480,7 @@
             </x-work.action-bar>
 
             <x-work.dialog part="modal" name="ask-rate" :title="__('Ask for a new rate')" :action="route('trips.ask-rate', $trip->id)" :submit="__('Send request')"
-                           :intro="__('Logistics accepts it or keeps the current rate. Then you confirm the trip.')">
+                           :intro="__('The trip is not stopped: you can confirm it as it is. Logistics answers your request when the trip is billed.')">
                 <x-work.field :label="__('New rate (₱)')" :hint="$trip->rate === null ? null : __('The rate now is :rate.', ['rate' => $money($trip->rate)])">
                     <input type="number" step="0.01" min="1" name="requested_rate" max="{{ \App\Models\Trip::MAX_RATE }}" required value="{{ old('requested_rate') }}" class="work-input">
                 </x-work.field>
@@ -444,19 +497,6 @@
             </x-work.dialog>
         @endif
 
-        @if ($trip->status === 'rate_requested' && $user->can('manage trips'))
-            <x-work.action-bar :title="__('Answer the rate request')" class="grid grid-cols-1 gap-2 sm:w-full sm:max-w-xl sm:grid-cols-2">
-                <form method="POST" action="{{ route('trips.answer-rate', $trip->id) }}" class="contents">
-                    @csrf
-                    <x-work.button name="answer" value="accept"
-                                   data-confirm="{{ __('The trip is then paid at :rate.', ['rate' => $money($trip->requested_rate)]) }}"
-                                   data-confirm-title="{{ __('Accept the new rate?') }}" data-confirm-yes="{{ __('Accept') }}">{{ __('Accept :rate', ['rate' => $money($trip->requested_rate)]) }}</x-work.button>
-                    <x-work.button name="answer" value="keep" variant="secondary"
-                                   data-confirm="{{ __('The trucker is told the rate was not changed, and can confirm or decline.') }}"
-                                   data-confirm-title="{{ __('Keep the current rate?') }}" data-confirm-yes="{{ __('Keep it') }}">{{ __('Keep the current rate') }}</x-work.button>
-                </form>
-            </x-work.action-bar>
-        @endif
     </div>
 
     @push('scripts')
