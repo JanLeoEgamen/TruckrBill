@@ -59,8 +59,8 @@
                                 <input type="text" data-field="store" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false"
                                        role="combobox" aria-autocomplete="list" aria-expanded="false"
                                        aria-label="{{ __('Store code') }}" placeholder="{{ __('Search a store, or type its code, e.g. 10000675') }}" class="work-input font-mono">
-                                {{-- The name of the store whose code is in the box (filled by trip-create.js). --}}
-                                <p data-store-name hidden class="mt-1 truncate px-1 text-xs text-gray-500 dark:text-gray-400"></p>
+                                {{-- The name of the store whose code is in the box (filled and placed by trip-create.js): drawn over the box at the left, and the script pushes the code to the right of it, so a row never changes height. --}}
+                                <p data-store-name hidden class="pointer-events-none absolute left-3.5 top-1/2 max-w-[60%] -translate-y-1/2 truncate text-sm leading-5 text-gray-500 dark:text-gray-400"></p>
                             </div>
                             <button type="button" data-remove-row
                                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:invisible dark:hover:bg-red-900/30 dark:focus:ring-indigo-400/30">

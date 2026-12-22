@@ -40,6 +40,10 @@ const start = () => {
 
         note.hidden = !store && !absent;
         note.textContent = store ? [store.name, store.city].filter(Boolean).join(' · ') : (absent ? root.dataset.unknown || '' : '');
+
+        // The name comes first: the code is pushed to the right of it (the name is at most 60% of the box).
+        box.style.paddingLeft = note.hidden ? '' : 'calc(' + note.offsetWidth + 'px + 1.875rem)';
+
         note.classList.toggle('text-amber-600', absent);
         note.classList.toggle('dark:text-amber-400', absent);
         note.classList.toggle('text-gray-500', !absent);
