@@ -237,6 +237,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     // Bills. The buttons of a bill are one route per step of App\Support\BillFlow.
     Route::get('/bills', [BillController::class, 'index'])->name('bills.index');
     Route::post('/bills/generate', [BillController::class, 'generate'])->name('bills.generate');
+    Route::post('/my-drivers/pins/generate', [DriverAccessController::class, 'generateAll'])->name('my-drivers.pin.generate');
+    Route::post('/my-drivers/{id}/pin/reveal', [DriverAccessController::class, 'revealPin'])->whereNumber('id')->name('my-drivers.pin.reveal');
     Route::get('/bills/bos-export', [BillController::class, 'bosExport'])->name('bills.bos-export');
     Route::get('/bills/rfp', [BillController::class, 'rfp'])->name('bills.rfp');
     Route::post('/bills/rfp', [BillController::class, 'saveRfp'])->name('bills.rfp.store');

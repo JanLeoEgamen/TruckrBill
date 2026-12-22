@@ -162,6 +162,8 @@ return [
         'my-drivers.pin.destroy' => 'Turned off the sign in of a driver',
         'my-drivers.pin.unlock' => 'Unlocked the sign in of a driver',
         'drivers.store' => 'Added a driver',
+        'my-drivers.pin.generate' => 'Made a PIN for every driver of their company that had none',
+        'my-drivers.pin.reveal' => 'Looked at the PIN of a driver',
         'drivers.update' => 'Edited a driver',
         'drivers.destroy' => 'Deleted a driver',
         'drivers.import' => 'Checked or imported a drivers file',

@@ -29,6 +29,8 @@ class Driver
 
             $pin = $pins->get($driver->id);
             $driver->has_pin = $pin !== null && $pin->pin_hash !== null;
+            // Only whether a copy exists: the PIN itself is fetched when the trucker presses Show PIN.
+            $driver->pin_visible = $driver->has_pin && $pin->pin_encrypted !== null;
             $driver->locked = $driver->has_pin && $pin->locked_until !== null && Carbon::parse($pin->locked_until)->isFuture();
             $driver->last_sign_in_at = $pin?->last_sign_in_at;
         });
