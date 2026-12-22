@@ -190,7 +190,7 @@ TruckrBill is a **new, self-contained web application**. It does what the AppShe
 | 2 | Schedule upload | Upload a CSV, check every row, edit in place, save as draft, and create trips; add a single trip by hand |
 | 3 | Trip lifecycle | Confirm, decline, ask for another rate (a note), reassign, cancel, set a rate |
 | 4 | Dispatch and delivery | Dispatch with a signature, mark each stop served or backload, attach stop documents, close |
-| 5 | Waiting stops | Assign stops that wait for a truck to a trip, singly or in bulk, with a map |
+| 5 | Waiting stops | Assign stops that wait for a truck to a trip, singly or in bulk |
 | 6 | Weekly billing | Create one bill per trucker automatically every week; tax from the trucker's codes |
 | 7 | Bill workflow | Trucker confirmation, 1st and 2nd approval, finance check, invoice upload, BOS export, RFP number, release, receipt |
 | 8 | Charges and adjustments | Add or deduct named amounts on a bill in any status; record an adjustment |
@@ -199,7 +199,7 @@ TruckrBill is a **new, self-contained web application**. It does what the AppShe
 | 11 | Incidents | Report, photograph, resolve and reopen problems on trips; optional charges |
 | 12 | Drivers and driver pass | Truckers keep their drivers; drivers sign in by phone with a company link and PIN and see only their own trips |
 | 13 | Tracking link | A public, price-free progress page for one trip |
-| 14 | Maps and live position | Store and depot pins, trip map, waiting-stops map, optional live truck position and "I arrived" |
+| 14 | Maps and live position | Store and depot pins, trip map, optional live truck position and "I arrived" |
 | 15 | Notifications | In-app bell and optional email, queued |
 | 16 | Dashboard and action stickers | Role-based widgets and a floating list of what a person must act on |
 | 17 | Access and audit | Users, roles, permissions, invitations, privilege rules, append-only audit trail |
@@ -365,7 +365,7 @@ EXCEPTIONS
 | UC-03 | Maintain master data | Logistics | MD-01 to MD-16 |
 | UC-04 | Upload a schedule and create trips | Logistics | SCH-01 to SCH-12 |
 | UC-05 | Confirm, decline or question a trip | Trucker | TRP-01 to TRP-09 |
-| UC-06 | Assign waiting stops | Logistics | WS-01 to WS-05 |
+| UC-06 | Assign waiting stops | Logistics | WS-01 to WS-06 |
 | UC-07 | Dispatch, record results and close a trip | Depot | DLV-01 to DLV-10 |
 | UC-08 | Generate and confirm a weekly bill | System, Trucker | BIL-01 to BIL-10 |
 | UC-09 | Approve a bill | Logistics, Manager | BIL-11 to BIL-16 |
@@ -474,7 +474,8 @@ EXCEPTIONS
 |---|---|---|
 | WS-01 | The system shall list stops waiting for a truck with filters (depot, store name or code, kind: *backload* or *unassigned*). | M |
 | WS-02 | Logistics shall be able to assign one stop, or many selected stops (up to 300), to a *Pending* or *Confirmed* trip of the same depot. The trip is repriced once. Stops that are no longer waiting are left alone and counted. | M |
-| WS-03 | When maps are on, the page shall draw one pin per store of the listed stops; pressing a pin shall find its row and, while selecting, tick or untick it. | S |
+| WS-03 | The person shall be able to send a waiting stop, singly or ticked in bulk (up to 300), somewhere other than a trip: **to Transpotify** (another logistics app) or **returned to the farm**, choosing the depot it returns to, with an optional note (up to 500 characters). The stop leaves the waiting list; nothing is sent to Transpotify. | M |
+| WS-06 | A stop that was sent away shall stay on record under *Sent away* (where it went, the depot, who, when, the note), shall not be assignable to a trip, and shall be put back in the waiting list by one action. | M |
 | WS-04 | A store already on the target trip shall not be added twice by the code entry; the same safeguard on bulk assign is a known gap (§9.4, T14). | S |
 | WS-05 | A cancelled trip's stores shall appear here only when the person chose *Put them in the waiting stops* while cancelling (BR-10). | M |
 
@@ -483,12 +484,13 @@ EXCEPTIONS
 | ID | Requirement | Pri |
 |---|---|---|
 | DLV-01 | The Depot shall be able to **dispatch** a *Confirmed* trip by capturing the driver's signature on screen. The signature shall be a real PNG (verified by its bytes, at most 300,000 characters) and kept privately. | M |
-| DLV-12 | The Depot shall also be able to dispatch a trip that is still *Pending* (the trucker has not answered). It shall tick a box that says so, the trip shall carry the tag **Not confirmed by trucker** from then on (on the trip, in the trip list, and after it is closed), and the trucker's company shall be notified. The trucker shall still be able to confirm it (the status stays; who and when are kept, the tag goes, and Logistics and the depot are told). A trip that is *Declined* or *Cancelled* shall not be dispatched. | S |
+| DLV-12 | The Depot shall also be able to dispatch a trip that is still *Pending* (the trucker has not answered). It shall tick a box that says so, the trip shall carry the tag **Not confirmed by trucker** from then on (on the trip, in the trip list, and after it is closed), and the trucker's company shall be notified. The trucker shall not be able to confirm it afterwards (the truck is already out); the tag stays. A trip that is *Declined* or *Cancelled* shall not be dispatched. | S |
 | DLV-02 | While a trip is *Dispatched*, the Depot shall mark each stop **Served** or **Backload** with optional remarks; partial saves are allowed. | M |
 | DLV-03 | **Closing** a trip shall require a result for every stop. A backload shall create a new waiting stop for the same store whose remark starts with *Backload:*. | M |
 | DLV-11 | A trip that has a driver shall not be closed until the driver has pressed *Start trip*, while that button is on in System Configuration (the Close button is disabled with the reason and the server refuses the close). With no driver named, or the button off, the rule does not apply. | M |
 | DLV-04 | The Depot or Logistics shall be able to attach **documents** to a stop (delivery receipts, photos): up to 10 per stop, `jpg`, `png`, `webp` or `pdf`, 8 MB each, only while the trip is *Confirmed*, *Dispatched* or *Closed*. Files are private and served only through authorised routes. | M |
 | DLV-05 | A trucker shall be able to see a stop's documents of their own company but not add or remove them. After the trip is billed only Logistics (`manage trips`) can remove one. | M |
+| DLV-13 | An administrator shall be able to set, in System Configuration (*Stop files*), the **files a stop carries** for each store sale type, *Consignment* and *Outright*: a name (for example *Delivery receipt*), an example picture or PDF, and how many files of it (1 to 10). The depot shall add each file to a stop as one of those kinds, up to its number, and a store marked *Served* shall need every kind in full before the trip can be closed (the message names what is short). A store whose sale type has nothing set keeps DLV-04 (any files). The bill shall name the kinds of a stop's files. | M |
 | DLV-06 | The bill's readers shall be able to open the stop documents of the trips on that bill without a trip permission, limited to those trips. | S |
 | DLV-07 | On an own-fleet trip the Depot or Logistics shall be able to set the driver and helpers; Logistics (`manage trips`) may type the driver and crew amounts. | M |
 | DLV-08 | When an own-fleet trip closes, the setting *After a trip is closed* shall be copied onto the trip as its pay mode, so a later change of setting never pays a trip twice. | M |
@@ -1061,7 +1063,7 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | Dashboard | Widgets of what is waiting and how the business is doing | Everyone signed in |
 | Trips | Cards of trips with filters; trip page | Staff, Trucker |
 | Upload Schedule | CSV upload, preview, edit, drafts; Add trip | Logistics |
-| Waiting stops | Stops with no truck, with a map | Logistics |
+| Waiting stops | Stops with no truck | Logistics |
 | Bills | List with status counts; bill page; statements; BOS export; RFP | Staff, Trucker |
 | Crew Pay | Pay of own-fleet drivers and helpers | Logistics, Manager, Finance |
 | Incidents | Reports of problems with photos | Staff, Trucker |
