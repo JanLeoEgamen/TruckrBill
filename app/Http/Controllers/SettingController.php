@@ -44,6 +44,7 @@ class SettingController extends Controller implements HasMiddleware
             'billing' => [
                 'run_day' => Setting::billingRunDay(), 'from_day' => Setting::billingFromDay(), 'to_day' => Setting::billingToDay(),
                 'include_older' => Setting::billingIncludesOlder(),
+                'contest_days' => Setting::incidentContestDays(),
             ],
             // Our own trucks: what happens to their pay, and the extras.
             'internal' => [
@@ -102,6 +103,8 @@ class SettingController extends Controller implements HasMiddleware
             'bill_from_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
             'bill_to_day' => ['sometimes', 'required', 'integer', 'between:1,7'],
             'bill_include_older' => ['sometimes', 'boolean'],
+            // Days the company can contest the approved charges of an incident report.
+            'incident_contest_days' => ['sometimes', 'required', 'integer', 'between:0,30'],
             // Our own trucks.
             'internal_after_close' => ['sometimes', 'required', Rule::in(array_keys(Setting::AFTER_CLOSE_CHOICES))],
             // The pay period of the pay summary.
@@ -160,6 +163,8 @@ class SettingController extends Controller implements HasMiddleware
             'internal_pay_anchor.required' => 'Pick a date a two-week pay period starts on.',
             'internal_pay_anchor.date_format' => 'Pick a date a two-week pay period starts on.',
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
+            'incident_contest_days.between' => 'The time to contest incident charges is 0 to 30 days.',
+            'incident_contest_days.integer' => 'The time to contest incident charges is a whole number of days.',
             'maps_style.url' => 'The map style must be a web address that starts with https://.',
             'maps_style.max' => 'The map style address can have at most :max characters.',
             'maps_live_interval.between' => 'The live position is sent every 30 to 300 seconds.',
@@ -225,6 +230,7 @@ class SettingController extends Controller implements HasMiddleware
             $billing = [
                 'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
                 'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
+                'incident_contest_days' => Setting::INCIDENT_CONTEST_DAYS,
                 'internal_after_close' => Setting::INTERNAL_AFTER_CLOSE,
                 'internal_pay_period' => Setting::INTERNAL_PAY_PERIOD,
                 'internal_pay_weekday' => Setting::INTERNAL_PAY_WEEKDAY,

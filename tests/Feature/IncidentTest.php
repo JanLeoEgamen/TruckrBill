@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Bill;
 use App\Models\Masterlist;
 use App\Models\Role;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\BosExport;
 use Database\Seeders\BusinessRoleSeeder;
@@ -30,6 +31,9 @@ class IncidentTest extends TestCase
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
         Storage::fake('local');
+
+        // No wait to contest: most tests are about the money. The window has its own tests below.
+        Setting::set(Setting::INCIDENT_CONTEST_DAYS, '0');
     }
 
     public function test_a_charge_from_an_incident_waits_for_the_bill_and_stays_with_the_trip(): void
@@ -41,7 +45,9 @@ class IncidentTest extends TestCase
 
         $this->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500))->assertSessionHasNoErrors();
         $this->post(route('incidents.charges.store', $id), $this->charge('Huge penalty', 'deduct', 90000))->assertSessionHasNoErrors();
-        $this->get(route('incidents.show', $id))->assertOk()->assertSee('Towing')->assertSee('Waiting for the trip to be billed.');
+        $this->get(route('incidents.show', $id))->assertOk()->assertSee('Towing')->assertSee('Not on any bill until someone else approves it.');
+        $this->approve($id);
+        $this->get(route('incidents.show', $id))->assertSee('Approved. Waiting for the trip to be billed.');
 
         // The deduction is more than the bill: it stays off, and the run still makes the bill.
         $billId = Bill::generate(null, Carbon::parse('2026-12-04'))['bills'][0]['id'];
@@ -49,7 +55,7 @@ class IncidentTest extends TestCase
         $this->assertEquals(500, DB::table('bills')->value('charges_amount'));
         $this->assertDatabaseHas('bill_charges', ['description' => 'Huge penalty', 'bill_id' => null]);
         $this->get(route('bills.show', $billId))->assertOk()->assertSee('Towing')->assertSee('Incident: Truck breakdown');
-        $this->get(route('incidents.show', $id))->assertSee(DB::table('bills')->value('number'))->assertSee('Not on the bill.');
+        $this->get(route('incidents.show', $id))->assertSee(DB::table('bills')->value('number'))->assertSee('goes on the bill within the hour');
 
         // A disapproved bill keeps its copy; the next bill gets the charge too.
         $this->post(route('bills.disapprove', $billId), ['reason' => 'Wrong'])->assertSessionHasErrors('bill');
@@ -78,9 +84,16 @@ class IncidentTest extends TestCase
         $total = (float) DB::table('bills')->value('total');
 
         $this->post(route('incidents.charges.store', $id), $this->charge('Damaged goods', 'deduct', 200))->assertSessionHasNoErrors();
+        $this->assertEquals($total, DB::table('bills')->value('total'), 'Only a proposal: nothing on the bill yet.');
+        $this->approve($id);
         $this->assertEquals($total - 200, DB::table('bills')->value('total'));
-        $this->post(route('incidents.charges.store', $id), $this->charge('Too much', 'deduct', 90000))->assertSessionHasErrors('incident');
-        $this->assertDatabaseCount('bill_charges', 1);
+
+        // A deduction bigger than the bill is approved but stays off the bill.
+        $this->post(route('incidents.charges.store', $id), $this->charge('Too much', 'deduct', 90000))->assertSessionHasNoErrors();
+        $this->approve($id);
+        $this->assertEquals($total - 200, DB::table('bills')->value('total'));
+        $this->assertDatabaseHas('bill_charges', ['description' => 'Too much', 'bill_id' => null, 'approval' => 'approved']);
+        DB::table('bill_charges')->where('description', 'Too much')->delete();
 
         DB::table('bills')->update(['status' => 'for_process']);
         $this->assertSame(DB::table('bills')->value('number') . ' Damaged goods (Incident: Truck breakdown)', BosExport::rows()[2][19]);
@@ -97,6 +110,7 @@ class IncidentTest extends TestCase
         $this->actingAs($this->account('Logistics'))->post(route('trips.incidents.store', $trip), $this->report());
         $id = (int) DB::table('incidents')->value('id');
         $this->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500));
+        $this->approve($id);
         $charge = (int) DB::table('bill_charges')->value('id');
 
         foreach (['Depot', Role::TRUCKER] as $role) {
@@ -132,6 +146,15 @@ class IncidentTest extends TestCase
         $this->assertDatabaseHas('incidents', ['id' => $id, 'gl_account_id' => $account]);
         $this->get(route('incidents.show', $id))->assertOk()->assertSee('<option value="' . $account . '" selected', false);
         $this->assertSame('incidents using it', Masterlist::usedBy('gl-accounts', $account));
+    }
+
+    // Someone other than whoever is acting approves the charges proposed on an incident; then the acting person is back.
+    private function approve(int $incident, string $role = 'Manager'): void
+    {
+        $previous = auth()->user();
+
+        $this->actingAs($this->account($role))->post(route('incidents.charges.approve', $incident))->assertSessionHasNoErrors();
+        $this->actingAs($previous);
     }
 
     private function charge(string $description, string $kind, float $amount): array

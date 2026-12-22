@@ -208,6 +208,11 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/resolve', [IncidentController::class, 'resolve'])->name('resolve');
         Route::post('/reopen', [IncidentController::class, 'reopen'])->name('reopen');
         Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
+        Route::post('/charges/approve', [IncidentController::class, 'approveCharges'])->name('charges.approve');
+        Route::post('/charges/reject', [IncidentController::class, 'rejectCharges'])->name('charges.reject');
+        Route::post('/contest', [IncidentController::class, 'contest'])->name('contest');
+        Route::post('/contest/decide', [IncidentController::class, 'decideContest'])->name('contest.decide');
+        Route::get('/contest/photos/{file}', [IncidentController::class, 'contestPhoto'])->whereNumber('file')->name('contest.photo');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
 

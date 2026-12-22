@@ -70,7 +70,51 @@ class WorkQueue
             }
         }
 
+        array_push($lines, ...self::incidentCharges($user));
+
         return $lines ? ['lines' => $lines] : null;
+    }
+
+    // The incident charges this person has a turn in: ones to approve or whose contest is to decide (someone who proposed
+    // a charge is not asked to decide on it), and, for a company account, approved ones it can still contest.
+    private static function incidentCharges(User $user): array
+    {
+        $lines = [];
+        $url = fn (string $status) => route('incidents.index', ['status' => $status]);
+        $line = fn (string $status, string $label, int $count) => ['group' => 'Incidents', 'status' => $status, 'label' => $label, 'count' => $count, 'url' => $url($status)];
+
+        if ($user->can('approve incident charges')) {
+            $scope = $user->can('view incidents') ? null : (int) ($user->trucker_id ?? 0);
+            $incidents = fn () => DB::table('incidents')->when($scope !== null, fn ($q) => $q->where('incidents.trucker_id', $scope));
+            $minePresent = fn ($q, string $approval) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
+                ->where('bill_charges.approval', $approval)->where('bill_charges.user_id', $user->id);
+
+            $toApprove = $incidents()
+                ->whereExists(fn ($q) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')->where('bill_charges.approval', 'proposed'))
+                ->whereNotExists(fn ($q) => $minePresent($q, 'proposed'))
+                ->count();
+
+            $contested = $incidents()
+                ->whereExists(fn ($q) => $q->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id')->where('incident_contests.status', 'open'))
+                ->whereNotExists(fn ($q) => $minePresent($q, 'approved'))
+                ->count();
+
+            $toApprove > 0 && $lines[] = $line('to_approve', 'Charges to approve', $toApprove);
+            $contested > 0 && $lines[] = $line('contested', 'Contests to decide', $contested);
+        }
+
+        // A company account only: the one who holds the permission and belongs to a company.
+        if ($user->can('contest incidents') && $user->trucker_id !== null) {
+            $open = DB::table('incidents')->where('incidents.trucker_id', (int) $user->trucker_id)
+                ->whereExists(fn ($q) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
+                    ->where('bill_charges.approval', 'approved')->whereNull('bill_charges.bill_id')->where('bill_charges.apply_after', '>', now()))
+                ->whereNotExists(fn ($q) => $q->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id'))
+                ->count();
+
+            $open > 0 && $lines[] = $line('contestable', 'Charges you can contest', $open);
+        }
+
+        return $lines;
     }
 
     private static function counts(string $table, array $statuses, ?int $truckerId): array

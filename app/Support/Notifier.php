@@ -69,7 +69,7 @@ class Notifier
     /* -------- Work: trips and bills -------- */
 
     // Something about a trip or bill needs someone. $to is ['trucker_id' => n] (that company's
-    // accounts) or ['permission' => name] (the staff who hold it). Watchers get a copy.
+    // accounts), ['user_id' => n] (that one person) or ['permission' => name] (the staff who hold it). Watchers get a copy.
     public static function work(string $type, array $to, string $title, string $body, string $url, ?int $recordId = null): void
     {
         // Built out here: an arrow function does not capture the variables compact() names.
@@ -83,9 +83,11 @@ class Notifier
     {
         $to = $data['to'];
 
-        $addressed = isset($to['trucker_id'])
-            ? User::query()->where('trucker_id', $to['trucker_id'])->pluck('id')
-            : User::permission($to['permission'])->pluck('id');
+        $addressed = match (true) {
+            isset($to['trucker_id']) => User::query()->where('trucker_id', $to['trucker_id'])->pluck('id'),
+            isset($to['user_id']) => User::query()->where('id', $to['user_id'])->pluck('id'),
+            default => User::permission($to['permission'])->pluck('id'),
+        };
 
         $addressed = $addressed->map(fn ($id) => (int) $id)->all();
         $ids = array_values(array_unique(array_merge($addressed, Setting::notificationWatchers())));

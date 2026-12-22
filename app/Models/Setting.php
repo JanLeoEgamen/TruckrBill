@@ -80,6 +80,10 @@ class Setting
     // Wednesday deliveries, which are outside the default days, are billed the following Wednesday.
     public const BILLING_INCLUDE_OLDER = 'billing.include_older';
 
+    // Days the company has to contest the charges of an incident report once they are approved; no bill takes
+    // them before. 0 = no wait.
+    public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
+
     // What happens to the driver and crew pay of our own trucks once a trip is closed.
     public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
 
@@ -149,6 +153,7 @@ class Setting
         self::BILLING_FROM_DAY => '4',
         self::BILLING_TO_DAY => '7',
         self::BILLING_INCLUDE_OLDER => '1',
+        self::INCIDENT_CONTEST_DAYS => '5',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
         self::INTERNAL_PAY_WEEKDAY => '1',
@@ -369,6 +374,14 @@ class Setting
     public static function billingIncludesOlder(): bool
     {
         return self::get(self::BILLING_INCLUDE_OLDER) === '1';
+    }
+
+    // Whole days, 0 to 30. A bad saved value reads as the default.
+    public static function incidentContestDays(): int
+    {
+        $days = self::get(self::INCIDENT_CONTEST_DAYS);
+
+        return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
     }
 
     public static function internalAfterClose(): string

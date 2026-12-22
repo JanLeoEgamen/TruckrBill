@@ -26,6 +26,9 @@ class Incident
     // The trip statuses an incident can be reported in: the truck has been promised, is out, or is back.
     public const TRIP_STATUSES = ['confirmed', 'dispatched', 'closed'];
 
+    // Filters of the list that are about the charges, not the report's own status. The work queue links to them.
+    public const CHARGE_FILTERS = ['to_approve', 'contested', 'contestable'];
+
     public const PHOTOS_MAX = 5;
 
     protected static function query(): Builder
@@ -56,7 +59,14 @@ class Incident
     public static function paginate(?int $truckerId, array $filters): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
-            ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('incidents.status', $status))
+            ->when($filters['status'] ?? null, fn (Builder $q, $status) => match ($status) {
+                // Not statuses of the report: where its charges are (the work queue links here).
+                'to_approve' => $q->whereExists(fn (Builder $any) => $any->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')->where('bill_charges.approval', 'proposed')),
+                'contested' => $q->whereExists(fn (Builder $any) => $any->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id')->where('incident_contests.status', 'open')),
+                'contestable' => $q->whereExists(fn (Builder $any) => $any->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')->where('bill_charges.approval', 'approved')->whereNull('bill_charges.bill_id')->where('bill_charges.apply_after', '>', now()))
+                    ->whereNotExists(fn (Builder $any) => $any->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id')),
+                default => $q->where('incidents.status', $status),
+            })
             ->orderByDesc('incidents.happened_at')
             ->orderByDesc('incidents.id')
             ->paginate(20)

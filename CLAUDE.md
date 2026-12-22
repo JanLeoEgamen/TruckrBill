@@ -27,7 +27,8 @@ php artisan truckrbill:import-salary <file.xlsx> [--from=Y-m-d] [--dry-run] # dr
 php artisan truckrbill:geocode [--limit=N] [--retry] [--dry-run] # map pins of stores from their addresses (Nominatim, ~1 request a second); run once after deploying and after a store sync
 php artisan positions:prune [--days=N] # delete truck positions older than the days kept (System Configuration -> Maps; daily 03:30)
 php artisan bills:generate [--from=Y-m-d --to=Y-m-d] # the weekly billing run, by hand (days from System Configuration)
-php artisan test                    # PHPUnit (baseline: 753 tests)
+php artisan incidents:apply-charges # puts approved incident charges, past the company's time to contest, on bills that exist (hourly; the weekly run takes them for trips not billed yet)
+php artisan test                    # PHPUnit (baseline: 769 tests)
 php artisan schedule:work           # optional locally: runs notifications:prune, audit:prune, queue:prune-failed (server: cron `schedule:run`)
 php artisan audit:prune [--days=N]  # delete audit trail entries past AUDIT_RETENTION_DAYS (365); 0 keeps all
 node scripts/build-srs.mjs           # rebuild TruckrBill.pdf from TruckrBill.md (the SRS); BROWSER_CHANNEL=msedge; rerun after editing the SRS
@@ -75,6 +76,7 @@ Shell is PowerShell on Windows (Git Bash also available). `php` and `npm` are on
 - **Our own trucks** (`truckers.fleet` = Internal) are paid from `salary_rates`, not `rates`: any new way to make a trip or change its truck must set `is_internal` and price it (`Trip::reprice`), and any query for trips to bill must go through `Bill::billable()` or a trip already paid is billed again.
 - **Rates keep a price history** (`RateHistory`, `rate_histories`): a new way of writing `rates.amount` must call `RateHistory::record()` with the old and new price, or the change is lost from the History drawer. The Rates page lists one row per place (`Masterlist::listed()`); anything that must see every date reads the `rates` table, not `Masterlist::getAll('rates')`.
 - **Tax comes from the trucker's codes** (`tax_codes`, the Tax Codes page), never from a setting. A bill copies code, name and rate: read those, not the trucker's, for anything about an existing bill.
+- **An incident charge is a proposal until approved, and the company can contest it** (`bill_charges.approval`, `apply_after`, `incident_contests`): never put one on a bill by any path that skips `Bill::applicable()` (approved, past its window, no contest open), and never let the person who proposed a charge approve it or decide a contest about it (`Bill::decideIncidentCharges`, `IncidentContest::decide` check it under a lock). A new `bill_charges` writer for ordinary bill charges needs nothing: the column defaults to `approved`. A trucker account sees only approved charges (`Bill::incidentCharges($id, true)`).
 - **Incident charges follow their trip** (`bill_charges.incident_id`): any new way to put a trip on a bill or take it off must take, release or copy them (`Bill::takeIncidentCharges` / `releaseIncidentCharges` / `carryIncidentCharges`).
 - **The bill workflow is data** (`App\Support\BillFlow::STEPS`): routes, buttons and permissions come from it. Change a step there, not in the controller or view.
 - **Store sync never blanks a value** (`App\Support\StoreSync`): the customer list is empty in many places the seeded stores are not. Its city and province drive trip prices (`RateFinder::key` ignores "City" and ñ): a new way of writing a place there can silently change a rate.

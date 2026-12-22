@@ -90,38 +90,132 @@
 
                 @if ($seesCharges && ($charges->isNotEmpty() || auth()->user()->can('adjust bills')))
                     @php
-                        $onBill = function ($charge) use ($incident) {
+                        $onBill = function ($charge) use ($incident, $contest, $when) {
                             if ($charge->bill_id) {
                                 return ['text' => __('On bill :number', ['number' => $charge->bill_number]), 'url' => route('bills.show', $charge->bill_id)];
                             }
 
+                            if ($charge->approval === 'proposed') {
+                                return ['text' => __('Proposed by :name. Not on any bill until someone else approves it.', ['name' => trim((string) $charge->proposer_name) ?: '—'])];
+                            }
+
+                            if ($charge->approval === 'rejected') {
+                                return ['text' => __('Turned down: :why', ['why' => $charge->reject_reason])];
+                            }
+
                             return ['text' => match (true) {
+                                $contest?->status === 'open' => __('On hold: the company contested it.'),
+                                $charge->apply_after !== null && $charge->apply_after > now()->toDateTimeString() => __('Approved. The company can contest it until :date.', ['date' => $when($charge->apply_after)]),
                                 (int) $incident->trip_trucker_id !== (int) $incident->trucker_id => __('Not billed: the trip was given to another company.'),
                                 $incident->trip_status === 'cancelled' => __('Not billed: the trip was cancelled.'),
-                                $incident->trip_bill_id !== null => __('Not on the bill. Remove it and add it again.'),
-                                default => __('Waiting for the trip to be billed.'),
+                                $incident->trip_bill_id !== null => __('Approved. It goes on the bill within the hour.'),
+                                default => __('Approved. Waiting for the trip to be billed.'),
                             }];
                         };
-                        $net = round((float) $charges->sum('amount'), 2);
+                        // What counts is what will be billed: a proposal or a turned down charge is not money yet.
+                        $net = round((float) $charges->where('approval', 'approved')->sum('amount'), 2);
                     @endphp
                     <x-work.card :title="__('Bill charges')">
                         @if ($charges->isEmpty())
                             <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">
-                                {{ $incident->trip_bill_id !== null
-                                    ? __('No charges. One added here goes straight onto the bill of this trip.')
-                                    : __('No charges. One added here waits until the trip is billed.') }}
+                                {{ __('No charges. One added here is only a proposal: someone else approves it, and the company has time to contest it, before it goes on a bill.') }}
                             </p>
                         @endif
 
                         <x-work.charges :charges="$charges" :store="route('incidents.charges.store', $incident->id)" :note="$onBill" :accounts="$glAccounts" :selected="$incident->gl_account_id"
                                         :destroy="fn ($charge) => route('incidents.charges.destroy', [$incident->id, $charge->id])"
-                                        :intro="__('It goes on the bill of this trip, or waits until the trip is billed. No VAT or withholding tax is worked out on it.')" />
+                                        :intro="__('It is a proposal. Someone else approves it, the company can contest it, and then it goes on the bill of this trip. No VAT or withholding tax is worked out on it.')" />
 
-                        @if ($charges->count() > 1)
+                        @if ($charges->where('approval', 'approved')->count() > 1)
                             <div class="mt-3 flex items-baseline justify-between gap-3 border-t border-gray-100 pt-3 text-gray-900 dark:border-gray-700 dark:text-white">
                                 <p class="text-sm font-semibold">{{ __('Net charges') }}</p>
                                 <p class="text-lg font-bold tabular-nums">{{ ($net < 0 ? '−' : '+') . '₱' . number_format(abs($net), 2) }}</p>
                             </div>
+                        @endif
+
+                        {{-- The approver's turn: the whole set is approved or turned down together. --}}
+                        @if ($canDecideCharges)
+                            <div class="mt-4 space-y-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                                <x-work.hint :title="__('Your approval is needed.')" turn>{{ __('Approving tells the company, which can then contest the charges for :days days before they go on a bill.', ['days' => \App\Models\Setting::incidentContestDays()]) }}</x-work.hint>
+                                <div class="flex flex-wrap gap-2 [&>*]:flex-1">
+                                    <form method="POST" action="{{ route('incidents.charges.approve', $incident->id) }}" class="contents"
+                                          data-confirm="{{ __('The company is told and can contest them.') }}" data-confirm-title="{{ __('Approve these charges?') }}" data-confirm-yes="{{ __('Approve') }}">
+                                        @csrf
+                                        <x-work.button variant="primary" class="w-full">{{ __('Approve charges') }}</x-work.button>
+                                    </form>
+                                    <x-work.dialog name="reject-charges" variant="danger" class="w-full" :title="__('Turn down')" :action="route('incidents.charges.reject', $incident->id)"
+                                                   :intro="__('Nothing goes on a bill. The person who proposed them is told why.')">
+                                        <x-work.field :label="__('Why?')">
+                                            <textarea name="reason" required maxlength="500" rows="3" class="work-input">{{ old('_dialog') === 'reject-charges' ? old('reason') : '' }}</textarea>
+                                        </x-work.field>
+                                    </x-work.dialog>
+                                </div>
+                            </div>
+                        @elseif ($charges->where('approval', 'proposed')->isNotEmpty())
+                            <x-work.hint class="mt-4" :title="__('Waiting for approval.')">{{ __('Someone other than the person who proposed them has to approve the charges.') }}</x-work.hint>
+                        @endif
+
+                        {{-- The company's turn, while the charges are approved and not yet on a bill. --}}
+                        @if ($canContest)
+                            <div class="mt-4 space-y-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                                <x-work.hint :title="__('You can contest these charges.')" turn>{{ __('Until :date. No bill takes them while a contest is open. It can be sent once.', ['date' => $when($contestUntil)]) }}</x-work.hint>
+                                <x-work.dialog name="contest-incident" variant="secondary" class="w-full" :title="__('Contest the charges')" :submit="__('Send contest')" :upload="true"
+                                               :action="route('incidents.contest', $incident->id)"
+                                               :intro="__('Say why they should not stand. Photos help. Someone other than the person who proposed them decides, and that decision is final.')">
+                                    <x-work.field :label="__('Why do you contest it?')">
+                                        <textarea name="reason" required maxlength="1000" rows="4" class="work-input">{{ old('_dialog') === 'contest-incident' ? old('reason') : '' }}</textarea>
+                                    </x-work.field>
+                                    <x-work.field :label="__('Photos (optional)')">
+                                        <input type="file" name="photos[]" multiple accept="image/jpeg,image/png,image/webp" class="work-input">
+                                    </x-work.field>
+                                </x-work.dialog>
+                            </div>
+                        @endif
+                    </x-work.card>
+                @endif
+
+                @if ($contest)
+                    <x-work.card :title="__('Contest')">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <x-work.status :status="$contest->status === 'open' ? 'contested' : $contest->status" :label="\App\Models\IncidentContest::STATUSES[$contest->status]" />
+                            <p class="text-xs text-gray-500 dark:text-gray-400">{{ trim((string) $contest->filer_name) ?: '—' }} · {{ $when($contest->created_at) }}</p>
+                        </div>
+                        <p class="mt-3 whitespace-pre-line break-words text-sm text-gray-900 dark:text-white">{{ $contest->reason }}</p>
+
+                        @if ($contestPhotos)
+                            <div class="mt-3 grid grid-cols-2 gap-2">
+                                @foreach ($contestPhotos as $i => $path)
+                                    <x-work.file-preview :name="'contest-photo-' . $i" :url="route('incidents.contest.photo', [$incident->id, $i])"
+                                        height="h-28" fit="object-cover" :title="__('Contest photo') . ' ' . ($i + 1)" />
+                                @endforeach
+                            </div>
+                        @endif
+
+                        @if ($contest->status !== 'open')
+                            <div class="mt-3 rounded-2xl bg-gray-50 p-3 dark:bg-gray-700/50">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Decision') }}</p>
+                                <p class="mt-1 whitespace-pre-line break-words text-sm text-gray-900 dark:text-white">{{ $contest->decision_note }}</p>
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ trim((string) $contest->decider_name) ?: '—' }} · {{ $when($contest->decided_at) }}</p>
+                            </div>
+                        @elseif ($canDecideContest)
+                            <div class="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-4 dark:border-gray-700 [&>*]:flex-1">
+                                <x-work.dialog name="accept-contest" variant="primary" class="w-full" :title="__('Accept the contest')" :submit="__('Accept')" :action="route('incidents.contest.decide', $incident->id)"
+                                               :intro="__('The charges are dropped and never go on a bill. This is final.')">
+                                    <input type="hidden" name="decision" value="accept">
+                                    <x-work.field :label="__('Your note')">
+                                        <textarea name="note" required maxlength="1000" rows="3" class="work-input">{{ old('_dialog') === 'accept-contest' ? old('note') : '' }}</textarea>
+                                    </x-work.field>
+                                </x-work.dialog>
+                                <x-work.dialog name="deny-contest" variant="secondary" class="w-full" :title="__('Deny the contest')" :submit="__('Deny')" :action="route('incidents.contest.decide', $incident->id)"
+                                               :intro="__('The charges stand and go on the bill. This is final.')">
+                                    <input type="hidden" name="decision" value="deny">
+                                    <x-work.field :label="__('Your note')">
+                                        <textarea name="note" required maxlength="1000" rows="3" class="work-input">{{ old('_dialog') === 'deny-contest' ? old('note') : '' }}</textarea>
+                                    </x-work.field>
+                                </x-work.dialog>
+                            </div>
+                        @elseif ($contest->status === 'open')
+                            <x-work.hint class="mt-4" :title="__('Waiting for a decision.')">{{ __('No bill takes the charges until someone other than the person who proposed them decides.') }}</x-work.hint>
                         @endif
                     </x-work.card>
                 @endif

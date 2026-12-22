@@ -538,7 +538,7 @@ EXCEPTIONS
 | CHG-04 | A charge that would take the total below zero shall be refused. | M |
 | CHG-05 | Logistics shall be able to remove a charge in any status; the bill history keeps what was on the bill. | M |
 | CHG-06 | Logistics shall be able to record an **adjustment** (amount and remarks) beside the total; it changes nothing else (BR-07). | M |
-| CHG-07 | A charge made on an incident shall go on the bill of the trip, or wait unattached until the trip is billed. Any way of taking a trip off a bill, releasing it, or copying it shall take, release or carry its incident charges with it. | M |
+| CHG-07 | A charge made on an incident is first a **proposal** (INC-11): once approved and past the company's time to contest (INC-13) it shall go on the bill of the trip, or wait unattached until the trip is billed. Any way of taking a trip off a bill, releasing it, or copying it shall take, release or carry its incident charges with it. | M |
 | CHG-08 | Charges changed on a bill that is already approved, invoiced, exported or paid shall not notify anyone or correct the invoice or BOS entry (to be confirmed with Finance, §9.2, T10). | S |
 
 ### 4.12 Statements and exports (STM)
@@ -576,9 +576,16 @@ EXCEPTIONS
 | INC-05 | A report shall change nothing on the trip or its rate. | M |
 | INC-06 | Logistics (`resolve incidents`) shall be able to **resolve** an open incident with a note and **reopen** a resolved one. | M |
 | INC-07 | The incidents list shall show cards, newest first, 20 per page, with filters (status, type, search, dates, trucker). Without `view incidents` a person sees only their own company's. | M |
-| INC-08 | A person with `adjust bills` shall be able to add or remove **charges** on an incident, and pick its GL account. | M |
-| INC-09 | An incident's charges and GL account shall be shown only to people who may see bills, never to the Depot. | M |
+| INC-08 | A person with `adjust bills` shall be able to **propose** or withdraw **charges** on an incident, and pick its GL account. | M |
+| INC-09 | An incident's charges and GL account shall be shown only to people who may see bills (or approve the charges), never to the Depot. A company shall see only the **approved** charges. | M |
 | INC-10 | Photos shall be private, named by the system and served only through the incident route after the company check. | M |
+| INC-11 | A charge on an incident shall be a **proposal**: on no bill and not seen by the company until someone with `approve incident charges` approves it. A report with no charges needs no approval. | M |
+| INC-12 | The person who proposed a charge shall **never** approve it or turn it down, nor decide a contest about it; the server shall refuse it under a row lock, whatever the screen shows. An approver shall approve or turn down the whole set proposed on an incident at once; turning down needs a reason, and a turned down charge shall never go on a bill. | M |
+| INC-13 | An approval shall tell the company and the proposer and open a **time to contest** (System Configuration → Billing, default 5 days, 0 to 30; 0 = none). No bill shall take the charge before it ends. | M |
+| INC-14 | The company (`contest incidents`, own company only) shall be able to **contest** the approved charges of a report **once**, with a reason (up to 1,000) and up to 5 photos, while an approved charge is not on a bill and is inside its time. Staff shall not contest for a company. | M |
+| INC-15 | While a contest is open no bill shall take the charges, however late it is. An approver who did not propose a charge shall **accept** the contest (the charges are turned down) or **deny** it (they go on at once), with a note; the decision is final and tells the company and the proposer. | M |
+| INC-16 | A charge shall go on a bill only when it is approved, past its time to contest and not contested. The weekly run shall take such charges for the trips it bills; a trip already on a bill shall get them within the hour (`incidents:apply-charges`) and straight after an approval with no wait or a denied contest. A deduction larger than the bill shall stay off. | M |
+| INC-17 | The approvers shall see *Charges to approve* and *Contests to decide*, and the company *Charges you can contest*, in the work queue and the floating stickers; each event shall notify the people concerned. Charges that existed before approval was introduced count as approved, with no wait. | M |
 
 ### 4.15 Drivers and the driver pass (DRV)
 
@@ -644,7 +651,7 @@ EXCEPTIONS
 | NTF-02 | A **bell** with an unread badge and a Notifications page (20 per page, mark all read) shall show a person's own notifications; each has a title, body and a link that opens the page only if the person may. | M |
 | NTF-03 | The bell shall refresh about every second while the tab is visible, without losing the flash message of a form that has just been submitted. | M |
 | NTF-04 | Delivery shall be **queued**: the request pushes one job; a worker writes all recipients in one bulk insert, with 3 tries and backoff. A failure to queue shall never fail the change. | M |
-| NTF-05 | Events include: user registered (to watchers), role changed, password reset by staff, trip declined, trip rate requested, trip rate answered, trip cancelled, incident reported, incident resolved, and a bill arriving in a status that waits for a party. A new event shall add a constant, a method and two texts (person and watcher). | M |
+| NTF-05 | Events include: user registered (to watchers), role changed, password reset by staff, trip declined, trip rate requested, trip rate answered, trip cancelled, incident reported, incident resolved, incident charges proposed, approved or turned down, incident contested, incident contest decided, and a bill arriving in a status that waits for a party. A new event shall add a constant, a method and two texts (person and watcher). | M |
 | NTF-06 | **Watchers** chosen in System Configuration shall receive a copy of every event except the ones they caused themselves; staff-only events go only to them. A person who is also a watcher shall get one notification, in their own words. | S |
 | NTF-07 | An optional **email copy** (off by default) shall send the same text by email to everyone who got the bell notification, branded with the app's name, colours and logo. The email job shall not be retried, so nobody is emailed twice. | S |
 | NTF-08 | A trucker shall be emailed only through a linked account (§9.4, T3). | S |
@@ -683,7 +690,7 @@ EXCEPTIONS
 |---|---|---|
 | SET-01 | System Configuration (`view settings` / `edit settings`) shall be one form with tabs; a refused save shall store nothing and show the errors above the save bar. | M |
 | SET-02 | **Branding:** app name (1 to 60 characters, plain text), logo (raster only: `jpeg`, `png`, `jpg`, `webp`, 2 MB; SVG and GIF refused), and colour theme chosen from a fixed list (default *Emerald*; light and quiet look; dark mode switch). | M |
-| SET-03 | **Billing:** run day (default Wednesday), first and last delivery day (default Thursday and Sunday), and *Also bill older trips* (default on). | M |
+| SET-03 | **Billing:** run day (default Wednesday), first and last delivery day (default Thursday and Sunday), *Also bill older trips* (default on), and the *time to contest* incident charges (default 5 days). | M |
 | SET-04 | **Own fleet:** what happens after closing (summary / bill / show), pay period (weekly, biweekly, monthly) with its weekday, anchor date and month day, driver allowance, crew allowance and backload deduction percentage. | M |
 | SET-05 | **Notifications:** the watchers and the email switch (off by default); the page shall warn when the mailer only logs. | M |
 | SET-06 | **Maps:** show maps, public tracking map, style address (HTTPS), starting view, live position switches (live, interval, audience, show on tracking link, retention days), *I arrived* button. | M |
@@ -1010,6 +1017,8 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | ID | Pri | Limitation |
 |---|---|---|
 | T13 | **P2** | Crew pay has no "paid" mark, so a trip's pay can change after its week was paid. |
+| T20 | **P3** | Incident contests: only the charges can be contested (a plain report has nothing to answer), one contest per incident, final, no appeal or comment thread. |
+| T19 | **P2** | Incident charges: nothing reminds an approver who does not decide; charges held at the billing run are not listed; removing a charge needs no approver. |
 | T11 | **P2** | An incident charge can be left unbilled (trip cancelled or given to another company; a deduction larger than the bill). |
 | T3 | **P2** | A trucker is emailed only through a linked account. |
 | T8 | **P2** | Phone photos can exceed PHP's upload limits; raise `upload_max_filesize`, `post_max_size` (and `client_max_body_size` on nginx). |
@@ -1086,6 +1095,8 @@ The five business roles are created by the seeder with the permissions below. An
 | `view incidents` (every company) | | ● | ● | ● | |
 | `report incidents` | ● | ● | ● | | |
 | `resolve incidents` | | ● | | | |
+| `approve incident charges` | | ● | | ● | |
+| `contest incidents` (own company) | ● | | | | |
 | `view crew-pay` | | ● | | ● | ● |
 | `manage drivers` (own company) | ● | | | | |
 | `view masterlists` | | ● | ● | | ● |
@@ -1113,6 +1124,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `billing.run_day` | 3 (Wednesday) | Day of the weekly run |
 | `billing.from_day` / `billing.to_day` | 4 / 7 (Thursday / Sunday) | Delivery days billed |
 | `billing.include_older` | 1 | Also bill older unbilled closed trips |
+| `incidents.contest_days` | 5 | Days the company can contest approved incident charges; no bill takes them before |
 | `internal.after_close` | summary | Own-fleet trip after closing: summary / bill / show |
 | `internal.pay_period` | weekly | weekly / biweekly / monthly |
 | `internal.pay_weekday`, `internal.pay_anchor`, `internal.pay_month_day` | 1, 2026-01-05, 1 | Period start rules |
@@ -1155,7 +1167,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | CHG | Charges and adjustments | 8 |
 | STM | Statements | 4 |
 | INT | Own-fleet pay | 10 |
-| INC | Incidents | 10 |
+| INC | Incidents | 17 |
 | DRV | Drivers and driver pass | 16 |
 | TRK | Tracking link | 7 |
 | MAP | Maps and live position | 14 |

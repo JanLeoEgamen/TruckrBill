@@ -29,6 +29,9 @@ class ActionStickers
         'Bills.for_closing' => ['mail', 'Confirm your payment', true],
         'Bills.returned' => ['undo', 'Fix returned bills', false],
         'Incidents.open' => ['alert', 'Resolve incidents', true],
+        'Incidents.to_approve' => ['shield', 'Approve incident charges', true],
+        'Incidents.contested' => ['message', 'Decide contests', true],
+        'Incidents.contestable' => ['alert', 'Contest charges', true],
     ];
 
     // The order they are drawn in: money first, then the trips, then the rest.

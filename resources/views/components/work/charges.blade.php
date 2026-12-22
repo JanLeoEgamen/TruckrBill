@@ -20,7 +20,12 @@
                 {{-- The x sits by the name, so every amount of the card ends on one line. --}}
                 <div class="flex min-w-0 items-center gap-1">
                     <div class="min-w-0 break-words">
-                        <p>{{ $charge->description }}</p>
+                        <p>{{ $charge->description }}
+                            {{-- An incident charge that nobody approved yet, or that was turned down, says so. --}}
+                            @if (($charge->approval ?? 'approved') !== 'approved')
+                                <x-work.status class="ml-1 align-middle" :status="$charge->approval" :label="$charge->approval === 'rejected' ? 'Turned down' : 'To approve'" />
+                            @endif
+                        </p>
                         @if ($charge->remarks)
                             <p class="text-xs text-gray-500 dark:text-gray-400">{{ $charge->remarks }}</p>
                         @endif

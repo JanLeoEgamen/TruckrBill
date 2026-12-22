@@ -66,7 +66,7 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'incident_contest_days', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
     }
@@ -84,6 +84,20 @@ class SettingTest extends TestCase
         $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '8', 'bill_from_day' => '0']))
             ->assertUnprocessable()->assertJsonValidationErrors(['bill_run_day', 'bill_from_day']);
         $this->assertSame([1, 1, 6, false], $days());
+    }
+
+    public function test_the_time_to_contest_incident_charges_is_five_days_and_can_be_changed(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+
+        $this->assertSame(5, Setting::incidentContestDays());
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '0']))->assertOk();
+        $this->assertSame(0, Setting::incidentContestDays());
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '31']))->assertUnprocessable()->assertJsonValidationErrors('incident_contest_days');
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '-1']))->assertUnprocessable();
+        $this->assertSame(0, Setting::incidentContestDays());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void

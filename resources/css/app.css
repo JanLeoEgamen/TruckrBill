@@ -1211,6 +1211,7 @@ span[data-status='active'],
 span[data-status='live'],
 span[data-status='verified'],
 span[data-status='approved'],
+span[data-status='accepted'],
 span[data-status='completed'],
 span[data-status='ready'],
 span[data-status='confirmed'],
@@ -1407,14 +1408,18 @@ html.dark .pin-welcome-text {
     100% { opacity: 1; transform: translateY(0); }
 }
 
+/* Incident charges: proposed and contested wait for a decision. */
 span[data-status='pending'],
 span[data-status='open'],
+span[data-status='proposed'],
+span[data-status='contested'],
 span[data-status='scheduled'] {
     --status-dot: #c9962b;
 }
 
 span[data-status='inactive'],
 span[data-status='rejected'],
+span[data-status='denied'],
 span[data-status='cancelled'] {
     --status-dot: #c0504d;
 }

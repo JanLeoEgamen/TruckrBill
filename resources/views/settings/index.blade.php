@@ -213,6 +213,14 @@
                             </x-settings.field>
                         </x-settings.section>
 
+                        <x-settings.section :title="__('Incident charges')"
+                            :description="__('A charge from an incident report is approved by someone other than who added it. The company it is against can then contest it.')">
+                            <x-settings.field :label="__('Time to contest (days)')" for="incident-contest-days"
+                                :hint="__('How long the company has to contest approved charges. No bill takes them before. 0 means no wait.')">
+                                <input type="number" name="incident_contest_days" id="incident-contest-days" min="0" max="30" step="1" required value="{{ $billing['contest_days'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                        </x-settings.section>
+
                         <x-settings.section :title="__('Own trucks')"
                             :description="__('Trucks of a trucker marked Internal. Their driver and crew are paid from Master Data, Salary matrix.')">
                             <x-settings.field :label="__('After a trip is closed')" for="internal-after-close" stacked
