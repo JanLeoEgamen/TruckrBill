@@ -1127,6 +1127,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `billing.from_day` / `billing.to_day` | 4 / 7 (Thursday / Sunday) | Delivery days billed |
 | `billing.include_older` | 1 | Also bill older unbilled closed trips |
 | `incidents.contest_days` | 5 | Days the company can contest approved incident charges; no bill takes them before |
+| `trucker.company_mode` | switch | An account of several companies: work in one at a time (switch) or see all combined |
 | `internal.after_close` | summary | Own-fleet trip after closing: summary / bill / show |
 | `internal.pay_period` | weekly | weekly / biweekly / monthly |
 | `internal.pay_weekday`, `internal.pay_anchor`, `internal.pay_month_day` | 1, 2026-01-05, 1 | Period start rules |
