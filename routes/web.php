@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActionStickerController;
 use App\Http\Controllers\ActiveCompanyController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
@@ -184,7 +185,6 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/confirm', [TripController::class, 'confirm'])->name('confirm');
         Route::post('/decline', [TripController::class, 'decline'])->name('decline');
         Route::post('/ask-rate', [TripController::class, 'askRate'])->name('ask-rate');
-        Route::post('/answer-rate', [TripController::class, 'answerRate'])->name('answer-rate');
         Route::post('/rate', [TripController::class, 'rate'])->name('rate');
         Route::post('/driver', [TripController::class, 'driver'])->name('driver');
         Route::post('/reassign', [TripController::class, 'reassign'])->name('reassign');
@@ -206,21 +206,28 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
     });
 
-    // Incidents on trips (reported from the trip page above). A trucker account only reaches its own.
+    // Incidents on trips (filed by the depot from the trip page above, approved by the depot head first). A trucker account only reaches its own.
     Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
     Route::prefix('/incidents/{id}')->whereNumber('id')->name('incidents.')->group(function () {
         Route::get('/', [IncidentController::class, 'show'])->name('show');
         Route::get('/photos/{file}', [IncidentController::class, 'photo'])->whereNumber('file')->name('photo');
+        Route::post('/approve', [IncidentController::class, 'approve'])->name('approve');
+        Route::post('/reject', [IncidentController::class, 'reject'])->name('reject');
         Route::post('/resolve', [IncidentController::class, 'resolve'])->name('resolve');
         Route::post('/reopen', [IncidentController::class, 'reopen'])->name('reopen');
         Route::post('/charges', [IncidentController::class, 'addCharge'])->name('charges.store');
-        Route::post('/charges/approve', [IncidentController::class, 'approveCharges'])->name('charges.approve');
-        Route::post('/charges/reject', [IncidentController::class, 'rejectCharges'])->name('charges.reject');
         Route::post('/contest', [IncidentController::class, 'contest'])->name('contest');
-        Route::post('/contest/decide', [IncidentController::class, 'decideContest'])->name('contest.decide');
+        Route::post('/validate', [IncidentController::class, 'validateReport'])->name('validate');
+        Route::post('/files', [IncidentController::class, 'attachFiles'])->name('files.store');
+        Route::get('/files/{file}', [IncidentController::class, 'file'])->whereNumber('file')->name('files.show');
         Route::get('/contest/photos/{file}', [IncidentController::class, 'contestPhoto'])->whereNumber('file')->name('contest.photo');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
+
+    // Messages to everyone or to roles. Permission: send announcements.
+    Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+    Route::post('/announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
+    Route::delete('/announcements/{id}', [AnnouncementController::class, 'destroy'])->whereNumber('id')->name('announcements.destroy');
 
     // A trucker's own drivers and helpers. Permission: manage drivers; only the account's company.
     Route::get('/my-drivers', [MyDriverController::class, 'index'])->name('my-drivers.index');
@@ -233,6 +240,8 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     Route::delete('/my-drivers/link', [DriverAccessController::class, 'destroyLink'])->name('my-drivers.link.destroy');
     Route::post('/my-drivers/sign-out', [DriverAccessController::class, 'signOutAll'])->name('my-drivers.sign-out');
     Route::put('/my-drivers/{id}/pin', [DriverAccessController::class, 'setPin'])->whereNumber('id')->name('my-drivers.pin.update');
+    Route::post('/my-drivers/pins/generate', [DriverAccessController::class, 'generateAll'])->name('my-drivers.pin.generate');
+    Route::post('/my-drivers/{id}/pin/reveal', [DriverAccessController::class, 'revealPin'])->whereNumber('id')->name('my-drivers.pin.reveal');
     Route::delete('/my-drivers/{id}/pin', [DriverAccessController::class, 'turnOff'])->whereNumber('id')->name('my-drivers.pin.destroy');
     Route::post('/my-drivers/{id}/unlock', [DriverAccessController::class, 'unlock'])->whereNumber('id')->name('my-drivers.pin.unlock');
 
@@ -243,8 +252,6 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
     // Bills. The buttons of a bill are one route per step of App\Support\BillFlow.
     Route::get('/bills', [BillController::class, 'index'])->name('bills.index');
     Route::post('/bills/generate', [BillController::class, 'generate'])->name('bills.generate');
-    Route::post('/my-drivers/pins/generate', [DriverAccessController::class, 'generateAll'])->name('my-drivers.pin.generate');
-    Route::post('/my-drivers/{id}/pin/reveal', [DriverAccessController::class, 'revealPin'])->whereNumber('id')->name('my-drivers.pin.reveal');
     Route::get('/bills/bos-export', [BillController::class, 'bosExport'])->name('bills.bos-export');
     Route::get('/bills/rfp', [BillController::class, 'rfp'])->name('bills.rfp');
     Route::post('/bills/rfp', [BillController::class, 'saveRfp'])->name('bills.rfp.store');

@@ -20,17 +20,19 @@ trait ReadsCharge
             : [];
     }
 
-    // The columns of the new charge. The account's name and number are copied; a deduction is below zero.
-    protected function chargeInput(Request $request): array
+    // The columns of the new charge. The account's name and number are copied; a deduction is below zero. $account =
+    // the account it is booked to (null = the person picks one in the form: a bill).
+    protected function chargeInput(Request $request, ?object $account = null): array
     {
-        $input = $request->validate([
+        $input = $request->validate(($account ? [] : [
             'gl_account_id' => ['required', 'integer', Rule::exists('gl_accounts', 'id')->whereNull('deleted_at')],
+        ]) + [
             'kind' => ['required', 'in:add,deduct'],
             'amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999'],
             'remarks' => ['nullable', 'string', 'max:255'],
         ], [], ['gl_account_id' => 'what it is for', 'kind' => 'type']);
 
-        $account = Masterlist::find('gl-accounts', (int) $input['gl_account_id']);
+        $account ??= Masterlist::find('gl-accounts', (int) $input['gl_account_id']);
 
         return [
             'description' => $account->name,

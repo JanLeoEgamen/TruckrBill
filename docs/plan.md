@@ -20,12 +20,13 @@ Truckers and depot staff use the same pages on a phone: lists are cards with lar
 |---|---|---|---|
 | 1 | Logistics | Upload the schedule (CSV) | trip *Pending* |
 | 2 | App | Email the trucker | |
-| 3 | Trucker | Confirm, decline, or ask for a new rate | *Confirmed* / *Declined* |
-| 4 | Depot | Dispatch, mark each stop Served or Backload, close | *Dispatched* → *Closed* |
+| 3 | Trucker | Confirm or decline. The trucker can also ask for another rate: it is a note, it does not stop the trip, and Logistics answers it on the bill (step 5) | *Confirmed* / *Declined* |
+| 4 | Depot | Dispatch, mark each stop Served or Backload, close. A truck can leave before the trucker confirms (added 2026-12-22): the trip is tagged *Not confirmed by trucker* and the trucker is told; the trucker can still confirm it later, which removes the tag | *Dispatched* → *Closed* |
 | 5 | App | Every Wednesday, one bill per trucker for the Thursday to Sunday before | bill *Waiting for trucker* |
 | 6 | Trucker | Confirm the bill | *For 1st approval* |
 | 7 | Logistics | 1st approval | *For 2nd approval* |
-| 8 | Manager | 2nd approval | *For check* |
+| 8 | Depot Head | The depot's work, and approves or turns down its incident reports (added 2026-12-22) |
+| Manager | 2nd approval, and the bill charges of validated incident reports | *For check* |
 | 9 | Finance | Check the bill | *Awaiting SI* |
 | 10 | Trucker | Upload the sales invoice | *For process* |
 | 11 | Finance | Export to BOS, type the RFP number (one bill or many at once), release the check | *For release* → *For closing* |
@@ -42,9 +43,10 @@ When someone says no:
 | Role | Does |
 |---|---|
 | Trucker | Own company only: confirm trips, confirm bills, upload invoices, confirm payment, keep its drivers and helpers (added 2026-12-17; not in the AppSheet app) |
-| Logistics | Upload schedules, reassign trips, fix bills, 1st approval, master data |
-| Depot | Dispatch, delivery results, close trips |
-| Manager | 2nd approval |
+| Logistics | Upload schedules, reassign trips, fix bills, 1st approval, validate incident reports, master data |
+| Depot | Dispatch, delivery results, close trips, file incident reports. **Never sees a rate** (added 2026-12-22): not on the trips, not the Rates or Salary matrix lists, not a rate request; the permission is `view rates` |
+| Depot Head | The depot's work, and approves or turns down its incident reports (added 2026-12-22) |
+| Manager | 2nd approval, and the bill charges of validated incident reports |
 | Finance | Check, BOS export, RFP number, release |
 | Super Admin | Everything (the BIU team) |
 
@@ -52,6 +54,7 @@ When someone says no:
 
 - **Rate of a stop:** depot + truck type, using the price in effect on the delivery date: city price, else province-wide price, else the area's lowest price. No match shows **No rate** (never ₱0).
 - **Rate of a trip:** the highest of its stop rates.
+- **Who sees rates** (2026-12-22): the Depot and the Depot Head do not. They see the trip without its price (no rate, no "No rate", no rate request amount, no pay of our own crew), cannot open Rates or Salary matrix under Master Data, and are not told about a rate request. Trucker, Logistics, Manager, Finance and Super Admin do. An admin can give or take it on the Roles page (*view rates*). **Every rate says where it came from** (2026-12-22): city price, province-wide price, the area's lowest price, the salary matrix, or set by Logistics, with the place of the price list that matched. It is shown on the trip card and the trip page and is kept with the rate.
 - **Truck type** (2026-12-14): a list under Master Data. A trip keeps the type its truck had when it was uploaded or reassigned; changing the truck afterwards does not reprice it.
 - **Tax** (changed 2026-12-14): each trucker has a VAT code and a withholding code from the **Tax Codes** list, and a bill takes their rates. VAT is added on top of the trip rates; withholding is a share of the amount before VAT, shown on the bill and not subtracted from the total. A trucker missing either code is not billed until it is set (exempt is `VATIX` / `IC150`, not blank).
 - **Bill number:** trucker code + running number (`ADRT000003`).
@@ -65,14 +68,14 @@ When someone says no:
 - **Tracking link** (2026-12-16; not in the AppSheet app): a trip can be shared by a link that shows its progress and stores, without signing in and without prices.
 - **Maps** (2026-12-18; not in the AppSheet app): stores and depots can have a pin. The trip page draws the depot and the stores in order (a check on served, a cross on backload), the tracking link draws the stores, never the depot, and so does the driver's phone page (for the trips still to drive). **Waiting stops** has a map of the listed stores: a press on a pin finds its row, and while selecting it ticks or drops the store. An admin switches maps on or off, picks the map style and the starting view in System Configuration → Maps. The depot marks results at the depot, not at the store, so those are not locations. **Live position** (2026-12-18; opt in, all off until an admin turns it on in Maps): the driver presses *Start driving* on their phone page and the truck's place is sent about every minute while the trip is on the road; staff see it on the trip page (the trip's own company too, if chosen), the tracking link only if allowed and then rounded, with no trail; the trail is kept 7 days by default. A driver can also press *Start trip* when the truck leaves (the time and place are kept on the trip) and *I arrived* at each store, which keeps the time and place. It only works while the driver's page is open and the phone is awake.
 - **RFP number** (2026-12-14): required to move a bill from *For process* to *For release*, typed on the bill or for many bills at once.
-- **Incidents** (added 2026-12-14; not in the AppSheet app): the trucker (own company), the depot or Logistics reports a problem on a confirmed, dispatched or closed trip, with photos. Logistics resolves it with a note. It does not change the trip or the rate. **Charges** can be added or deducted on the report (2026-12-14): they go on the bill of the trip, or wait until it is billed, and follow the trip if it is taken off a bill or the bill is disapproved. **A charge needs an approver and can be contested** (2026-12-22): Logistics only *proposes* it, someone else with `approve incident charges` (Logistics or Manager, never the person who proposed it) approves or turns the set down, the company is told and has **5 days** (System Configuration → Billing) to contest it once, with a reason and photos, and no bill takes it meanwhile; a different approver then accepts the contest (the charges are dropped) or denies it (they go on the bill), and that is final. A report with no charges needs no approval.
+- **Incidents** (added 2026-12-14; not in the AppSheet app): **the depot files** a report of a problem on a confirmed, dispatched or closed trip, with photos; the trucker, Logistics and the manager cannot file one. **A report is approved, contested, validated, then charged** (2026-12-22): it waits as *Awaiting approval*, known only to staff, until the **depot head** (never the person who filed it) approves it or turns it down; only then is the company told, and it has **5 days** (System Configuration → Billing) to contest the report once, with a reason and photos. **Logistics validates** the report (and can attach photos or PDFs to it), weighing the depot's report and the company's contest: validating lets it stand (a contest is denied), withdrawing drops it (a contest is accepted), never the person who filed it, and it is final. Only a validated report goes to **the manager, who must enter the bill charges** (a validated report stays on their list until they do): every charge is booked to the one GL account picked in System Configuration → Billing, goes on the bill of the trip (or waits until it is billed), and follows the trip if it is taken off a bill or the bill is disapproved. Logistics resolves an approved report with a note. It does not change the trip or the rate.
 
 ## 5. Phases
 
 | Phase | Delivers | Screens |
 |---|---|---|
 | 1. Master data | Depots, truckers, trucks, drivers, stores, rates, truck types; import from the Excel files; roles; theme | Master data pages |
-| 2. Scheduling | CSV upload with row checks, trucker emails, confirm / decline / new rate | Upload schedule, Trips, Trip |
+| 2. Scheduling | CSV upload with row checks, trucker emails, confirm / decline / rate request note | Upload schedule, Trips, Trip |
 | 3. Delivery | Dispatch with driver signature, served / backload, unassigned stops, close | Trip |
 | 4. Billing | Wednesday run, trucker confirmation, two approvals, adjustment, disapprove | Bills, Bill |
 | 5. Finance | Check, invoice upload, BOS file, RFP number, release, payment confirmation | Bill, Bills queues |

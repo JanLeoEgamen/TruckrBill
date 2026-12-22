@@ -3,8 +3,11 @@
     $canSet = $user->canAny(['manage trips', 'dispatch trips']) && ! $trip->bill_id && $trip->status !== 'cancelled';
 @endphp
 
-<x-work.card :title="__('Driver and crew pay')">
-    @if ($pay === null)
+{{-- Without "view rates" (the depot) the amounts are left out: the form below, who drove and who helped, stays. --}}
+<x-work.card :title="$showRates ? __('Driver and crew pay') : __('Driver and crew')">
+    @if (! $showRates)
+        {{-- nothing to show --}}
+    @elseif ($pay === null)
         <p class="text-sm text-red-600 dark:text-red-400">
             {{ __('The salary matrix has no amount for these stores.') }}
             {{ $user->can('manage trips') ? __('Type both amounts below.') : __('Ask Logistics to set it.') }}
@@ -46,7 +49,7 @@
                     <span class="mb-1 block">{{ __('Helpers (two: Ana / Ben)') }}</span>
                     <input type="text" name="helper" maxlength="150" value="{{ $trip->helper }}" class="work-input">
                 </label>
-                @can('manage trips')
+                @if ($showRates && $user->can('manage trips'))
                     <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
                         <span class="mb-1 block">{{ __('Driver amount (₱)') }}</span>
                         <input type="number" step="0.01" min="0" name="driver_pay" value="{{ $trip->driver_pay }}" class="work-input">
@@ -55,7 +58,7 @@
                         <span class="mb-1 block">{{ __('Crew amount (₱)') }}</span>
                         <input type="number" step="0.01" min="0" name="crew_pay" value="{{ $trip->crew_pay }}" class="work-input">
                     </label>
-                @endcan
+                @endif
             </div>
             <x-work.button variant="secondary">{{ __('Save pay') }}</x-work.button>
         </form>

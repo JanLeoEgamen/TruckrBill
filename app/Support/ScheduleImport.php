@@ -190,14 +190,18 @@ class ScheduleImport
             $internal = $truck?->fleet === 'Internal';
             $rate = null;
             $pay = null;
+            $basis = null;
 
             if ($problem === null && $internal) {
                 $pay = $salaries->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
+                $basis = $pay['basis'] ?? null;
                 $rate = $pay === null ? null : CrewPay::amounts((object) [
                     'driver_pay' => $pay['driver'], 'crew_pay' => $pay['crew'], 'helper' => $helpers[$truckDay($row)] ?? null,
                 ])['total'];
             } elseif ($problem === null) {
-                $rate = $finder->find((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
+                $found = $finder->explain((int) $depot->id, (int) $truck->truck_type_id, $store, $date);
+                $rate = $found['amount'] ?? null;
+                $basis = $found['basis'] ?? null;
             }
 
             return array_merge($row, [
@@ -218,6 +222,7 @@ class ScheduleImport
                 'store_label' => $store?->name,
                 'area' => $store?->city ?: $store?->province,
                 'rate' => $rate,
+                'rate_basis' => $basis,
                 'key' => $key,
             ]);
         }, $rows);
@@ -314,6 +319,9 @@ class ScheduleImport
                     'driver_pay' => $driverPay, 'crew_pay' => $crewPay, 'helper' => $helper,
                 ])['total'] ?? null);
 
+                // The trip is paid its highest stop: that stop is where the rate comes from (an internal trip: the highest pay).
+                $best = $stops->filter(fn (array $stop) => $stop['rate'] !== null)->sortByDesc('rate')->first();
+
                 $tripId = DB::table('trips')->insertGetId([
                     'delivery_date' => $first['date'],
                     'depot_id' => $first['depot_id'],
@@ -327,6 +335,7 @@ class ScheduleImport
                     'total_boxes' => $number('total_boxes'),
                     'total_pcs' => $number('pcs'),
                     'rate' => $rate,
+                    'rate_basis' => $best['rate_basis'] ?? null,
                     // Our own trucks have no one to ask: the trip is ready for the depot.
                     'status' => $internal ? 'confirmed' : 'pending',
                     'confirmed_at' => $internal ? $now : null,
@@ -343,6 +352,7 @@ class ScheduleImport
                     'depot_id' => $stop['depot_id'],
                     'delivery_date' => $stop['date'],
                     'rate' => $stop['rate'],
+                    'rate_basis' => $stop['rate_basis'] ?? null,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ])->values()->all());

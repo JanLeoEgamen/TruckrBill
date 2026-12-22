@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Masterlist;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Theme;
@@ -45,7 +46,10 @@ class SettingController extends Controller implements HasMiddleware
                 'run_day' => Setting::billingRunDay(), 'from_day' => Setting::billingFromDay(), 'to_day' => Setting::billingToDay(),
                 'include_older' => Setting::billingIncludesOlder(),
                 'contest_days' => Setting::incidentContestDays(),
+                'incident_gl_account' => (int) Setting::incidentGlAccount()?->id,
             ],
+            // The GL accounts the incident charge account is picked from.
+            'glAccounts' => Masterlist::options('gl_accounts', 'account_number', [], 'name'),
             'companyMode' => Setting::companyMode(),
             // Our own trucks: what happens to their pay.
             'internal' => [
@@ -104,6 +108,8 @@ class SettingController extends Controller implements HasMiddleware
             'bill_include_older' => ['sometimes', 'boolean'],
             // Days the company can contest the approved charges of an incident report.
             'incident_contest_days' => ['sometimes', 'required', 'integer', 'between:0,30'],
+            // The account every bill charge from an incident report is booked to.
+            'incident_gl_account_id' => ['sometimes', 'nullable', 'integer', Rule::exists('gl_accounts', 'id')->whereNull('deleted_at')],
             // How an account of several companies sees them.
             'company_mode' => ['sometimes', 'required', Rule::in(array_keys(Setting::COMPANY_MODES))],
             // Our own trucks.
@@ -162,6 +168,7 @@ class SettingController extends Controller implements HasMiddleware
             'internal_pay_anchor.date_format' => 'Pick a date a two-week pay period starts on.',
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
             'incident_contest_days.between' => 'The time to contest incident charges is 0 to 30 days.',
+            'incident_gl_account_id.exists' => 'Pick one of the GL accounts in the list.',
             'incident_contest_days.integer' => 'The time to contest incident charges is a whole number of days.',
             'maps_style.url' => 'The map style must be a web address that starts with https://.',
             'maps_style.max' => 'The map style address can have at most :max characters.',
@@ -229,6 +236,7 @@ class SettingController extends Controller implements HasMiddleware
                 'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
                 'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
                 'incident_contest_days' => Setting::INCIDENT_CONTEST_DAYS,
+                'incident_gl_account_id' => Setting::INCIDENT_GL_ACCOUNT,
                 'company_mode' => Setting::COMPANY_MODE,
                 'internal_after_close' => Setting::INTERNAL_AFTER_CLOSE,
                 'internal_pay_period' => Setting::INTERNAL_PAY_PERIOD,

@@ -84,6 +84,9 @@ class Setting
     // them before. 0 = no wait.
     public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
 
+    // The GL account (id) every bill charge from an incident report is booked to. Empty until an admin picks one.
+    public const INCIDENT_GL_ACCOUNT = 'incidents.gl_account_id';
+
     // How an account that signs in for several trucking companies sees them: one at a time (it switches in the account
     // menu) or every company together in the same lists. See App\Support\CompanyScope.
     public const COMPANY_MODE = 'trucker.company_mode';
@@ -156,6 +159,7 @@ class Setting
         self::BILLING_TO_DAY => '7',
         self::BILLING_INCLUDE_OLDER => '1',
         self::INCIDENT_CONTEST_DAYS => '5',
+        self::INCIDENT_GL_ACCOUNT => '',
         self::COMPANY_MODE => 'switch',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
@@ -382,6 +386,15 @@ class Setting
         $days = self::get(self::INCIDENT_CONTEST_DAYS);
 
         return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
+    }
+
+    // The account for incident charges: its number and name are copied onto each charge. Null until one is picked,
+    // and again if the account is deleted afterwards (nothing is then booked to a dead account).
+    public static function incidentGlAccount(): ?object
+    {
+        $id = self::get(self::INCIDENT_GL_ACCOUNT);
+
+        return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
     }
 
     public static function companyMode(): string

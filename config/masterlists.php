@@ -109,7 +109,7 @@ return [
         ],
 
         'rates' => [
-            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true, 'import' => RateImport::class, 'history' => true,
+            'table' => 'rates', 'title' => 'Rates', 'singular' => 'Rate', 'order' => 'province', 'paged' => true, 'import' => RateImport::class, 'history' => true, 'priced' => true,
             'hint' => 'Each place is listed once, at the price in effect today. Its earlier and upcoming prices are under History.',
             'fields' => [
                 'depot_id' => ['label' => 'Depot', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
@@ -124,7 +124,7 @@ return [
 
         // Driver and crew pay of our own trucks, per trip.
         'salary-rates' => [
-            'table' => 'salary_rates', 'title' => 'Salary matrix', 'singular' => 'Salary rate', 'order' => 'destination', 'paged' => true, 'import' => SalaryRateImport::class,
+            'table' => 'salary_rates', 'title' => 'Salary matrix', 'singular' => 'Salary rate', 'order' => 'destination', 'paged' => true, 'import' => SalaryRateImport::class, 'priced' => true,
             'fields' => [
                 'depot_id' => ['label' => 'From (depot)', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['depots', 'name']],
                 'truck_type_id' => ['label' => 'Truck type', 'type' => 'select', 'rules' => 'required|integer', 'list' => true, 'filter' => true, 'from' => ['truck_types', 'name']],
@@ -186,7 +186,7 @@ return [
 
     // A record that others point at cannot be deleted: type => [[table, column, what it is], ...].
     'in_use' => [
-        'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it'], ['incidents', 'gl_account_id', 'incidents using it']],
+        'gl-accounts' => [['truckers', 'gl_account_id', 'truckers using it'], ['tax_codes', 'gl_account_id', 'tax codes using it']],
         'tax-codes' => [['truckers', 'vat_code_id', 'truckers using it'], ['truckers', 'wtax_code_id', 'truckers using it']],
         'truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],
         'internal-truckers' => [['trucks', 'trucker_id', 'trucks'], ['drivers', 'trucker_id', 'drivers'], ['trips', 'trucker_id', 'trips']],

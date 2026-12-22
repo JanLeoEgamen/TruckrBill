@@ -21,6 +21,7 @@ class MasterlistController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
+            new Middleware(Masterlist::guardPriced()),
             new Middleware('permission:view masterlists', only: ['index', 'history']),
             new Middleware('permission:edit masterlists', only: ['store', 'edit', 'update', 'destroy']),
         ];

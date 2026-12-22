@@ -213,11 +213,20 @@
                             </x-settings.field>
                         </x-settings.section>
 
-                        <x-settings.section :title="__('Incident charges')"
-                            :description="__('A charge from an incident report is approved by someone other than who added it. The company it is against can then contest it.')">
+                        <x-settings.section :title="__('Incident reports')"
+                            :description="__('The depot head approves an incident report before the company hears of it. After that the company has this long to contest it, then Logistics validates it and a manager adds its charges.')">
                             <x-settings.field :label="__('Time to contest (days)')" for="incident-contest-days"
-                                :hint="__('How long the company has to contest approved charges. No bill takes them before. 0 means no wait.')">
+                                :hint="__('How long the company has to contest an approved report before Logistics can validate it. 0 means no wait.')">
                                 <input type="number" name="incident_contest_days" id="incident-contest-days" min="0" max="30" step="1" required value="{{ $billing['contest_days'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                            <x-settings.field :label="__('GL account for incident charges')" for="incident-gl-account"
+                                :hint="__('Every bill charge from an incident report is booked to this account. Its number goes in GL Account and its name in Item Remarks of the BOS file.')">
+                                <select name="incident_gl_account_id" id="incident-gl-account" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    <option value="">{{ __('Not picked yet') }}</option>
+                                    @foreach ($glAccounts as $accountId => $accountLabel)
+                                        <option value="{{ $accountId }}" @selected($accountId === $billing['incident_gl_account'])>{{ $accountLabel }}</option>
+                                    @endforeach
+                                </select>
                             </x-settings.field>
                         </x-settings.section>
 

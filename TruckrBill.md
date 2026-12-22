@@ -105,7 +105,7 @@ This document specifies the requirements of **TruckrBill**, a web application th
 | **Backload** | A stop whose goods came back undelivered. It becomes a *waiting stop* for a later truck. |
 | **Waiting stop** | A stop that is not on any trip: removed from a trip, or a backload. |
 | **Bill** | The weekly statement of one trucker for the trips completed in a period, with tax and charges. |
-| **Charge** | A named amount added to or deducted from a bill (or from an incident report) by Logistics. |
+| **Charge** | A named amount added to or deducted from a bill (or from an incident report) by Logistics or the manager (for an incident report). |
 | **Adjustment** | An amount and remark recorded beside a bill's total; it does not change the total. |
 | **Incident** | A reported problem on a trip (accident, breakdown, delay, damaged or missing goods, other). |
 | **Driver pass** | The way a driver signs in on a phone without a user account: the company's link plus the driver's PIN. |
@@ -188,7 +188,7 @@ TruckrBill is a **new, self-contained web application**. It does what the AppShe
 |---|---|---|
 | 1 | Master data | Maintain depots, truckers, trucks, truck types, drivers, stores, rates (with history), salary matrix, GL accounts and tax codes; import from Excel; sync stores from the company customer list |
 | 2 | Schedule upload | Upload a CSV, check every row, edit in place, save as draft, and create trips; add a single trip by hand |
-| 3 | Trip lifecycle | Confirm, decline, request a new rate, answer a rate request, reassign, cancel, set a rate |
+| 3 | Trip lifecycle | Confirm, decline, ask for another rate (a note), reassign, cancel, set a rate |
 | 4 | Dispatch and delivery | Dispatch with a signature, mark each stop served or backload, attach stop documents, close |
 | 5 | Waiting stops | Assign stops that wait for a truck to a trip, singly or in bulk, with a map |
 | 6 | Weekly billing | Create one bill per trucker automatically every week; tax from the trucker's codes |
@@ -211,7 +211,7 @@ TruckrBill is a **new, self-contained web application**. It does what the AppShe
 | User class | Typical person | Technical skill | Frequency | Access |
 |---|---|---|---|---|
 | **Trucker** | Dispatcher or owner of a trucking company, on a phone | Low to medium | Daily | Own company only: confirm trips, confirm bills, upload invoices, confirm payment, keep own drivers, report incidents |
-| **Logistics** | Planner / coordinator | Medium | Daily | Upload schedules, reassign trips, fix bills, 1st approval, master data, charges, incidents |
+| **Logistics** | Planner / coordinator | Medium | Daily | Upload schedules, reassign trips, fix bills, 1st approval, master data, charges, validates incident reports |
 | **Depot** | Warehouse staff at a depot | Low to medium, often on a phone | Daily | Dispatch, delivery results, close trips, stop documents |
 | **Manager** | Operations manager | Medium | Weekly | 2nd approval, dashboards |
 | **Finance** | Accounting staff | Medium | Weekly | Check, BOS export, RFP number, release |
@@ -274,7 +274,7 @@ Requirements that are deliberately deferred (second-trip upload screen, reminder
 |---|---|---|---|
 | 1 | Logistics | Upload the schedule (CSV) | Trip *Pending* |
 | 2 | System | Email / notify the trucker | |
-| 3 | Trucker | Confirm, decline, or ask for a new rate | *Confirmed* / *Declined* / *Rate request* |
+| 3 | Trucker | Confirm or decline; may also ask for another rate (a note: the trip goes on and Logistics answers it on the bill) | *Confirmed* / *Declined* |
 | 4 | Depot | Dispatch, mark each stop *Served* or *Backload*, close | *Dispatched* → *Closed* |
 | 5 | System | Every Wednesday, one bill per trucker for the Thursday to Sunday before | Bill *Waiting for trucker* |
 | 6 | Trucker | Confirm the bill | *For 1st approval* |
@@ -292,11 +292,11 @@ Requirements that are deliberately deferred (second-trip upload screen, reminder
 | — | Upload / add by hand | Logistics (`upload trips`) | *Pending* (own-fleet trucks: *Confirmed*) |
 | *Pending* | Confirm | Trucker (`confirm trips`) | *Confirmed* |
 | *Pending* | Decline (with reason) | Trucker | *Declined* |
-| *Pending* | Ask for a new rate | Trucker | *Rate request* |
-| *Rate request* | Accept the requested rate / keep the rate | Logistics (`manage trips`) | *Pending* (rate updated when accepted) |
+| *Pending*, *Confirmed*, *Dispatched*, *Closed* (not yet billed) | Ask for another rate (a note) | Trucker | unchanged |
 | *Declined* | Reassign to another truck | Logistics | *Pending*, repriced |
-| *Pending*, *Rate request*, *Confirmed*, *Declined* | Cancel (with reason) | Logistics | *Cancelled* (stores stay on the trip) |
+| *Pending*, *Confirmed*, *Declined* | Cancel (with reason) | Logistics | *Cancelled* (stores stay on the trip) |
 | *Confirmed* | Dispatch (with signature) | Depot (`dispatch trips`) | *Dispatched* |
+| *Pending* | Dispatch without confirmation (signature and a tick box) | Depot (`dispatch trips`) | *Dispatched*, tagged *Not confirmed by trucker* |
 | *Dispatched* | Mark stops, close | Depot | *Closed* |
 | *Closed* | Weekly billing run | System | Trip carries a bill |
 
@@ -371,7 +371,7 @@ EXCEPTIONS
 | UC-09 | Approve a bill | Logistics, Manager | BIL-11 to BIL-16 |
 | UC-10 | Check, export and pay a bill | Finance | FIN-01 to FIN-10 |
 | UC-11 | Add a charge or adjustment | Logistics | CHG-01 to CHG-08 |
-| UC-12 | Report and resolve an incident | Trucker, Depot, Logistics | INC-01 to INC-10 |
+| UC-12 | File, approve, contest, validate, charge and resolve an incident | Depot, Depot Head, Trucker, Logistics, Manager | INC-01 to INC-17 |
 | UC-13 | Sign in as a driver and follow own trips | Driver | DRV-06 to DRV-17 |
 | UC-14 | Share a trip tracking link | Logistics, Depot | TRK-01 to TRK-07 |
 | UC-15 | Review pay of own-fleet crew | Logistics, Finance | INT-01 to INT-10 |
@@ -458,8 +458,8 @@ EXCEPTIONS
 | TRP-01 | The system shall list trips as cards with filters (status, plate or trucker, delivery dates, depot, trucker, *no rate*). A trucker shall see only their own company's trips. | M |
 | TRP-02 | The trip page shall show its stops in order, status, a plain-words hint of what happens next, the actions this person has, files, and (when enabled) a map. | M |
 | TRP-03 | A trucker shall be able to **confirm** one or many *Pending* trips (up to 500 at once); trips not *Pending* or of another company are left alone and counted in the message. | M |
-| TRP-04 | A trucker shall be able to **decline** a *Pending* or *Rate request* trip with a reason. Every decline shall be recorded in a decline log that a later reassignment does not erase. | M |
-| TRP-05 | A trucker shall be able to **ask for a new rate** (₱1 to ₱1,000,000, two decimals) with a reason on a *Pending* trip. | M |
+| TRP-04 | A trucker shall be able to **decline** a *Pending* trip with a reason. Every decline shall be recorded in a decline log that a later reassignment does not erase. | M |
+| TRP-05 | A trucker shall be able to **ask for a new rate** (₱1 to ₱1,000,000, two decimals) with a reason on a trip that is not billed yet. The request is a note on the trip: it shall not change the trip's status and the trucker can still confirm or decline it. Logistics shall be told, shall see the request on the bill, and shall answer it there (accept by saving the new rate, or keep the rate) while the bill is *Waiting for trucker* or *Returned*. | M |
 | TRP-06 | Logistics shall be able to **accept** the requested rate (the trip keeps it and the rate is locked) or **keep** the current rate; the trip returns to *Pending* and the trucker is told. | M |
 | TRP-07 | Logistics shall be able to **set a trip's rate** by hand; a typed rate is locked against repricing. This is refused once the trip is on a bill (the rate is then changed on the bill) and on own-fleet trucks (use pay). | M |
 | TRP-08 | Logistics shall be able to **reassign** a trip to another truck: it returns to *Pending* and is repriced (an Internal truck: *Confirmed* and priced from the salary matrix). | M |
@@ -483,6 +483,7 @@ EXCEPTIONS
 | ID | Requirement | Pri |
 |---|---|---|
 | DLV-01 | The Depot shall be able to **dispatch** a *Confirmed* trip by capturing the driver's signature on screen. The signature shall be a real PNG (verified by its bytes, at most 300,000 characters) and kept privately. | M |
+| DLV-12 | The Depot shall also be able to dispatch a trip that is still *Pending* (the trucker has not answered). It shall tick a box that says so, the trip shall carry the tag **Not confirmed by trucker** from then on (on the trip, in the trip list, and after it is closed), and the trucker's company shall be notified. The trucker shall still be able to confirm it (the status stays; who and when are kept, the tag goes, and Logistics and the depot are told). A trip that is *Declined* or *Cancelled* shall not be dispatched. | S |
 | DLV-02 | While a trip is *Dispatched*, the Depot shall mark each stop **Served** or **Backload** with optional remarks; partial saves are allowed. | M |
 | DLV-03 | **Closing** a trip shall require a result for every stop. A backload shall create a new waiting stop for the same store whose remark starts with *Backload:*. | M |
 | DLV-11 | A trip that has a driver shall not be closed until the driver has pressed *Start trip*, while that button is on in System Configuration (the Close button is disabled with the reason and the server refuses the close). With no driver named, or the button off, the rule does not apply. | M |
@@ -540,7 +541,7 @@ EXCEPTIONS
 | CHG-04 | A charge that would take the total below zero shall be refused. | M |
 | CHG-05 | Logistics shall be able to remove a charge in any status; the bill history keeps what was on the bill. | M |
 | CHG-06 | Logistics shall be able to record an **adjustment** (amount and remarks) beside the total; it changes nothing else (BR-07). | M |
-| CHG-07 | A charge made on an incident is first a **proposal** (INC-11): once approved and past the company's time to contest (INC-13) it shall go on the bill of the trip, or wait unattached until the trip is billed. Any way of taking a trip off a bill, releasing it, or copying it shall take, release or carry its incident charges with it. | M |
+| CHG-07 | A bill charge can be made only on a **validated** incident report (INC-11, INC-15), by the manager (`charge incidents`): it shall go on the bill of the trip, or wait unattached until the trip is billed. Any way of taking a trip off a bill, releasing it, or copying it shall take, release or carry its incident charges with it. | M |
 | CHG-08 | Charges changed on a bill that is already approved, invoiced, exported or paid shall not notify anyone or correct the invoice or BOS entry (to be confirmed with Finance, §9.2, T10). | S |
 
 ### 4.12 Statements and exports (STM)
@@ -571,23 +572,23 @@ EXCEPTIONS
 
 | ID | Requirement | Pri |
 |---|---|---|
-| INC-01 | A trucker (own company), the Depot or Logistics shall be able to **report** an incident on a *Confirmed*, *Dispatched* or *Closed* trip: type (accident, breakdown, delay, damaged, missing, other), time (not in the future), description (up to 2,000), optional store on the trip, optional location, and up to 5 photos (`jpg`, `png`, `webp`, 8 MB each). | M |
+| INC-01 | The **Depot** (and the Depot Head) shall be able to **file** an incident report on a *Confirmed*, *Dispatched* or *Closed* trip: type (accident, breakdown, delay, damaged, missing, other), time (not in the future), description (up to 2,000), optional store on the trip, optional location, and up to 5 photos (`jpg`, `png`, `webp`, 8 MB each). Logistics, the manager and a trucker shall not be able to file one. | M |
 | INC-02 | The report shall copy the trip's truck and company as they were, so a later reassignment does not show the old report to a new company. | M |
 | INC-03 | The trip shall be locked and its company re-checked while the report is written. | M |
-| INC-04 | A report shall tell the staff who hold `resolve incidents` (and the company, when staff report it). | M |
+| INC-04 | A filed report shall tell only the people who hold `approve incidents` (the depot head); the company and Logistics are told when it is approved. | M |
 | INC-05 | A report shall change nothing on the trip or its rate. | M |
 | INC-06 | Logistics (`resolve incidents`) shall be able to **resolve** an open incident with a note and **reopen** a resolved one. | M |
 | INC-07 | The incidents list shall show cards, newest first, 20 per page, with filters (status, type, search, dates, trucker). Without `view incidents` a person sees only their own company's. | M |
-| INC-08 | A person with `adjust bills` shall be able to **propose** or withdraw **charges** on an incident, and pick its GL account. | M |
-| INC-09 | An incident's charges and GL account shall be shown only to people who may see bills (or approve the charges), never to the Depot. A company shall see only the **approved** charges. | M |
+| INC-08 | A person with `charge incidents` (the manager) shall be able to add or withdraw **bill charges** on a **validated** incident report, and **must** enter them: a validated report stays on the manager's list until a charge is entered. Every charge shall be named after, and booked to, the one GL account picked in System Configuration → Billing; with none picked, no charge can be added. | M |
+| INC-09 | An incident's charges shall be shown only to people who may see bills (or charge incidents), never to the Depot. A company shall see an incident only after it is approved. | M |
 | INC-10 | Photos shall be private, named by the system and served only through the incident route after the company check. | M |
-| INC-11 | A charge on an incident shall be a **proposal**: on no bill and not seen by the company until someone with `approve incident charges` approves it. A report with no charges needs no approval. | M |
-| INC-12 | The person who proposed a charge shall **never** approve it or turn it down, nor decide a contest about it; the server shall refuse it under a row lock, whatever the screen shows. An approver shall approve or turn down the whole set proposed on an incident at once; turning down needs a reason, and a turned down charge shall never go on a bill. | M |
-| INC-13 | An approval shall tell the company and the proposer and open a **time to contest** (System Configuration → Billing, default 5 days, 0 to 30; 0 = none). No bill shall take the charge before it ends. | M |
-| INC-14 | The company (`contest incidents`, own company only) shall be able to **contest** the approved charges of a report **once**, with a reason (up to 1,000) and up to 5 photos, while an approved charge is not on a bill and is inside its time. Staff shall not contest for a company. | M |
-| INC-15 | While a contest is open no bill shall take the charges, however late it is. An approver who did not propose a charge shall **accept** the contest (the charges are turned down) or **deny** it (they go on at once), with a note; the decision is final and tells the company and the proposer. | M |
-| INC-16 | A charge shall go on a bill only when it is approved, past its time to contest and not contested. The weekly run shall take such charges for the trips it bills; a trip already on a bill shall get them within the hour (`incidents:apply-charges`) and straight after an approval with no wait or a denied contest. A deduction larger than the bill shall stay off. | M |
-| INC-17 | The approvers shall see *Charges to approve* and *Contests to decide*, and the company *Charges you can contest*, in the work queue and the floating stickers; each event shall notify the people concerned. Charges that existed before approval was introduced count as approved, with no wait. | M |
+| INC-11 | A filed report shall be **pending**: only staff see it, nobody can resolve, validate or charge it, until someone with `approve incidents` (the depot head) approves it or turns it down with a reason. A turned down report shall never be shown to the company. | M |
+| INC-12 | The person who filed a report shall **never** approve it, turn it down or validate it; the server shall refuse it under a row lock, whatever the screen shows. | M |
+| INC-13 | An approval shall tell the company (a trucker account), Logistics and the person who filed it, and open a **time to contest** (System Configuration → Billing, default 5 days, 0 to 30; 0 = none). | M |
+| INC-14 | The company (`contest incidents`, own company only) shall be able to **contest** an approved report **once**, with a reason (up to 1,000) and up to 5 photos, before the time ends and before Logistics validates it. Staff shall not contest for a company. | M |
+| INC-15 | **Logistics** (`validate incidents`) shall **validate** an approved report, weighing the depot's report and the company's contest, once the time to contest is over or the company contested: validating lets the report stand (an open contest is denied), withdrawing drops it (an open contest is accepted, its charges are dropped); a note is required to withdraw. Logistics shall be able to **attach files** (up to 10 photos or PDFs, 8 MB each) to an approved report, on their own or with the decision, which everyone who can see the report can open. The decision is final, tells the company and the person who filed it, and on a validation the manager. | M |
+| INC-16 | A charge shall go on a bill only when its report is approved and validated. The weekly run shall take such charges for the trips it bills; a trip already on a bill shall get them within the hour (`incidents:apply-charges`) and straight after a charge is added. A deduction larger than the bill shall stay off. | M |
+| INC-17 | The depot head shall see *Reports to approve*, Logistics *Reports to validate*, the manager *Reports to charge* and the company *Reports you can contest*, in the work queue and the floating stickers; each event shall notify the people concerned. | M |
 
 ### 4.15 Drivers and the driver pass (DRV)
 
@@ -610,7 +611,7 @@ EXCEPTIONS
 | DRV-14 | The driver's sign-in shall not be audited (the audit trail records signed-in users); the trucker's own actions on the pass shall be. | M |
 | DRV-15 | A trip shall belong to a driver through the trip's driver. It starts as the truck's usual driver (or comes from the pay form on own-fleet trucks). | M |
 | DRV-16 | Not built: drivers cannot report problems, add delivery photos or mark a store; there is no push or SMS; helpers cannot sign in (§9.4, T16). | — |
-| DRV-17 | A trucker (own company) or Logistics shall be able to name another driver of that company on a single outside trip that is *Pending*, *Rate requested*, *Confirmed* or *Dispatched*; the truck's usual driver shall not change. A helper or another company's driver shall be refused. | M |
+| DRV-17 | A trucker (own company) or Logistics shall be able to name another driver of that company on a single outside trip that is *Pending*, *Confirmed* or *Dispatched*; the truck's usual driver shall not change. A helper or another company's driver shall be refused. | M |
 
 ### 4.16 Tracking link (TRK)
 
@@ -653,7 +654,7 @@ EXCEPTIONS
 | NTF-02 | A **bell** with an unread badge and a Notifications page (20 per page, mark all read) shall show a person's own notifications; each has a title, body and a link that opens the page only if the person may. | M |
 | NTF-03 | The bell shall refresh about every second while the tab is visible, without losing the flash message of a form that has just been submitted. | M |
 | NTF-04 | Delivery shall be **queued**: the request pushes one job; a worker writes all recipients in one bulk insert, with 3 tries and backoff. A failure to queue shall never fail the change. | M |
-| NTF-05 | Events include: user registered (to watchers), role changed, password reset by staff, trip declined, trip rate requested, trip rate answered, trip cancelled, incident reported, incident resolved, incident charges proposed, approved or turned down, incident contested, incident contest decided, and a bill arriving in a status that waits for a party. A new event shall add a constant, a method and two texts (person and watcher). | M |
+| NTF-05 | Events include: user registered (to watchers), role changed, password reset by staff, trip declined, trip rate requested (to who adjusts bills), trip cancelled, incident filed (to the depot head), incident reported (to the company when approved), incident approved (to Logistics), incident approved or turned down (to who filed it), incident contested (to Logistics), incident validated or withdrawn, incident to charge (to the manager), incident resolved, and a bill arriving in a status that waits for a party. A new event shall add a constant, a method and two texts (person and watcher). | M |
 | NTF-06 | **Watchers** chosen in System Configuration shall receive a copy of every event except the ones they caused themselves; staff-only events go only to them. A person who is also a watcher shall get one notification, in their own words. | S |
 | NTF-07 | An optional **email copy** (off by default) shall send the same text by email to everyone who got the bell notification, branded with the app's name, colours and logo. The email job shall not be retried, so nobody is emailed twice. | S |
 | NTF-08 | A trucker shall be emailed only through a linked account (§9.4, T3). | S |
@@ -692,7 +693,7 @@ EXCEPTIONS
 |---|---|---|
 | SET-01 | System Configuration (`view settings` / `edit settings`) shall be one form with tabs; a refused save shall store nothing and show the errors above the save bar. | M |
 | SET-02 | **Branding:** app name (1 to 60 characters, plain text), logo (raster only: `jpeg`, `png`, `jpg`, `webp`, 2 MB; SVG and GIF refused), and colour theme chosen from a fixed list (default *Emerald*; light and quiet look; dark mode switch). | M |
-| SET-03 | **Billing:** run day (default Wednesday), first and last delivery day (default Thursday and Sunday), *Also bill older trips* (default on), and the *time to contest* incident charges (default 5 days). | M |
+| SET-03 | **Billing:** run day (default Wednesday), first and last delivery day (default Thursday and Sunday), *Also bill older trips* (default on), the *time to contest* an incident report (default 5 days) and the one *GL account for incident charges*. | M |
 | SET-04 | **Own fleet:** what happens after closing (summary / bill / show), pay period (weekly, biweekly, monthly) with its weekday, anchor date and month day. | M |
 | SET-05 | **Notifications:** the watchers and the email switch (off by default); the page shall warn when the mailer only logs. | M |
 | SET-06 | **Maps:** show maps, public tracking map, style address (HTTPS), starting view, live position switches (live, interval, audience, show on tracking link, retention days), *I arrived* button. | M |
@@ -1019,8 +1020,8 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | ID | Pri | Limitation |
 |---|---|---|
 | T13 | **P2** | Crew pay has no "paid" mark, so a trip's pay can change after its week was paid. |
-| T20 | **P3** | Incident contests: only the charges can be contested (a plain report has nothing to answer), one contest per incident, final, no appeal or comment thread. |
-| T19 | **P2** | Incident charges: nothing reminds an approver who does not decide; charges held at the billing run are not listed; removing a charge needs no approver. |
+| T20 | **P3** | Incident contests: one contest per incident, decided only by Logistics' validation, no appeal or comment thread. |
+| T19 | **P2** | Incident reports: nothing reminds the depot head, Logistics or the manager who do not act; charges held at the billing run are not listed. |
 | T11 | **P2** | An incident charge can be left unbilled (trip cancelled or given to another company; a deduction larger than the bill). |
 | T3 | **P2** | A trucker is emailed only through a linked account. |
 | T8 | **P2** | Phone photos can exceed PHP's upload limits; raise `upload_max_filesize`, `post_max_size` (and `client_max_body_size` on nginx). |
@@ -1095,9 +1096,11 @@ The five business roles are created by the seeder with the permissions below. An
 | `process bills` | | | | | ● |
 | `confirm bills` (own company) | ● | | | | |
 | `view incidents` (every company) | | ● | ● | ● | |
-| `report incidents` | ● | ● | ● | | |
+| `report incidents` (also the Depot Head role) | | | ● | | |
+| `validate incidents` | | ● | | | |
 | `resolve incidents` | | ● | | | |
-| `approve incident charges` | | ● | | ● | |
+| `charge incidents` | | | | ● | |
+| `approve incidents` (the Depot Head role only) | | | | | |
 | `contest incidents` (own company) | ● | | | | |
 | `view crew-pay` | | ● | | ● | ● |
 | `manage drivers` (own company) | ● | | | | |
@@ -1126,7 +1129,8 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `billing.run_day` | 3 (Wednesday) | Day of the weekly run |
 | `billing.from_day` / `billing.to_day` | 4 / 7 (Thursday / Sunday) | Delivery days billed |
 | `billing.include_older` | 1 | Also bill older unbilled closed trips |
-| `incidents.contest_days` | 5 | Days the company can contest approved incident charges; no bill takes them before |
+| `incidents.contest_days` | 5 | Days the company can contest an approved incident report |
+| `incidents.gl_account_id` | none | The one GL account every incident charge is booked to |
 | `trucker.company_mode` | switch | An account of several companies: work in one at a time (switch) or see all combined |
 | `internal.after_close` | summary | Own-fleet trip after closing: summary / bill / show |
 | `internal.pay_period` | weekly | weekly / biweekly / monthly |

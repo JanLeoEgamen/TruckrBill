@@ -13,7 +13,7 @@ class SalaryFinder
 {
     private array $lists = [];
 
-    // ['driver' => float, 'crew' => float] or null. $store: name, city, province, location.
+    // ['driver' => float, 'crew' => float, 'basis' => 'Salary matrix · Santa Rosa'] or null. $store: name, city, province, location.
     public function find(int $depotId, int $truckTypeId, object $store, string $date): ?array
     {
         $rows = $this->list($depotId, $truckTypeId)
@@ -24,7 +24,10 @@ class SalaryFinder
             $match = $key === '' ? null : $rows->first(fn (object $row) => self::key($row->destination) === $key);
 
             if ($match) {
-                return ['driver' => (float) $match->driver_pay, 'crew' => (float) $match->crew_pay];
+                return [
+                    'driver' => (float) $match->driver_pay, 'crew' => (float) $match->crew_pay,
+                    'basis' => RateFinder::words('Salary matrix', [$match->destination]),
+                ];
             }
         }
 

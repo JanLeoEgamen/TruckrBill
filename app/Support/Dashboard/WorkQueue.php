@@ -3,6 +3,7 @@
 namespace App\Support\Dashboard;
 
 use App\Models\Trip;
+use App\Models\Incident;
 use App\Models\User;
 use App\Support\BillFlow;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ class WorkQueue
     // permission => the trip statuses it acts on.
     private const TRIPS = [
         'confirm trips' => ['pending'],
-        'manage trips' => ['rate_requested', 'declined'],
+        'manage trips' => ['declined'],
         'dispatch trips' => ['confirmed', 'dispatched'],
     ];
 
@@ -54,6 +55,13 @@ class WorkQueue
             }
         }
 
+        // The trucker's requests for another rate, answered on the bill by whoever adjusts bills (and sees rates: the words quote a price).
+        if ($user->can('adjust bills') && $user->can('view rates')) {
+            $asked = Trip::whereRateAsked(DB::table('trips'))->count();
+
+            $asked > 0 && $lines[] = ['group' => 'Trips', 'status' => 'rate_asked', 'label' => 'Rate requests', 'count' => $asked, 'url' => route('trips.index', ['rate' => 'asked'])];
+        }
+
         if ($billStatuses) {
             $counts = self::counts('bills', array_keys($billStatuses), $billScope);
 
@@ -70,53 +78,50 @@ class WorkQueue
             }
         }
 
-        array_push($lines, ...self::incidentCharges($user));
+        array_push($lines, ...self::incidentApprovals($user));
 
         return $lines ? ['lines' => $lines] : null;
     }
 
-    // The incident charges this person has a turn in: ones to approve or whose contest is to decide (someone who proposed
-    // a charge is not asked to decide on it), and, for a company account, approved ones it can still contest.
-    private static function incidentCharges(User $user): array
+    // The incident reports this person has a turn in: the depot head's (to approve), Logistics' (to validate), a manager's
+    // (to charge) and, for a company account, the approved ones it can still contest. Whoever filed a report is not asked to
+    // approve or validate it.
+    private static function incidentApprovals(User $user): array
     {
         $lines = [];
         $url = fn (string $status) => route('incidents.index', ['status' => $status]);
         $line = fn (string $status, string $label, int $count) => ['group' => 'Incidents', 'status' => $status, 'label' => $label, 'count' => $count, 'url' => $url($status)];
+        $scope = \App\Support\CompanyScope::for($user, 'view incidents');
+        $incidents = fn () => DB::table('incidents')->when($scope !== null, fn ($q) => \App\Support\CompanyScope::apply($q, 'incidents.trucker_id', $scope));
+        $notMine = fn ($q) => $q->where(fn ($any) => $any->whereNull('incidents.reported_by')->orWhere('incidents.reported_by', '!=', $user->id));
 
-        if ($user->can('approve incident charges')) {
-            $scope = \App\Support\CompanyScope::for($user, 'view incidents');
-            $incidents = fn () => DB::table('incidents')->when($scope !== null, fn ($q) => \App\Support\CompanyScope::apply($q, 'incidents.trucker_id', $scope));
-            $minePresent = fn ($q, string $approval) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
-                ->where('bill_charges.approval', $approval)->where('bill_charges.user_id', $user->id);
+        if ($user->can('approve incidents')) {
+            $count = $notMine($incidents())->where('incidents.status', 'pending')->count();
+            $count > 0 && $lines[] = $line('pending', 'Reports to approve', $count);
+        }
 
-            $toApprove = $incidents()
-                ->whereExists(fn ($q) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')->where('bill_charges.approval', 'proposed'))
-                ->whereNotExists(fn ($q) => $minePresent($q, 'proposed'))
-                ->count();
+        if ($user->can('validate incidents')) {
+            $count = $notMine(Incident::toValidate($incidents()))->count();
+            $count > 0 && $lines[] = $line('to_validate', 'Reports to validate', $count);
+        }
 
-            $contested = $incidents()
-                ->whereExists(fn ($q) => $q->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id')->where('incident_contests.status', 'open'))
-                ->whereNotExists(fn ($q) => $minePresent($q, 'approved'))
-                ->count();
-
-            $toApprove > 0 && $lines[] = $line('to_approve', 'Charges to approve', $toApprove);
-            $contested > 0 && $lines[] = $line('contested', 'Contests to decide', $contested);
+        if ($user->can('charge incidents')) {
+            $count = $incidents()->whereIn('incidents.status', Incident::APPROVED)->whereNotNull('incidents.validated_at')->whereNull('incidents.charged_at')->count();
+            $count > 0 && $lines[] = $line('to_charge', 'Reports to charge', $count);
         }
 
         // A company account only: the one who holds the permission and belongs to a company.
         if ($user->can('contest incidents') && $user->trucker_id !== null) {
             $open = DB::table('incidents')->whereIn('incidents.trucker_id', \App\Support\CompanyScope::ids($user))
-                ->whereExists(fn ($q) => $q->from('bill_charges')->whereColumn('bill_charges.incident_id', 'incidents.id')
-                    ->where('bill_charges.approval', 'approved')->whereNull('bill_charges.bill_id')->where('bill_charges.apply_after', '>', now()))
+                ->whereIn('incidents.status', Incident::APPROVED)->whereNull('incidents.validated_at')->where('incidents.contest_until', '>', now())
                 ->whereNotExists(fn ($q) => $q->from('incident_contests')->whereColumn('incident_contests.incident_id', 'incidents.id'))
                 ->count();
 
-            $open > 0 && $lines[] = $line('contestable', 'Charges you can contest', $open);
+            $open > 0 && $lines[] = $line('contestable', 'Reports you can contest', $open);
         }
 
         return $lines;
     }
-
     private static function counts(string $table, array $statuses, int|array|null $truckerId): array
     {
         return DB::table($table)

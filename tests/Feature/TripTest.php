@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\Trip;
+use App\Support\ActionStickers;
+use App\Support\Dashboard\WorkQueue;
 use App\Support\RateFinder;
 use App\Support\ScheduleImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\MakesTruckingData;
 use Tests\TestCase;
 
@@ -35,6 +39,60 @@ class TripTest extends TestCase
         $this->assertNull($finder(['province' => 'Cebu', 'city' => 'Cebu City', 'location' => 'CEBU']));
         // Before the price started.
         $this->assertNull($finder(['province' => 'Cavite', 'city' => null, 'location' => null], '2025-01-01'));
+    }
+
+    public function test_a_rate_says_where_it_came_from(): void
+    {
+        $explain = fn (array $store) => (new RateFinder())->explain($this->depotId, $this->truckTypeId('L300'), (object) $store, '2026-12-04');
+
+        $this->assertSame(['amount' => 3850.0, 'basis' => 'City price · Taguig, Metro Manila'], array_intersect_key(
+            $explain(['province' => 'Metro Manila', 'city' => 'Taguig City', 'location' => 'MANILA']), ['amount' => 1, 'basis' => 1],
+        ));
+        $this->assertSame('Province price · Cavite', $explain(['province' => 'Cavite', 'city' => 'Imus', 'location' => 'CAVITE'])['basis']);
+        $this->assertStringStartsWith('Area lowest · ', $explain(['province' => 'Somewhere', 'city' => 'Else', 'location' => 'MANILA'])['basis']);
+        $this->assertNull($explain(['province' => 'Cebu', 'city' => 'Cebu City', 'location' => 'CEBU']));
+    }
+
+    // A trip with one stop at the Taguig store (the city price of the world made in setUp).
+    private function pricedTrip(): int
+    {
+        $trip = $this->trip(['rate' => null]);
+        DB::table('trip_stops')->insert([
+            'trip_id' => $trip, 'store_id' => DB::table('stores')->where('code', '100')->value('id'), 'depot_id' => $this->depotId,
+            'delivery_date' => '2026-12-04', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Trip::reprice($trip);
+
+        return $trip;
+    }
+
+    public function test_a_trip_keeps_the_basis_of_its_rate_and_a_typed_rate_says_so(): void
+    {
+        $trip = $this->pricedTrip();
+        $priced = DB::table('trips')->where('id', $trip)->first();
+
+        $this->assertSame(3850.0, (float) $priced->rate);
+        $this->assertSame('City price · Taguig, Metro Manila', $priced->rate_basis);
+        $this->assertSame($priced->rate_basis, DB::table('trip_stops')->where('trip_id', $trip)->value('rate_basis'));
+
+        $this->actingAs($this->superAdmin())->post(route('trips.rate', $trip), ['rate' => 9000])->assertSessionHasNoErrors();
+
+        $this->assertSame(Trip::BASIS_TYPED, DB::table('trips')->where('id', $trip)->value('rate_basis'));
+
+        // Repricing leaves a typed rate and its basis alone; the stop still says what the price list gives.
+        Trip::reprice($trip);
+
+        $this->assertSame(Trip::BASIS_TYPED, DB::table('trips')->where('id', $trip)->value('rate_basis'));
+        $this->assertSame('City price · Taguig, Metro Manila', DB::table('trip_stops')->where('trip_id', $trip)->value('rate_basis'));
+    }
+
+    public function test_the_trip_list_and_page_show_the_basis_of_the_rate(): void
+    {
+        $trip = $this->pricedTrip();
+        $user = $this->userWith('view trips', 'view rates');
+
+        $this->actingAs($user)->get(route('trips.index'))->assertOk()->assertSee('City price · Taguig, Metro Manila');
+        $this->actingAs($user)->get(route('trips.show', $trip))->assertOk()->assertSee('Basis: City price · Taguig, Metro Manila');
     }
 
     public function test_a_new_price_only_counts_from_its_start_date(): void
@@ -353,22 +411,65 @@ class TripTest extends TestCase
             DB::table('trip_declines')->get(['trip_id', 'trucker_id', 'reason'])->map(fn ($row) => (array) $row)->all());
     }
 
-    public function test_an_accepted_rate_request_changes_the_rate(): void
+    public function test_a_rate_request_is_a_note_that_does_not_stop_the_trip(): void
     {
         $tripId = $this->trip();
-        $staff = $this->userWith('view trips', 'confirm trips', 'manage trips');
+        $before = DB::table('trips')->value('rate');
+        $staff = $this->userWith('view trips', 'confirm trips', 'manage trips', 'view rates');
 
-        $this->actingAs($staff)->post(route('trips.ask-rate', $tripId), ['requested_rate' => 4200, 'reason' => 'Far']);
-        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Answer the rate request')->assertSee('data-action-bar', false);
-        $this->post(route('trips.answer-rate', $tripId), ['answer' => 'accept'])->assertSessionHasNoErrors();
+        $this->actingAs($staff)->post(route('trips.ask-rate', $tripId), ['requested_rate' => 4200, 'reason' => 'Far'])->assertSessionHasNoErrors();
 
-        $this->assertEquals(4200, DB::table('trips')->value('rate'));
+        // Still Pending, rate untouched, the request kept on the trip.
+        $trip = DB::table('trips')->first();
+        $this->assertSame('pending', $trip->status);
+        $this->assertEquals($before, $trip->rate);
+        $this->assertEquals(4200, $trip->requested_rate);
+        $this->assertSame('Far', $trip->rate_request_reason);
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('The trucker asks for')->assertSee('data-action-bar', false);
+
+        // The trucker confirms the trip as it is; the note stays for the bill.
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
+        $this->assertSame('confirmed', DB::table('trips')->value('status'));
+        $this->assertEquals(4200, DB::table('trips')->value('requested_rate'));
+
+        // It can be sent again, and there is no route that answers it on the trip any more.
+        $this->post(route('trips.ask-rate', $tripId), ['requested_rate' => 4300, 'reason' => 'Fuel'])->assertSessionHasNoErrors();
+        $this->assertEquals(4300, DB::table('trips')->value('requested_rate'));
+        $this->assertFalse(Route::has('trips.answer-rate'));
     }
 
+    public function test_unanswered_rate_requests_are_a_work_queue_line_and_a_filter_for_who_adjusts_bills(): void
+    {
+        $asked = $this->trip(['requested_rate' => 4200, 'rate_request_reason' => 'Far']);
+        $this->trip(['delivery_date' => '2026-12-05']);
+        $declined = $this->trip(['delivery_date' => '2026-12-06', 'status' => 'declined', 'requested_rate' => 4100]);
+        $logistics = $this->userWith('view trips', 'manage trips', 'adjust bills', 'view rates');
+
+        $line = fn ($user) => collect(WorkQueue::forUser($user)['lines'] ?? [])->firstWhere('status', 'rate_asked');
+
+        $this->assertSame(1, $line($logistics)['count']);
+        $this->assertSame(route('trips.index', ['rate' => 'asked']), $line($logistics)['url']);
+
+        // The sticker in the corner follows the same line.
+        $this->assertContains('Trips.rate_asked', collect(ActionStickers::forUser($logistics))->pluck('key')->all());
+
+        // The list narrows to the trip that asked, and the declined one is not in it.
+        $this->actingAs($logistics)->get(route('trips.index', ['rate' => 'asked']))->assertOk()
+            ->assertSee('href="' . route('trips.show', $asked) . '"', false)
+            ->assertDontSee('href="' . route('trips.show', $declined) . '"', false);
+
+        // Not asked of someone who cannot adjust a bill, nor of someone who may not see rates.
+        $this->assertNull($line($this->userWith('view trips', 'manage trips', 'view rates')));
+        $this->assertNull($line($this->userWith('view trips', 'manage trips', 'adjust bills')));
+
+        // Answered (the rate is set), and it is gone.
+        $this->post(route('trips.rate', $asked), ['rate' => 4200])->assertSessionHasNoErrors();
+        $this->assertNull($line($logistics));
+    }
     public function test_what_the_trucker_owes_floats_in_an_action_bar_with_its_dialogs_outside_it(): void
     {
         $tripId = $this->trip();
-        $staff = $this->userWith('view trips', 'confirm trips');
+        $staff = $this->userWith('view trips', 'confirm trips', 'view rates');
 
         $html = $this->actingAs($staff)->get(route('trips.show', $tripId))->assertOk()
             ->assertSee('Will you do this trip?')->getContent();
@@ -378,17 +479,22 @@ class TripTest extends TestCase
         $this->assertNotFalse($bar);
         $this->assertSame(1, substr_count($html, 'data-action-bar'));
         $this->assertGreaterThan($bar, strpos($html, 'data-overlay="decline"'));
-        $this->assertGreaterThan($bar, strpos($html, 'data-overlay="ask-rate"'));
+        // Asking for another rate is not an answer the bar owes: its button sits by the rate, above the bar, and its modal exists.
+        $this->assertNotFalse(strpos($html, 'data-overlay="ask-rate"'));
+        $this->assertLessThan($bar, strpos($html, "'open-modal', 'ask-rate'"));
 
-        // Once confirmed there is nothing left to ask.
+        // Once confirmed there is nothing left to ask of the trucker, but the rate can still be asked for until the trip is billed.
         $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
-        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('data-action-bar', false);
+        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('data-action-bar', false)->assertSee("'open-modal', 'ask-rate'", false);
+
+        DB::table('trips')->where('id', $tripId)->update(['bill_id' => null, 'status' => 'closed']);
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee("'open-modal', 'ask-rate'", false);
     }
 
     public function test_a_typed_rate_over_the_limit_is_refused(): void
     {
         $tripId = $this->trip();
-        $this->actingAs($this->userWith('view trips', 'confirm trips', 'manage trips'));
+        $this->actingAs($this->userWith('view trips', 'confirm trips', 'manage trips', 'view rates'));
         $before = DB::table('trips')->value('rate');
 
         foreach ([3600000, 0, 100.555] as $rate) {
@@ -429,6 +535,124 @@ class TripTest extends TestCase
         DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
         $this->actingAs($this->userWith('view trips', 'dispatch trips'))->get(route('trips.show', $tripId))
             ->assertOk()->assertDontSee('data-dispatch-jump', false);
+    }
+
+    private const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+    private function withOneStop(int $tripId): void
+    {
+        DB::table('trip_stops')->insert([
+            'trip_id' => $tripId, 'store_id' => DB::table('stores')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]);
+    }
+
+    public function test_the_depot_can_dispatch_a_pending_trip_and_it_is_tagged(): void
+    {
+        Storage::fake('local');
+        $tripId = $this->trip(['status' => 'pending']);
+        $this->withOneStop($tripId);
+        $depot = $this->userWith('view trips', 'dispatch trips');
+        $account = $this->userWith('view trips', 'confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+
+        // The page offers it, with the warning and the box that has to be ticked.
+        $this->actingAs($depot)->get(route('trips.show', $tripId))
+            ->assertOk()->assertSee('data-dispatch-card', false)->assertSee('name="without_confirmation"', false)->assertSee('Dispatch it without the trucker');
+
+        // Without the tick nothing moves, and the signature is not kept.
+        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG])->assertSessionHasErrors('trip');
+        $this->assertSame('pending', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame([], Storage::disk('local')->allFiles('signatures'));
+
+        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertSessionHasNoErrors();
+
+        $trip = DB::table('trips')->where('id', $tripId)->first();
+        $this->assertSame('dispatched', $trip->status);
+        $this->assertTrue((bool) $trip->dispatched_unconfirmed);
+        $this->assertNull($trip->confirmed_at);
+
+        // The tag shows on the trip and in the list, and the company is told (the queue runs inline in tests).
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Not confirmed by trucker');
+        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker');
+        $this->assertTrue(DB::table('user_notifications')->where('user_id', $account->id)->where('type', 'trip_dispatched_unconfirmed')->exists());
+    }
+
+    public function test_the_trucker_can_still_confirm_a_trip_that_was_dispatched_without_it(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched', 'dispatched_unconfirmed' => true]);
+        $account = $this->userWith('view trips', 'confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+        $staff = $this->userWith('view trips', 'manage trips');
+
+        // The trucker is asked, on the trip and in the list; the truck is already out, so there is no decline or new rate.
+        $this->actingAs($account)->get(route('trips.show', $tripId))
+            ->assertOk()->assertSee('Not confirmed by trucker')->assertSee('Confirm trip')->assertDontSee('Decline this trip');
+        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker');
+
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasNoErrors();
+
+        // The status stays (it is on the road); who and when are kept, the tag goes and the flag stays as history.
+        $trip = DB::table('trips')->where('id', $tripId)->first();
+        $this->assertSame('dispatched', $trip->status);
+        $this->assertNotNull($trip->confirmed_at);
+        $this->assertSame($account->id, (int) $trip->confirmed_by);
+        $this->assertTrue((bool) $trip->dispatched_unconfirmed);
+        $this->get(route('trips.show', $tripId))->assertOk()->assertDontSee('Not confirmed by trucker')->assertSee('confirmed');
+        $this->assertTrue(DB::table('user_notifications')->where('user_id', $staff->id)->where('type', 'trip_confirmed_late')->exists());
+
+        // A second press changes nothing: it is not waiting for the trucker any more.
+        $this->post(route('trips.confirm', $tripId))->assertSessionHasErrors('trip');
+    }
+
+    public function test_a_trip_that_was_dispatched_the_usual_way_cannot_be_confirmed_again(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched', 'confirmed_at' => now(), 'dispatched_unconfirmed' => false]);
+        $account = $this->userWith('view trips', 'confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+
+        $this->actingAs($account)->post(route('trips.confirm', $tripId))->assertSessionHasErrors('trip');
+        $this->assertNull(DB::table('trips')->where('id', $tripId)->value('confirmed_by'));
+    }
+
+    public function test_a_confirmed_trip_dispatched_the_usual_way_has_no_tag(): void
+    {
+        Storage::fake('local');
+        $tripId = $this->trip(['status' => 'confirmed']);
+        $this->withOneStop($tripId);
+
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'))
+            ->post(route('trips.dispatch', $tripId), ['signature' => self::PNG])->assertSessionHasNoErrors();
+
+        $this->assertFalse((bool) DB::table('trips')->where('id', $tripId)->value('dispatched_unconfirmed'));
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $tripId))->assertOk()->assertDontSee('Not confirmed by trucker');
+    }
+
+    public function test_only_a_pending_or_confirmed_trip_can_be_dispatched(): void
+    {
+        Storage::fake('local');
+        $depot = $this->userWith('view trips', 'dispatch trips');
+
+        foreach (['declined', 'cancelled'] as $status) {
+            $tripId = $this->trip(['status' => $status]);
+            $this->withOneStop($tripId);
+
+            $this->actingAs($depot)->post(route('trips.dispatch', $tripId), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertSessionHasErrors('trip');
+            $this->assertSame($status, DB::table('trips')->where('id', $tripId)->value('status'));
+        }
+
+        // Without a stop there is nothing to send out.
+        $empty = $this->trip(['status' => 'pending', 'truck_id' => $this->truckId]);
+        $this->actingAs($depot)->post(route('trips.dispatch', $empty), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertSessionHasErrors('trip');
+    }
+
+    public function test_dispatching_an_unconfirmed_trip_needs_the_dispatch_permission(): void
+    {
+        $tripId = $this->trip(['status' => 'pending']);
+        $this->withOneStop($tripId);
+
+        $this->actingAs($this->userWith('view trips', 'manage trips', 'confirm trips'))
+            ->post(route('trips.dispatch', $tripId), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertForbidden();
+        $this->actingAs($this->userWith('view trips'))->get(route('trips.show', $tripId))->assertOk()->assertDontSee('data-dispatch-card', false);
     }
 
     public function test_answers_can_be_saved_in_part_and_closing_saves_them_in_one_press(): void
@@ -731,7 +955,7 @@ class TripTest extends TestCase
         $tripId = $this->trip();
         $this->actingAs($this->userWith('view trips'));
 
-        foreach (['confirm', 'driver', 'decline', 'ask-rate', 'answer-rate', 'rate', 'reassign', 'cancel', 'stops.store', 'dispatch', 'results', 'close'] as $action) {
+        foreach (['confirm', 'driver', 'decline', 'ask-rate', 'rate', 'reassign', 'cancel', 'stops.store', 'dispatch', 'results', 'close'] as $action) {
             $this->post(route('trips.' . $action, $tripId))->assertForbidden();
         }
 

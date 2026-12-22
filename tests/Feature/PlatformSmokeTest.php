@@ -23,6 +23,7 @@ class PlatformSmokeTest extends TestCase
         '/roles' => 'view roles',
         '/settings' => 'view settings',
         '/audit-logs' => 'view audit-logs',
+        '/announcements' => 'send announcements',
     ];
 
     // Pages every signed-in person may open (no permission).
@@ -89,7 +90,7 @@ class PlatformSmokeTest extends TestCase
         $html = $this->actingAs($this->superAdmin())->get('/dashboard')->assertOk()->getContent();
 
         // No link to a feature this platform does not have.
-        foreach (['/menu', '/orders', '/payments', '/dishes', '/analytics', '/companies', '/announcements'] as $gone) {
+        foreach (['/menu', '/orders', '/payments', '/dishes', '/analytics', '/companies'] as $gone) {
             $this->assertStringNotContainsString('href="' . url($gone) . '"', $html, $gone);
         }
 

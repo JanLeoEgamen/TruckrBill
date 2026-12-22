@@ -51,7 +51,7 @@ return [
         'title' => 'Trips',
         'steps' => [
             ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
-            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it, decline it or ask for a new rate.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it or decline it. If you want another rate, ask for it: the trip goes on and Logistics answers when it is billed.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
             ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
             ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
             ['Add just one trip', 'Add trip is for a single truck on a single day: pick the date, depot and truck, then type the store codes.', 'Add trip', ['form', 'Add trip', null, ['Truck|ABC 1234', 'Stores|10000675'], 'Trip added'], 'upload trips'],
@@ -71,7 +71,7 @@ return [
         'title' => 'Trip',
         'steps' => [
             ['See whose turn it is', 'The box at the top says what happens next, and who has to do it.', 'All trips', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
-            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why, or ask for a new rate.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why. You can also ask for another rate: it does not stop the trip, and Logistics answers it when the trip is billed.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
             ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
             ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
             ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
@@ -95,7 +95,7 @@ return [
         'title' => 'Incidents',
         'steps' => [
             ['Find an incident', 'Press Open to see what still needs an answer. Search by plate or trucker, or press Filters to pick a type and dates.', 'Filters', ['list', 'Plate or trucker', 'top', ['Truck breakdown|Open', 'Delay|Resolved'], null]],
-            ['Report a new one', 'Open the trip it happened on and press Report an incident. Add photos if you have them.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
+            ['File a report', 'Open the trip it happened on and press Report an incident. Add photos if you have them. The depot head approves it before the company is told.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
         ],
     ],
 
@@ -103,11 +103,19 @@ return [
         'title' => 'Incident',
         'steps' => [
             ['Read what happened', 'The top says which truck, when and where. Press a photo to see it large.', 'All incidents', ['card', 'Truck breakdown', 'Open', ['Reported by|Juan Cruz'], null]],
-            ['Propose a charge', 'Under Bill charges, Add charge proposes a cost or a deduction because of this incident. It is only a proposal: it goes on no bill until someone else approves it and the company has had its time to contest it.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Towing', 'Amount|₱1,500.00'], 'Proposed'], 'adjust bills'],
-            ['Approve the charges', 'When someone else proposed charges, press Approve charges (or Turn down, with a reason). The company is told and can contest them for a few days; then they go on the bill of the trip.', 'Approve charges', ['card', 'Bill charges', 'To approve', ['Towing|+₱1,500.00'], 'Approved'], 'approve incident charges'],
-            ['Decide a contest', 'If the company contests, no bill takes the charges. Read why, then press Accept the contest (the charges are dropped) or Deny the contest (they go on). The decision is final.', 'Accept the contest', ['form', 'Accept the contest', null, ['Your note|Photos show the damage was there'], 'Decided'], 'approve incident charges'],
-            ['Contest the charges', 'When charges are approved against your company, press Contest the charges and say why. Photos help. You can do this once, until the date shown, and no bill takes them meanwhile.', 'Contest the charges', ['form', 'Contest the charges', null, ['Why do you contest it?|The goods were already damaged'], 'Contest sent'], 'contest incidents'],
+            ['Approve the report', 'A report you did not file waits for you under Approval: press Approve report (or Turn down, with a reason). Approving tells the company, which can then contest it for a few days. A turned down report is never shown to the company.', 'Approve report', ['card', 'Approval', 'Awaiting approval', ['Your approval is needed.|Approve report'], 'Approved'], 'approve incidents'],
+            ['Validate the report', 'Once the company has had its time to contest (or has contested), Logistics weighs the depot\'s report and the contest. Press Validate report to let it stand (a contest is denied) or Withdraw report, with a reason, to drop it (a contest is accepted). Attach files (photos or PDFs) to back up the decision. Not the person who filed it. It is final.', 'Validate report', ['form', 'Validate report', null, ['Your note (optional)|Photos and the depot agree'], 'Validated'], 'validate incidents'],
+            ['Add a bill charge', 'A manager adds the charges of a validated report: Add charge puts a cost or a deduction on the trip, named after the GL account of System Configuration. Every validated report needs its charge before it leaves your list. The charge goes on the bill of the trip.', 'Add charge', ['form', 'Add charge', null, ['Amount|₱1,500.00'], 'Added'], 'charge incidents'],
+            ['Contest the report', 'When a report is approved against your company, press Contest the report and say why. Photos help. You can do this once, until the date shown, and no bill takes its charges meanwhile. Logistics decides.', 'Contest the report', ['form', 'Contest the report', null, ['Why do you contest it?|The goods were already damaged'], 'Contest sent'], 'contest incidents'],
             ['Close it off', 'When it is dealt with, press Mark as resolved and write what was done. The trucker is told.', 'Mark as resolved', ['form', 'Mark as resolved', null, ['What was done?|Another truck was sent'], 'Resolved'], 'resolve incidents'],
+        ],
+    ],
+
+    'announcements.index' => [
+        'title' => 'Announcements',
+        'steps' => [
+            ['Tell people something', 'Write a title and a message, pick everyone or some roles (the Trucker role reaches every trucking company), then send now or later.', 'New announcement', ['form', 'New announcement', null, ['Title|Holiday cut-off'], 'Sent']],
+            ['Change your mind', 'One that was not sent yet can be cancelled.', 'Cancel', ['list', 'Announcements', 'row', ['Holiday|Scheduled'], null]],
         ],
     ],
 

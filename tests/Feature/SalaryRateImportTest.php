@@ -51,19 +51,19 @@ class SalaryRateImportTest extends TestCase
 
     private function send(UploadedFile $file, bool $preview = false)
     {
-        return $this->actingAs($this->userWith('edit masterlists'))
+        return $this->actingAs($this->userWith('edit masterlists', 'view rates'))
             ->post(route('salary-rates.import'), ['file' => $file, 'preview' => $preview ? '1' : '0'], ['Accept' => 'application/json']);
     }
 
     public function test_only_someone_who_may_edit_the_master_data_can_import(): void
     {
-        $this->actingAs($this->userWith('view masterlists'));
+        $this->actingAs($this->userWith('view masterlists', 'view rates'));
 
         $this->get(route('salary-rates.import.template'))->assertForbidden();
         $this->post(route('salary-rates.import'), ['file' => $this->file([])])->assertForbidden();
         $this->get(route('salary-rates.index'))->assertOk()->assertDontSee('id="import-records"', false);
 
-        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'))
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists', 'view rates'))
             ->get(route('salary-rates.index'))->assertOk()->assertSee('id="import-records"', false)->assertSee('Import salary rates');
     }
 
@@ -109,7 +109,7 @@ class SalaryRateImportTest extends TestCase
         $this->salary();
         $this->salary(['destination' => 'Plaridel', 'driver_pay' => 250.5, 'crew_pay' => 0]);
 
-        $response = $this->actingAs($this->userWith('edit masterlists'))->get(route('salary-rates.import.template', ['current' => 1]))
+        $response = $this->actingAs($this->userWith('edit masterlists', 'view rates'))->get(route('salary-rates.import.template', ['current' => 1]))
             ->assertOk()->assertDownload('salary-rates.xlsx');
 
         $path = tempnam(sys_get_temp_dir(), 'salary');

@@ -20,6 +20,7 @@ class Navigation
         'bills.index' => 'The weekly bill of each trucker, from confirmation to payment.',
         'crew-pay.index' => 'What the drivers and crew of our own trucks are paid.',
         'incidents.index' => 'Problems reported on a trip, and what was done about them.',
+        'announcements.index' => 'Messages to everyone or to chosen roles, now or later.',
         'roles.index' => 'What each role may see and do.',
         'users.index' => 'The people who sign in, their roles and invitations.',
         'settings.index' => 'Branding, billing days, notifications and the public pages.',
@@ -54,7 +55,8 @@ class Navigation
         $masterData = [];
 
         foreach (config('masterlists.types') as $slug => $list) {
-            $masterData[] = ['route' => $slug . '.index', 'active' => $slug . '.*', 'permission' => 'view masterlists', 'icon' => $slug, 'label' => __($list['title']), 'short' => __($list['title'])];
+            // A list of prices needs "view rates" as well (`requires`): the depot may open the other lists, not these.
+            $masterData[] = ['route' => $slug . '.index', 'active' => $slug . '.*', 'permission' => 'view masterlists', 'requires' => ($list['priced'] ?? false) ? 'view rates' : null, 'icon' => $slug, 'label' => __($list['title']), 'short' => __($list['title'])];
         }
 
         $groups = [
@@ -66,8 +68,9 @@ class Navigation
                 ['route' => 'schedule.create', 'active' => 'schedule.*', 'permission' => 'upload trips', 'icon' => 'upload', 'label' => __('Upload Schedule'), 'short' => __('Upload')],
                 ['route' => 'bills.index', 'active' => 'bills.*', 'permission' => ['view bills', 'confirm bills'], 'icon' => 'bills', 'label' => __('Bills'), 'short' => __('Bills')],
                 ['route' => 'crew-pay.index', 'active' => 'crew-pay.*', 'permission' => 'view crew-pay', 'icon' => 'crew-pay', 'label' => __('Crew Pay'), 'short' => __('Pay')],
-                ['route' => 'incidents.index', 'active' => 'incidents.*', 'permission' => ['view incidents', 'report incidents', 'resolve incidents'], 'icon' => 'incidents', 'label' => __('Incidents'), 'short' => __('Issues')],
+                ['route' => 'incidents.index', 'active' => 'incidents.*', 'permission' => ['view incidents', 'report incidents', 'approve incidents', 'contest incidents', 'validate incidents', 'resolve incidents', 'charge incidents'], 'icon' => 'incidents', 'label' => __('Incidents'), 'short' => __('Issues')],
                 ['route' => 'my-drivers.index', 'active' => 'my-drivers.*', 'permission' => 'manage drivers', 'company' => true, 'icon' => 'drivers', 'label' => __('My Drivers'), 'short' => __('Drivers')],
+                ['route' => 'announcements.index', 'active' => 'announcements.*', 'permission' => 'send announcements', 'icon' => 'announcements', 'label' => __('Announcements'), 'short' => __('News')],
             ]],
             ['key' => 'master-data', 'label' => __('Master Data'), 'icon' => 'masterlists', 'links' => $masterData],
             ['key' => 'access', 'label' => __('Access'), 'icon' => 'access', 'links' => [
@@ -107,6 +110,7 @@ class Navigation
 
         foreach ($groups as &$group) {
             $group['links'] = array_values(array_filter($group['links'], fn (array $link) => ($link['permission'] === null || $user->canAny((array) $link['permission']))
+                && (empty($link['requires']) || $user->can($link['requires']))
                 && (empty($link['company']) || $user->trucker_id)));
         }
 

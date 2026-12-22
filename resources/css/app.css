@@ -1229,7 +1229,6 @@ span[data-status='for_release'] {
     --status-dot: #3b82f6;
 }
 
-span[data-status='rate_requested'],
 span[data-status='waiting_trucker'],
 span[data-status='for_logistics'],
 span[data-status='for_manager'],
@@ -1408,10 +1407,9 @@ html.dark .pin-welcome-text {
     100% { opacity: 1; transform: translateY(0); }
 }
 
-/* Incident charges: proposed and contested wait for a decision. */
+/* Incident reports: awaiting approval and contested wait for a decision; a withdrawn one is over. */
 span[data-status='pending'],
 span[data-status='open'],
-span[data-status='proposed'],
 span[data-status='contested'],
 span[data-status='scheduled'] {
     --status-dot: #c9962b;
@@ -1424,7 +1422,8 @@ span[data-status='cancelled'] {
     --status-dot: #c0504d;
 }
 
-span[data-status='ended'] {
+span[data-status='ended'],
+span[data-status='withdrawn'] {
     --status-dot: #9a9793;
 }
 
