@@ -105,6 +105,8 @@ return [
         'trips.stops.documents.destroy' => 'Removed a file from a stop',
         'stops.assign' => 'Put a waiting stop on a trip',
         'stops.assign-many' => 'Put several waiting stops on a trip',
+        'stops.dispose' => 'Send waiting stops to Transpotify or back to the farm',
+        'stops.undispose' => 'Put sent-away stops back in the waiting list',
         'trips.dispatch' => 'Dispatched a truck',
         'trips.results' => 'Saved delivery results',
         'trips.close' => 'Closed a trip',

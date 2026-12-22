@@ -791,6 +791,122 @@ class TripTest extends TestCase
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$other]])->assertSessionHasErrors('trip');
     }
 
+    public function test_waiting_stops_go_to_transpotify_or_back_to_the_farm_and_leave_the_list(): void
+    {
+        $tripId = $this->trip(['rate' => null]);
+        [$taguig, $tagaytay] = DB::table('stores')->orderBy('code')->pluck('id')->all();
+        $farm = (int) DB::table('depots')->insertGetId(['name' => 'Farm depot']);
+        $waiting = fn (int $storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => null, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-01',
+        ]);
+        [$first, $second] = [$waiting($taguig), $waiting($tagaytay)];
+        $user = $this->userWith('view trips', 'manage trips');
+        $this->actingAs($user);
+
+        // Transpotify: no depot is kept, the note is trimmed.
+        $this->post(route('stops.dispose'), ['stops' => [$first], 'how' => 'transpotify', 'depot_id' => $farm, 'note' => '  Booking 55  '])
+            ->assertSessionHas('success', '1 stop sent to Transpotify.');
+        $row = DB::table('trip_stops')->where('id', $first)->first();
+        $this->assertSame('transpotify', $row->disposition);
+        $this->assertNull($row->disposition_depot_id);
+        $this->assertSame('Booking 55', $row->disposition_note);
+        $this->assertSame($user->id, (int) $row->disposed_by);
+
+        // It left the waiting list and cannot be put on a trip, but is on record under Sent away.
+        $this->get(route('trips.unassigned'))->assertOk()->assertDontSee('Taguig Store')->assertSee('Tagaytay Store');
+        $this->assertSame(1, Trip::unassignedByDepot()->sum('total'));
+        $this->assertSame([$second], Trip::unassignedStops()->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame(0, Trip::assignStops(Trip::find($tripId), [$first]));
+        $this->get(route('trips.unassigned', ['view' => 'sent']))->assertOk()
+            ->assertSee('Sent to Transpotify')->assertSee('Booking 55')->assertSee('Put back');
+
+        // Back to the farm needs a depot that exists; it is kept for that choice only.
+        $this->post(route('stops.dispose'), ['stops' => [$second], 'how' => 'returned'])->assertSessionHasErrors('depot_id');
+        $this->post(route('stops.dispose'), ['stops' => [$second], 'how' => 'returned', 'depot_id' => 99999])->assertSessionHasErrors('depot_id');
+        $this->post(route('stops.dispose'), ['stops' => [$second], 'how' => 'elsewhere'])->assertSessionHasErrors('how');
+        $this->post(route('stops.dispose'), ['stops' => [$second], 'how' => 'returned', 'depot_id' => $farm])
+            ->assertSessionHas('success', '1 stop returned to the farm.');
+        $this->assertSame($farm, (int) DB::table('trip_stops')->where('id', $second)->value('disposition_depot_id'));
+        $this->get(route('trips.unassigned', ['view' => 'sent']))->assertSee('Returned to farm → Farm depot', false);
+
+        // One already sent away is left alone and refused; nothing ticked is refused.
+        $this->post(route('stops.dispose'), ['stops' => [$first], 'how' => 'transpotify'])->assertSessionHasErrors('stops');
+        $this->post(route('stops.dispose'), ['how' => 'transpotify'])->assertSessionHasErrors('stops');
+
+        // A stop on a trip is not waiting: it cannot be sent away.
+        $onTrip = DB::table('trip_stops')->insertGetId(['trip_id' => $tripId, 'store_id' => $taguig, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-01']);
+        $this->post(route('stops.dispose'), ['stops' => [$onTrip], 'how' => 'transpotify'])->assertSessionHasErrors('stops');
+
+        // Put back: waiting again, with no trace of where it went.
+        $this->post(route('stops.undispose'), ['stops' => [$first, $second]])->assertSessionHas('success', '2 stops are waiting for a truck again.');
+        $this->assertNull(DB::table('trip_stops')->where('id', $second)->value('disposition'));
+        $this->assertNull(DB::table('trip_stops')->where('id', $second)->value('disposition_depot_id'));
+        $this->assertSame(2, Trip::unassignedByDepot()->sum('total'));
+        $this->post(route('stops.undispose'), ['stops' => [$first]])->assertSessionHasErrors('stops');
+    }
+
+    public function test_the_stores_of_a_trip_backloaded_whole_wait_together_under_that_trip(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched']);
+        $stops = DB::table('stores')->orderBy('code')->limit(2)->pluck('id')->map(fn ($storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'manage trips', 'dispatch trips'));
+
+        $this->post(route('trips.close', $tripId), ['results' => array_fill_keys($stops, 'backload')])->assertSessionHasNoErrors();
+
+        // Each waiting copy remembers the trip it came back from.
+        $this->assertSame([$tripId, $tripId], DB::table('trip_stops')->whereNull('trip_id')->pluck('backload_of_trip_id')->map(fn ($id) => (int) $id)->all());
+
+        // With no open trip at the depot the header offers only Send all elsewhere; with one it can assign all of them.
+        $this->get(route('trips.unassigned'))->assertOk()->assertSee('Whole trip backloaded')->assertSee('Send all elsewhere')->assertDontSee('Assign all');
+        $this->trip();
+        $page = $this->get(route('trips.unassigned'))->assertOk()->assertSee('Assign all');
+        $blocks = $page->viewData('blocks');
+        $this->assertCount(1, $blocks);
+        $this->assertSame($tripId, (int) $blocks->first()->trip->id);
+        $this->assertCount(2, $blocks->first()->stops);
+
+        // Sent away is a record: no groups there.
+        $this->assertCount(0, $this->get(route('trips.unassigned', ['view' => 'sent']))->assertOk()->viewData('blocks'));
+    }
+
+    public function test_a_trip_backloaded_only_in_part_does_not_group_its_stores(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched']);
+        [$served, $back] = DB::table('stores')->orderBy('code')->limit(2)->pluck('id')->map(fn ($storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'manage trips', 'dispatch trips'));
+        $this->proofFor($served);
+
+        $this->post(route('trips.close', $tripId), ['results' => [$served => 'served', $back => 'backload']])->assertSessionHasNoErrors();
+
+        $page = $this->get(route('trips.unassigned'))->assertOk()->assertDontSee('Whole trip backloaded');
+        $this->assertCount(1, $page->viewData('blocks'));
+        $this->assertNull($page->viewData('blocks')->first()->trip);
+    }
+
+    public function test_the_waiting_stops_button_shows_how_many_stops_wait(): void
+    {
+        $this->trip();
+        $store = DB::table('stores')->value('id');
+        $stop = fn (array $extra = []) => DB::table('trip_stops')->insertGetId($extra + [
+            'trip_id' => null, 'store_id' => $store, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-01',
+        ]);
+        $this->actingAs($this->userWith('view trips', 'manage trips'));
+
+        // Nothing waits: no number.
+        $this->assertSame(0, $this->get(route('trips.index'))->assertOk()->viewData('waitingStops'));
+
+        // Two wait; one sent to Transpotify is not counted.
+        $stop();
+        $stop();
+        $stop(['disposition' => 'transpotify']);
+        $this->assertSame(2, $this->get(route('trips.index'))->assertOk()->viewData('waitingStops'));
+        $this->assertSame(2, Trip::unassignedCount());
+    }
+
     public function test_a_store_the_trip_already_has_stays_waiting(): void
     {
         $tripId = $this->trip(['rate' => null]);
@@ -992,6 +1108,8 @@ class TripTest extends TestCase
         $this->delete(route('trips.stops.destroy', [$tripId, 1]))->assertForbidden();
         $this->post(route('stops.assign', 1))->assertForbidden();
         $this->post(route('stops.assign-many'))->assertForbidden();
+        $this->post(route('stops.dispose'))->assertForbidden();
+        $this->post(route('stops.undispose'))->assertForbidden();
         $this->get(route('trips.unassigned'))->assertForbidden();
         $this->get(route('schedule.create'))->assertForbidden();
         $this->get(route('schedule.template'))->assertForbidden();

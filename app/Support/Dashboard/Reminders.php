@@ -34,7 +34,7 @@ class Reminders
                 $lines[] = ['text' => trans_choice(':count trip has no rate, so it cannot be billed.|:count trips have no rate, so they cannot be billed.', $noRate), 'url' => route('trips.index', ['rate' => 'none'])];
             }
 
-            $waiting = DB::table('trip_stops')->whereNull('trip_id')->count();
+            $waiting = DB::table('trip_stops')->whereNull('trip_id')->whereNull('disposition')->count();
 
             if ($waiting) {
                 $lines[] = ['text' => trans_choice(':count store is waiting for a truck.|:count stores are waiting for a truck.', $waiting), 'url' => route('trips.unassigned')];

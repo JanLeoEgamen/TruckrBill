@@ -37,7 +37,7 @@ class TripController extends Controller implements HasMiddleware
             new Middleware('permission:view trips|confirm trips', only: ['index', 'show', 'signature', 'position']),
             new Middleware('permission:confirm trips', only: ['confirm', 'confirmMany', 'decline', 'askRate']),
             new Middleware('permission:confirm trips|manage trips', only: ['driver']),
-            new Middleware('permission:manage trips', only: ['rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany']),
+            new Middleware('permission:manage trips', only: ['rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany', 'dispose', 'undispose']),
             // Changing what a trip is paid takes seeing it: the depot has "manage trips" but not "view rates".
             new Middleware('permission:view rates', only: ['rate']),
             new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
@@ -90,6 +90,8 @@ class TripController extends Controller implements HasMiddleware
         return view('trips.index', [
             'trips' => $trips,
             'counts' => $counts,
+            // The button to the waiting stops is only drawn for `manage trips`, so only they pay for the query.
+            'waitingStops' => $request->user()->can('manage trips') ? Trip::unassignedCount() : 0,
             'canPick' => $canPick,
             // Pending trips "Select all" ticks beyond this page. Asked only when there are some.
             'elsewhere' => $canPick && ($counts['pending'] ?? 0) > count($shown) ? Trip::otherPending($scope, $filters, $shown) : collect(),
@@ -423,17 +425,20 @@ class TripController extends Controller implements HasMiddleware
         $search = $this->queryText($request, 'search');
         $kind = $this->queryText($request, 'kind');
         $kind = isset(Trip::WAITING[$kind]) ? $kind : null;
-        $stops = Trip::unassignedStops($depot, $search, $kind);
-        $maps = Setting::maps();
+        $handled = $request->query('view') === 'sent';
+        $stops = Trip::unassignedStops($depot, $search, $kind, $handled);
 
         return view('trips.unassigned', [
             'stops' => $stops,
-            // The map of what is listed (picked fields: MapPins::forWaiting); none at all when maps are off.
-            'maps' => $maps,
-            'mapPins' => $maps['enabled'] ? MapPins::forWaiting($stops) : null,
+            // The stores of a trip that was backloaded whole come together (not in "Sent away", which is a record).
+            'blocks' => $handled ? collect() : Trip::waitingBlocks($stops),
             'depot' => $depot,
             'search' => $search,
             'kind' => $kind,
+            // "Sent away": the stops that went to Transpotify or back to the farm, kept on record.
+            'handled' => $handled,
+            'sentCount' => DB::table('trip_stops')->whereNull('trip_id')->whereNotNull('disposition')->count(),
+            'allDepots' => DB::table('depots')->whereNull('deleted_at')->orderBy('name')->pluck('name', 'id'),
             'depots' => Trip::unassignedByDepot(),
             // The trips each depot can take them: one query per depot that has waiting stops.
             'tripsByDepot' => $stops->pluck('depot_id')->unique()
@@ -509,6 +514,44 @@ class TripController extends Controller implements HasMiddleware
         return back()->with('success', $done . ($done === 1 ? ' stop' : ' stops') . ' put on the trip.'
             . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on, or the trip already has the store.' : ''))
             ->with('toast_link', $this->toTrip($request, $tripId));
+    }
+
+    // Waiting stops sent somewhere other than a trip: Transpotify (another logistics app) or back to the farm, to the
+    // depot picked. They leave the list and stay on record. One that is no longer waiting is left alone and counted.
+    public function dispose(Request $request)
+    {
+        $data = $request->validate([
+            'stops' => ['required', 'array', 'max:' . Trip::WAITING_MAX],
+            'stops.*' => ['integer'],
+            'how' => ['required', 'in:' . implode(',', array_keys(Trip::DISPOSITIONS))],
+            'depot_id' => ['nullable', 'required_if:how,returned', 'integer', Rule::exists('depots', 'id')->whereNull('deleted_at')],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['stops.required' => 'Choose at least one stop first.', 'depot_id.required_if' => 'Choose the depot it returns to.'], ['depot_id' => 'depot']);
+
+        $ids = array_values(array_unique(array_map('intval', $data['stops'])));
+        $done = Trip::dispose($ids, $data['how'], isset($data['depot_id']) ? (int) $data['depot_id'] : null, $data['note'] ?? null, (int) $request->user()->id);
+
+        if (! $done) {
+            return back()->withErrors(['stops' => 'Those stops are no longer waiting.'])->withInput();
+        }
+
+        $left = count($ids) - $done;
+
+        return back()->with('success', $done . ($done === 1 ? ' stop' : ' stops') . ' ' . ($data['how'] === 'transpotify' ? 'sent to Transpotify.' : 'returned to the farm.')
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it is' : ' were left as they are: they are') . ' no longer waiting.' : ''));
+    }
+
+    // Puts sent-away stops back in the waiting list.
+    public function undispose(Request $request)
+    {
+        $data = $request->validate(['stops' => ['required', 'array', 'max:' . Trip::WAITING_MAX], 'stops.*' => ['integer']], ['stops.required' => 'Choose at least one stop first.']);
+        $done = Trip::undispose(array_values(array_unique(array_map('intval', $data['stops']))));
+
+        if (! $done) {
+            return back()->withErrors(['stops' => 'Those stops are not sent away any more.']);
+        }
+
+        return back()->with('success', $done . ($done === 1 ? ' stop is' : ' stops are') . ' waiting for a truck again.');
     }
 
     /* -------- The depot -------- */
@@ -602,6 +645,8 @@ class TripController extends Controller implements HasMiddleware
             $again = $stops->where('result', 'backload')->map(fn ($stop) => [
                 'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
                 'delivery_date' => $stop->delivery_date, 'remarks' => Trip::BACKLOAD_NOTE . ($stop->remarks ?: 'to be delivered again'),
+                // Where it came back from: the waiting page groups the stores of a trip that was backloaded whole.
+                'backload_of_trip_id' => (int) $id,
                 'created_at' => now(), 'updated_at' => now(),
             ])->values()->all();
 

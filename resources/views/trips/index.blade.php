@@ -2,7 +2,7 @@
     <x-slot name="header">
         <x-page-header title="{{ __('Trips') }}">
             @can('manage trips')
-                <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}</x-work.button>
+                <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}@if ($waitingStops > 0)<span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold tabular-nums text-gray-700 dark:bg-gray-600 dark:text-gray-100">{{ $waitingStops }}</span>@endif</x-work.button>
             @endcan
             @can('upload trips')
                 {{-- From sm up the two actions sit in the header; on a phone they fold into the round plus below. --}}

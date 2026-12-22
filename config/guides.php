@@ -87,7 +87,7 @@ return [
             ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload. Press Backload or Unassigned to see only those.', 'Backload', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Unassigned'], null]],
             ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
             ['Move several at once', 'Press Select and tick the stores of one depot (or Select all). Pick the trip in the bar at the bottom, then press Assign selected.', 'Select', ['card', 'Sta. Rosa', null, ['Taguig store|Ticked', 'Imus store|Ticked'], 'Stops assigned']],
-            ['Use the map', 'The map shows where the listed stores are, so you can see which ones lie on the same road. Press a pin to find its stop in the list. While you are selecting, press a pin to tick or drop that store; a store waiting for several days is ticked once for all of them. Stores without a pin are only in the list: place them in Master Data, Stores.', 'Select', ['card', 'Map', null, ['On the map|2', 'Ticked|1'], null], null, 'maps'],
+            ['Send it elsewhere', 'Press Send elsewhere on a stop (or tick several and use the bar) to move it to Transpotify, or return it to the farm and choose the depot. It leaves this list and stays under Sent away, where Put back undoes it.', 'Send elsewhere', ['card', 'Taguig store', null, ['Where|Transpotify'], 'Stop sent']],
         ],
     ],
 

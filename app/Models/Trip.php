@@ -54,6 +54,10 @@ class Trip
     // a cancelled trip stay on it and wait only when the person chose so (a waiting copy is made).
     public const WAITING = ['backload' => 'Backload', 'unassigned' => 'Unassigned'];
 
+    // Where a waiting stop can go instead of a trip. It leaves the waiting list and stays on record
+    // (trip_stops.disposition): nothing is sent to Transpotify, it only says where the stop went.
+    public const DISPOSITIONS = ['transpotify' => 'Sent to Transpotify', 'returned' => 'Returned to farm'];
+
     // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what
     // tells the two kinds apart.
     public const BACKLOAD_NOTE = 'Backload: ';
@@ -218,10 +222,16 @@ class Trip
     }
 
     // Stops waiting to be put on a truck, of one depot, one kind (WAITING) and / or matching a store.
-    public static function unassignedStops(?int $depotId = null, ?string $search = null, ?string $kind = null): Collection
+    // $handled lists the stops sent away (Transpotify, back to the farm) instead of the waiting ones.
+    public static function unassignedStops(?int $depotId = null, ?string $search = null, ?string $kind = null, bool $handled = false): Collection
     {
         return self::stopQuery()
             ->whereNull('trip_stops.trip_id')
+            ->when($handled, fn (Builder $q) => $q->whereNotNull('trip_stops.disposition'), fn (Builder $q) => $q->whereNull('trip_stops.disposition'))
+            ->when($handled, fn (Builder $q) => $q
+                ->leftJoin('depots as sent_to', 'sent_to.id', '=', 'trip_stops.disposition_depot_id')
+                ->leftJoin('users as sent_by', 'sent_by.id', '=', 'trip_stops.disposed_by')
+                ->addSelect('sent_to.name as disposition_depot_name', DB::raw(User::fullNameSql('sent_by') . ' as disposed_by_name')))
             ->when($depotId, fn (Builder $q) => $q->where('trip_stops.depot_id', $depotId))
             ->when($kind === 'backload', fn (Builder $q) => $q->where('trip_stops.remarks', 'like', self::BACKLOAD_NOTE . '%'))
             ->when($kind === 'unassigned', fn (Builder $q) => $q->where(fn (Builder $any) => $any
@@ -233,8 +243,9 @@ class Trip
                     ->whereRaw("LOWER(stores.name) LIKE ? ESCAPE '!'", [$like])
                     ->orWhereRaw("LOWER(stores.code) LIKE ? ESCAPE '!'", [$like]));
             })
-            ->orderBy('trip_stops.delivery_date')
-            ->orderBy('trip_stops.id')
+            ->when($handled,
+                fn (Builder $q) => $q->orderByDesc('trip_stops.disposed_at')->orderByDesc('trip_stops.id'),
+                fn (Builder $q) => $q->orderBy('trip_stops.delivery_date')->orderBy('trip_stops.id'))
             ->limit(self::WAITING_MAX)
             ->get();
     }
@@ -245,10 +256,61 @@ class Trip
         return DB::table('trip_stops')
             ->join('depots', 'depots.id', '=', 'trip_stops.depot_id')
             ->whereNull('trip_stops.trip_id')
+            ->whereNull('trip_stops.disposition')
             ->groupBy('depots.id', 'depots.name')
             ->orderBy('depots.name')
             ->selectRaw('depots.id, depots.name, count(*) as total, sum(case when trip_stops.remarks like ? then 1 else 0 end) as backload', [self::BACKLOAD_NOTE . '%'])
             ->get();
+    }
+
+    // The waiting list as blocks for the page: the stores of a trip that was backloaded WHOLE (every store that was not
+    // cancelled came back, at least two of them still waiting) come together under that trip; every other stop is a block of
+    // its own with `trip` null. A block sits where its first stop was, so the order of the list is kept.
+    // Two queries at most, and none when nothing here is a backload.
+    public static function waitingBlocks(Collection $stops): Collection
+    {
+        $origins = $stops->pluck('backload_of_trip_id')->filter()->unique()->values();
+
+        if ($origins->isEmpty()) {
+            return $stops->map(fn (object $stop) => (object) ['trip' => null, 'stops' => collect([$stop])])->values();
+        }
+
+        // Whole = the trip's stores that were not cancelled all came back.
+        $came = DB::table('trip_stops')
+            ->whereIn('trip_id', $origins)
+            ->where(fn (Builder $q) => $q->whereNull('result')->orWhere('result', '!=', 'cancelled'))
+            ->groupBy('trip_id')
+            ->selectRaw("trip_id, count(*) as total, sum(case when result = 'backload' then 1 else 0 end) as backload")
+            ->get()
+            ->filter(fn (object $row) => (int) $row->total === (int) $row->backload)
+            ->pluck('trip_id');
+
+        $trips = self::query()->whereIn('trips.id', $came)->get()->keyBy('id');
+        $blocks = collect();
+        $grouped = [];
+
+        foreach ($stops as $stop) {
+            $trip = $trips->get($stop->backload_of_trip_id);
+
+            if (! $trip) {
+                $blocks->push((object) ['trip' => null, 'stops' => collect([$stop])]);
+            } elseif (isset($grouped[$trip->id])) {
+                $grouped[$trip->id]->stops->push($stop);
+            } else {
+                $blocks->push($grouped[$trip->id] = (object) ['trip' => $trip, 'stops' => collect([$stop])]);
+            }
+        }
+
+        // One store of a trip is not a group: it goes back to a plain row.
+        return $blocks->flatMap(fn (object $block) => $block->trip && $block->stops->count() < 2
+            ? [(object) ['trip' => null, 'stops' => $block->stops]]
+            : [$block])->values();
+    }
+
+    // How many stops wait for a truck, all depots: the number on the Trips page's Waiting stops button.
+    public static function unassignedCount(): int
+    {
+        return (int) DB::table('trip_stops')->whereNull('trip_id')->whereNull('disposition')->count();
     }
 
     protected static function stopQuery(): Builder
@@ -333,6 +395,7 @@ class Trip
         $candidates = DB::table('trip_stops')
             ->whereIn('id', $stopIds)
             ->whereNull('trip_id')
+            ->whereNull('disposition')
             ->where('depot_id', $trip->depot_id)
             ->orderBy('id')
             ->pluck('store_id', 'id');
@@ -351,6 +414,7 @@ class Trip
         $moved = DB::table('trip_stops')
             ->whereIn('id', $take)
             ->whereNull('trip_id')
+            ->whereNull('disposition')
             ->where('depot_id', $trip->depot_id)
             ->update(['trip_id' => $trip->id, 'delivery_date' => $trip->delivery_date, 'result' => null, 'remarks' => null, 'updated_at' => now()]);
 
@@ -359,6 +423,38 @@ class Trip
         }
 
         return $moved;
+    }
+
+    // Sends waiting stops somewhere other than a trip. One that is no longer waiting (on a trip meanwhile, or
+    // already sent away) is left alone; the count says how many were taken. $depotId is where a stop is
+    // returned to (a depot that exists), and is kept only for that choice.
+    public static function dispose(array $stopIds, string $how, ?int $depotId, ?string $note, int $userId): int
+    {
+        return DB::table('trip_stops')
+            ->whereIn('id', $stopIds)
+            ->whereNull('trip_id')
+            ->whereNull('disposition')
+            ->update([
+                'disposition' => $how,
+                'disposition_depot_id' => $how === 'returned' ? $depotId : null,
+                'disposition_note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+                'disposed_at' => now(),
+                'disposed_by' => $userId,
+                'updated_at' => now(),
+            ]);
+    }
+
+    // Puts sent-away stops back in the waiting list (a mistake, or Transpotify could not take them).
+    public static function undispose(array $stopIds): int
+    {
+        return DB::table('trip_stops')
+            ->whereIn('id', $stopIds)
+            ->whereNull('trip_id')
+            ->whereNotNull('disposition')
+            ->update([
+                'disposition' => null, 'disposition_depot_id' => null, 'disposition_note' => null,
+                'disposed_at' => null, 'disposed_by' => null, 'updated_at' => now(),
+            ]);
     }
 
     // Price every stop again and give the trip the highest one. A rate a person set stays.
