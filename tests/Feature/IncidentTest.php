@@ -39,15 +39,16 @@ class IncidentTest extends TestCase
     public function test_a_charge_from_an_incident_waits_for_the_bill_and_stays_with_the_trip(): void
     {
         $logistics = $this->account('Logistics');
-        $trip = $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
+        $trip = $this->trip(['status' => 'dispatched', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
         $this->actingAs($this->account('Depot'))->post(route('trips.incidents.store', $trip), $this->report());
+        DB::table('trips')->where('id', $trip)->update(['status' => 'closed']);
         $id = (int) DB::table('incidents')->value('id');
 
         // A bill charge needs a report that the depot head approved and Logistics validated, and is the manager's.
         $this->actingAs($this->account('Manager'))->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500))->assertSessionHasErrors('incident');
         $this->settle($id);
 
-        $this->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500))->assertSessionHasNoErrors();
+        $this->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500))->assertSessionHasNoErrors()->assertSessionHas('celebrate', 'incident-charged');
         $this->post(route('incidents.charges.store', $id), $this->charge('Huge penalty', 'deduct', 90000))->assertSessionHasNoErrors();
         $this->get(route('incidents.show', $id))->assertOk()->assertSee('Towing')->assertSee('Waiting for the trip to be billed.');
         $this->actingAs($logistics);
@@ -79,8 +80,9 @@ class IncidentTest extends TestCase
 
     public function test_a_charge_on_a_billed_trip_goes_straight_to_the_bill(): void
     {
-        $trip = $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
+        $trip = $this->trip(['status' => 'dispatched', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
         $this->actingAs($this->account('Depot'))->post(route('trips.incidents.store', $trip), $this->report());
+        DB::table('trips')->where('id', $trip)->update(['status' => 'closed']);
         $id = (int) DB::table('incidents')->value('id');
         $this->settle($id);
         $this->actingAs($this->account('Manager'));
@@ -108,8 +110,9 @@ class IncidentTest extends TestCase
 
     public function test_only_the_manager_adds_a_charge_and_the_depot_sees_none(): void
     {
-        $trip = $this->trip(['status' => 'closed']);
+        $trip = $this->trip(['status' => 'dispatched']);
         $this->actingAs($this->account('Depot'))->post(route('trips.incidents.store', $trip), $this->report());
+        DB::table('trips')->where('id', $trip)->update(['status' => 'closed']);
         $id = (int) DB::table('incidents')->value('id');
         $this->settle($id);
         $this->actingAs($this->account('Manager'))->post(route('incidents.charges.store', $id), $this->charge('Towing', 'add', 500));
@@ -133,11 +136,12 @@ class IncidentTest extends TestCase
 
     public function test_incident_charges_are_booked_to_the_one_account_of_system_configuration(): void
     {
-        $trip = $this->trip(['status' => 'closed']);
+        $trip = $this->trip(['status' => 'dispatched']);
 
         // The filing form has no account to pick any more, and one posted anyway is ignored.
         $this->actingAs($this->account('Depot'))->get(route('trips.show', $trip))->assertOk()->assertDontSee('GL account (optional)');
         $this->post(route('trips.incidents.store', $trip), $this->report(['gl_account_id' => $this->glAccount('Towing')]))->assertSessionHasNoErrors();
+        DB::table('trips')->where('id', $trip)->update(['status' => 'closed']);
         $id = (int) DB::table('incidents')->value('id');
         $this->settle($id);
         $this->actingAs($this->account('Manager'));
@@ -145,7 +149,7 @@ class IncidentTest extends TestCase
         // No account picked yet: no charge, and the page says who can fix it.
         $this->post(route('incidents.charges.store', $id), ['kind' => 'add', 'amount' => 5])->assertSessionHasErrors('incident');
         $this->get(route('incidents.show', $id))->assertOk()->assertSee('No GL account yet.')->assertDontSee('action="' . route('incidents.charges.store', $id) . '"', false)->assertDontSee('Pick it now');
-        $this->actingAs($this->userWith('view incidents', 'charge incidents', 'edit settings'))->get(route('incidents.show', $id))->assertSee('Pick it now');
+        $this->actingAs($this->approving($this->userWith('view incidents', 'edit settings'), 'incident_charge'))->get(route('incidents.show', $id))->assertSee('Pick it now');
         $this->assertDatabaseCount('bill_charges', 0);
 
         // Picked in System Configuration: its number and name are copied, whatever the form posts.
@@ -208,9 +212,10 @@ class IncidentTest extends TestCase
     {
         $trucker = $this->account(Role::TRUCKER, $this->truckerId);
         $logistics = $this->account('Logistics');
-        $trip = $this->trip(['status' => 'closed']);
+        $trip = $this->trip(['status' => 'dispatched']);
 
         $this->actingAs($this->account('Depot'))->post(route('trips.incidents.store', $trip), $this->report())->assertSessionHasNoErrors();
+        DB::table('trips')->where('id', $trip)->update(['status' => 'closed']);
         $id = (int) DB::table('incidents')->value('id');
         $this->assertSame([], DB::table('user_notifications')->where('user_id', $trucker->id)->pluck('type')->all(), 'Not before it is approved.');
         $this->actingAs($logistics)->post(route('incidents.resolve', $id), ['resolution' => 'Too early'])->assertSessionHasErrors('incident');
@@ -232,7 +237,7 @@ class IncidentTest extends TestCase
 
     public function test_a_trucker_never_reaches_another_companys_incident(): void
     {
-        $trip = $this->trip(['status' => 'confirmed']);
+        $trip = $this->trip(['status' => 'dispatched']);
         $this->actingAs($this->account('Depot'))
             ->post(route('trips.incidents.store', $trip), $this->report(['photos' => [UploadedFile::fake()->image('a.jpg')]]));
         $id = (int) DB::table('incidents')->value('id');
@@ -251,6 +256,29 @@ class IncidentTest extends TestCase
         DB::table('trips')->where('id', $trip)->update(['trucker_id' => $other]);
         $this->get(route('trips.show', $trip))->assertOk()->assertDontSee('Incidents (1)')->assertDontSee('Truck breakdown');
         $this->get(route('incidents.show', $id))->assertNotFound();
+    }
+
+    public function test_a_report_can_only_be_filed_from_dispatch_onwards(): void
+    {
+        $this->actingAs($this->account('Depot'));
+
+        foreach (['pending', 'confirmed', 'declined', 'cancelled'] as $status) {
+            $trip = $this->trip(['status' => $status]);
+
+            $this->get(route('trips.show', $trip))->assertOk()->assertDontSee('Report an incident');
+            $this->post(route('trips.incidents.store', $trip), $this->report())->assertSessionHasErrors('incident');
+        }
+
+        $this->assertSame(0, DB::table('incidents')->count());
+
+        $trip = $this->trip(['status' => 'dispatched']);
+        $this->get(route('trips.show', $trip))->assertOk()->assertSee('Report an incident');
+        $this->post(route('trips.incidents.store', $trip), $this->report())->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('incidents')->count());
+
+        $closed = $this->trip(['status' => 'closed']);
+        $this->post(route('trips.incidents.store', $closed), $this->report())->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('incidents')->count());
     }
 
     public function test_a_bad_report_saves_nothing_and_keeps_no_file(): void
@@ -315,7 +343,7 @@ class IncidentTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
         $user->assignRole($role);
 
-        return $user->fresh();
+        return $this->withRoleApprovals($user, $role);
     }
 
     private function report(array $attributes = []): array

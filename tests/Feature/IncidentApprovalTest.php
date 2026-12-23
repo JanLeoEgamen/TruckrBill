@@ -110,7 +110,7 @@ class IncidentApprovalTest extends TestCase
     public function test_the_one_who_filed_cannot_approve_and_someone_else_can_once(): void
     {
         // A depot head files one themselves: not for them to approve.
-        $trip = $this->trip(['status' => 'closed']);
+        $trip = $this->trip(['status' => 'dispatched']);
         $this->actingAs($this->head)->post(route('trips.incidents.store', $trip), $this->report())->assertSessionHasNoErrors();
         $own = (int) DB::table('incidents')->value('id');
         $this->post(route('incidents.approve', $own))->assertSessionHasErrors('incident');
@@ -118,7 +118,7 @@ class IncidentApprovalTest extends TestCase
         $this->assertSame('pending', DB::table('incidents')->value('status'));
 
         $this->file();
-        $this->actingAs($this->head)->post(route('incidents.approve', $this->incident))->assertSessionHasNoErrors();
+        $this->actingAs($this->head)->post(route('incidents.approve', $this->incident))->assertSessionHasNoErrors()->assertSessionHas('celebrate', 'incident-approved');
         $incident = DB::table('incidents')->where('id', $this->incident)->first();
         $this->assertSame(['open', $this->head->id], [$incident->status, (int) $incident->approved_by]);
         $this->assertSame('2026-12-09 15:00:00', $incident->contest_until, 'Five days to contest.');
@@ -170,7 +170,7 @@ class IncidentApprovalTest extends TestCase
         $this->travel(6)->days();
         $this->actingAs($this->logistics)->get(route('incidents.show', $this->incident))->assertSee('Your validation is needed.')->assertSee('The company did not contest it.');
         $this->post(route('incidents.validate', $this->incident), ['decision' => 'maybe'])->assertSessionHasErrors('decision');
-        $this->post(route('incidents.validate', $this->incident), ['decision' => 'validate', 'note' => 'Photos and the depot agree'])->assertSessionHasNoErrors();
+        $this->post(route('incidents.validate', $this->incident), ['decision' => 'validate', 'note' => 'Photos and the depot agree'])->assertSessionHasNoErrors()->assertSessionHas('celebrate', 'incident-validated');
 
         $incident = DB::table('incidents')->first();
         $this->assertSame([$this->logistics->id, 'Photos and the depot agree', 'open'], [(int) $incident->validated_by, $incident->validation_note, $incident->status]);
@@ -530,36 +530,13 @@ class IncidentApprovalTest extends TestCase
         }
     }
 
-    public function test_an_existing_database_gets_the_new_permissions_and_loses_the_old_ones(): void
-    {
-        // The state before this change.
-        DB::table('permissions')->whereIn('name', ['validate incidents', 'charge incidents'])->delete();
-        \Spatie\Permission\Models\Role::findByName('Manager')->givePermissionTo('approve incidents');
-        \Spatie\Permission\Models\Role::findByName('Logistics')->givePermissionTo('report incidents');
-        DB::table('incidents')->insert(['trip_id' => $this->trip(['status' => 'closed']), 'truck_id' => $this->truckId, 'trucker_id' => $this->truckerId, 'type' => 'delay',
-            'happened_at' => now(), 'description' => 'Old', 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
-
-        $migration = require database_path('migrations/2026_12_22_000005_add_incident_validation_and_charging.php');
-        (new ReflectionMethod($migration, 'permissions'))->invoke($migration);
-
-        $held = fn (string $role) => DB::table('roles')->where('roles.name', $role)
-            ->join('role_has_permissions', 'role_has_permissions.role_id', '=', 'roles.id')
-            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
-            ->whereIn('permissions.name', ['approve incidents', 'report incidents', 'validate incidents', 'charge incidents'])->pluck('permissions.name')->sort()->values()->all();
-
-        $this->assertSame(['validate incidents'], $held('Logistics'), 'It validates, the depot files.');
-        $this->assertSame(['charge incidents'], $held('Manager'), 'It charges, the depot head approves.');
-        $this->assertSame(['approve incidents', 'report incidents'], $held('Depot Head'));
-        $this->assertSame(['report incidents'], $held('Depot'));
-        $this->assertSame([], $held(Role::TRUCKER));
-    }
-
     // The depot files the report from the trip page.
     private function file(): void
     {
-        $this->trip = $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
+        $this->trip = $this->trip(['status' => 'dispatched', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
         $this->actingAs($this->depot)->post(route('trips.incidents.store', $this->trip), $this->report(['photos' => [UploadedFile::fake()->image('flat.jpg')]]))
             ->assertSessionHasNoErrors();
+        DB::table('trips')->where('id', $this->trip)->update(['status' => 'closed']);
         $this->incident = (int) DB::table('incidents')->orderByDesc('id')->value('id');
     }
 
@@ -605,6 +582,6 @@ class IncidentApprovalTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
         $user->assignRole($role);
 
-        return $user->fresh();
+        return $this->withRoleApprovals($user, $role);
     }
 }

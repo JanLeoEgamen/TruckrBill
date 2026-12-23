@@ -36,13 +36,14 @@ class IncidentController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view incidents|report incidents|approve incidents|contest incidents|validate incidents|resolve incidents|charge incidents', only: ['index', 'show', 'photo', 'contestPhoto', 'file']),
+            // approve, validate and charge are abilities answered by two keys (App\Support\Approvals): a permission and the approval matrix.
+            new Middleware('any-ability:view incidents,report incidents,approve incidents,contest incidents,validate incidents,resolve incidents,charge incidents', only: ['index', 'show', 'photo', 'contestPhoto', 'file']),
             new Middleware('permission:report incidents', only: ['store']),
             new Middleware('permission:resolve incidents', only: ['resolve', 'reopen']),
-            new Middleware('permission:validate incidents', only: ['attachFiles']),
-            new Middleware('permission:charge incidents', only: ['addCharge', 'removeCharge']),
-            new Middleware('permission:approve incidents', only: ['approve', 'reject']),
-            new Middleware('permission:validate incidents', only: ['validateReport']),
+            new Middleware('can:validate incidents', only: ['attachFiles']),
+            new Middleware('can:charge incidents', only: ['addCharge', 'removeCharge']),
+            new Middleware('can:approve incidents', only: ['approve', 'reject']),
+            new Middleware('can:validate incidents', only: ['validateReport']),
             new Middleware('permission:contest incidents', only: ['contest']),
         ];
     }
@@ -227,7 +228,8 @@ class IncidentController extends Controller implements HasMiddleware
 
         return back()->with('success', $days > 0
             ? 'Incident approved. The company is told and can contest it for ' . $days . ' ' . Str::plural('day', $days) . '. Logistics validates it after that.'
-            : 'Incident approved. The company is told. Logistics validates it now.');
+            : 'Incident approved. The company is told. Logistics validates it now.')
+            ->with('celebrate', 'incident-approved');
     }
     public function reject(Request $request, $id)
     {
@@ -286,7 +288,9 @@ class IncidentController extends Controller implements HasMiddleware
             Notifier::work('incident_to_charge', ['permission' => 'charge incidents'], 'Incident to charge: ' . $title, $incident->plate_number . ': add its charges.', $url, (int) $incident->id);
         }
 
-        return back()->with('success', $uphold ? 'Report validated. A manager adds its charges.' : 'Report withdrawn. Nothing goes on a bill.');
+        // Only a report that stands is a milestone: a withdrawn one is dropped, nothing to celebrate.
+        return back()->with('success', $uphold ? 'Report validated. A manager adds its charges.' : 'Report withdrawn. Nothing goes on a bill.')
+            ->with('celebrate', $uphold ? 'incident-validated' : null);
     }
 
     // Logistics attaches photos or PDFs to an approved report, on their own (also with a decision: see validateReport).
@@ -333,7 +337,8 @@ class IncidentController extends Controller implements HasMiddleware
 
         return back()->with('success', $onBill > 0
             ? 'Charge added and put on the bill of the trip.'
-            : 'Charge added. It goes on the bill when the trip is billed.');
+            : 'Charge added. It goes on the bill when the trip is billed.')
+            ->with('celebrate', 'incident-charged');
     }
 
     // The company disputes the report. Until Logistics validates it no bill takes its charges.

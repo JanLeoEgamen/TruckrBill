@@ -35,7 +35,7 @@
 
     <x-slot name="header">
         <x-page-header title="{{ $type }}">
-            <x-work.button variant="secondary" :href="route('incidents.index')">{{ __('All incidents') }}</x-work.button>
+            <x-work.button variant="secondary" :href="route('incidents.index')">{{ __('Back to incidents') }}</x-work.button>
         </x-page-header>
     </x-slot>
 

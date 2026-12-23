@@ -35,8 +35,8 @@ class Incident
     // VALIDATED it (`validated_at`), and put on a bill once the company's time to contest is over.
     public const APPROVED = ['open', 'resolved'];
 
-    // The trip statuses an incident can be reported in: the truck has been promised, is out, or is back.
-    public const TRIP_STATUSES = ['confirmed', 'dispatched', 'closed'];
+    // The trip statuses an incident can be reported in: from dispatch onwards, the truck is out or is back (decided 2026-12-23).
+    public const TRIP_STATUSES = ['dispatched', 'closed'];
 
     // Filters of the list that are not a status of the report but where it is in the flow. The work queue links to them:
     // `to_validate` (Logistics' turn), `to_charge` (a manager's turn), `contestable` (the company's turn).
