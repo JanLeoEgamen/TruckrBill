@@ -21,6 +21,18 @@
 
             @include('drivers.partials.link', ['link' => $link])
 
+            @if ($drivers->contains(fn ($driver) => $driver->role === 'Driver' && ! $driver->has_pin))
+                <div class="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-card sm:flex-row sm:items-center sm:justify-between dark:bg-gray-800">
+                    <p class="text-sm text-gray-600 dark:text-gray-300">{{ __('Some drivers have no PIN yet. Give all of them a random one in one go.') }}</p>
+                    <form method="POST" action="{{ route('my-drivers.pin.generate') }}"
+                          data-confirm="{{ __('Every driver without a PIN gets a random one. Drivers that already have a PIN keep it. You can read each PIN with Show PIN on the card.') }}"
+                          data-confirm-title="{{ __('Generate all PINs?') }}" data-confirm-yes="{{ __('Generate') }}">
+                        @csrf
+                        <x-work.button class="w-full sm:w-auto">{{ __('Generate all PINs') }}</x-work.button>
+                    </form>
+                </div>
+            @endif
+
             @if ($drivers->isEmpty())
                 <x-work.empty icon="drivers" :message="__('No drivers yet. Add the first one.')" />
             @else

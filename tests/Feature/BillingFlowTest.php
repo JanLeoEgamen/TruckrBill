@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Bill;
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\Trip;
 use App\Models\User;
 use App\Support\BillFlow;
 use App\Support\BillStatement;
@@ -48,7 +49,7 @@ class BillingFlowTest extends TestCase
         $preview = $this->actingAs($logistics)->post(route('schedule.preview'), ['file' => UploadedFile::fake()->createWithContent('schedule.csv', $csv)]);
         parse_str(parse_url($preview->headers->get('Location'), PHP_URL_QUERY), $query);
         $this->get(route('schedule.create', $query))->assertOk()->assertSee('Everything checks out.');
-        $this->post(route('schedule.store'), ['token' => $query['preview']])->assertRedirect();
+        $this->post(route('schedule.store'), ['token' => $query['preview']])->assertRedirect()->assertSessionHas('celebrate', 'schedule-saved');
 
         $trip = DB::table('trips')->sole();
         $this->assertSame('pending', $trip->status);
@@ -65,6 +66,7 @@ class BillingFlowTest extends TestCase
         $stops = DB::table('trip_stops')->where('trip_id', $trip->id)->pluck('id');
         $this->post(route('trips.close', $trip->id))->assertSessionHasErrors('trip');
         $this->post(route('trips.results', $trip->id), ['results' => [$stops[0] => 'served', $stops[1] => 'backload']])->assertSessionHasNoErrors();
+        $this->proofFor($stops[0]);
         $this->post(route('trips.close', $trip->id))->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('trip_stops')->whereNull('trip_id')->count(), 'The backload waits for a new truck.');
 
@@ -293,6 +295,103 @@ class BillingFlowTest extends TestCase
         $this->step($logistics, $billId, 'resubmit', 'waiting_trucker', ['reason' => 'Rate fixed']);
     }
 
+    public function test_a_trip_rate_request_is_answered_on_the_bill_before_the_trucker_confirms_it(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $logistics = $this->person('Logistics');
+        $trucker = $this->person('Trucker', $this->truckerId);
+        $tripId = DB::table('trips')->value('id');
+        DB::table('trips')->where('id', $tripId)->update(['requested_rate' => 3500, 'rate_request_reason' => 'Far away']);
+
+        $this->assertSame('waiting_trucker', DB::table('bills')->value('status'));
+
+        // Both see the request on the bill; only Logistics gets the rate form.
+        $this->actingAs($trucker)->get(route('bills.show', $billId))->assertOk()->assertSee('Rate request')->assertSee('Far away')->assertDontSee('Save rate');
+        $this->actingAs($logistics)->get(route('bills.show', $billId))->assertOk()->assertSee('Rate request')->assertSee("'open-modal', 'rate-{$tripId}'", false)
+            // One button per trip; the choices (keep, accept, another amount) are in its dialog.
+            ->assertSee('Accept ₱3,500.00')->assertSee('Keep ₱4,000.00')->assertSee('Or set another amount');
+
+        $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasNoErrors();
+
+        $trip = DB::table('trips')->first();
+        $this->assertEquals(3500, $trip->rate);
+        $this->assertNull($trip->requested_rate);
+        $this->assertNull($trip->rate_request_reason);
+        $this->assertSame(Trip::BASIS_REQUESTED, $trip->rate_basis);
+        $this->assertEquals(3920, DB::table('bills')->value('total'));
+        $this->assertSame('waiting_trucker', DB::table('bills')->value('status'));
+        $this->assertSame('Rate changed', DB::table('bill_events')->latest('id')->value('action'));
+
+        // Nothing to answer now, and the same rate again is not a change.
+        $this->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasErrors('bill');
+    }
+
+    public function test_keeping_the_rate_answers_a_request_without_changing_the_bill(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $tripId = DB::table('trips')->value('id');
+        DB::table('trips')->where('id', $tripId)->update(['requested_rate' => 5000, 'rate_request_reason' => 'Fuel']);
+        $total = DB::table('bills')->value('total');
+
+        $this->actingAs($this->person('Logistics'))->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 4000])->assertSessionHasNoErrors();
+
+        $this->assertEquals(4000, DB::table('trips')->value('rate'));
+        $this->assertNull(DB::table('trips')->value('requested_rate'));
+        $this->assertEquals($total, DB::table('bills')->value('total'));
+        $this->assertSame('Rate request kept', DB::table('bill_events')->latest('id')->value('action'));
+    }
+
+    public function test_a_rate_on_the_bill_is_closed_once_the_trucker_has_confirmed_it(): void
+    {
+        $billId = $this->billedTrip(4000);
+        $tripId = DB::table('trips')->value('id');
+        $logistics = $this->person('Logistics');
+
+        foreach (['for_logistics', 'for_manager', 'for_check', 'awaiting_si'] as $status) {
+            DB::table('bills')->where('id', $billId)->update(['status' => $status]);
+
+            $this->actingAs($logistics)->post(route('bills.trips.rate', [$billId, $tripId]), ['rate' => 3500])->assertSessionHasErrors('bill');
+            $this->assertEquals(4000, DB::table('trips')->value('rate'));
+        }
+    }
+    // The "well done" effect (ui/celebrate.js) is asked for by a flash key: a step forward gets the small one, paying
+    // the bill the big one, and a step back (returned, disapproved) none.
+    public function test_a_bill_step_asks_for_the_celebration_only_when_it_moves_forward(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $trucker = $this->person('Trucker', $this->truckerId);
+
+        DB::table('bills')->where('id', $billId)->update(['status' => 'for_logistics']);
+        $this->actingAs($this->person('Logistics'))->post(route('bills.approve', $billId))->assertSessionHas('celebrate', 'bill-step');
+
+        DB::table('bills')->where('id', $billId)->update(['status' => 'for_closing']);
+        $this->actingAs($trucker)->post(route('bills.receive', $billId))->assertSessionHas('celebrate', 'bill-closed');
+
+        DB::table('bills')->where('id', $billId)->update(['status' => 'waiting_trucker']);
+        $this->actingAs($trucker)->post(route('bills.request-adjustment', $billId), ['reason' => 'Rate is wrong'])->assertSessionMissing('celebrate');
+        $this->assertSame('returned', DB::table('bills')->value('status'));
+    }
+
+    // The next bill waiting in the same step is offered beside Continue; once none is left, only the celebration.
+    public function test_a_bill_step_offers_the_next_bill_waiting_in_the_same_step(): void
+    {
+        $billId = $this->billedTrip(1000);
+        $copy = (array) DB::table('bills')->find($billId);
+        unset($copy['id']);
+        $copy['number'] = 'TST000099';
+        $otherId = DB::table('bills')->insertGetId($copy);
+        DB::table('bills')->whereIn('id', [$billId, $otherId])->update(['status' => 'for_logistics']);
+        $logistics = $this->person('Logistics');
+
+        $this->actingAs($logistics)->post(route('bills.approve', $billId))->assertSessionHas('celebrate_from', 'for_logistics');
+        $this->get(route('bills.index'))->assertOk()
+            ->assertSee('data-next-label="Approve another bill"', false)->assertSee('data-next-count="1"', false)
+            ->assertSee('data-next-url="' . route('bills.index', ['status' => 'for_logistics']) . '"', false);
+
+        $this->post(route('bills.approve', $otherId));
+        $this->get(route('bills.index'))->assertOk()->assertSee('data-celebrate="bill-step"', false)->assertDontSee('data-next-url', false);
+    }
+
     public function test_only_the_trucker_step_can_request_an_adjustment(): void
     {
         $billId = $this->billedTrip(1000);
@@ -319,6 +418,40 @@ class BillingFlowTest extends TestCase
         // The trip can be billed again, under a new number.
         $result = Bill::generate(...Bill::weeklyRange());
         $this->assertSame('TST000002', $result['bills'][0]['number']);
+    }
+
+    public function test_the_run_makes_one_bill_per_trucker_and_charging_company(): void
+    {
+        $depot = fn (string $name, ?string $company) => DB::table('depots')->insertGetId(['name' => $name, 'profit_center' => 'PC', 'charging_company' => $company]);
+        DB::table('depots')->where('id', $this->depotId)->update(['charging_company' => 'Acme Foods']);
+        $cebu = $depot('CEBU', ' acme foods ');   // the same company, spelled differently
+        $davao = $depot('DAVAO', 'Beta Trading');
+        $bohol = $depot('BOHOL', null);            // no company
+
+        $this->trip(['status' => 'closed', 'rate' => 1000, 'delivery_date' => '2026-12-04']);
+        $this->trip(['status' => 'closed', 'rate' => 500, 'delivery_date' => '2026-12-05', 'depot_id' => $cebu]);
+        $this->trip(['status' => 'closed', 'rate' => 700, 'delivery_date' => '2026-12-06', 'depot_id' => $davao]);
+        $this->trip(['status' => 'closed', 'rate' => 300, 'delivery_date' => '2026-12-06', 'depot_id' => $bohol]);
+
+        $result = Bill::generate(...Bill::weeklyRange());
+
+        $this->assertSame(['TST000001', 'TST000002', 'TST000003'], array_column($result['bills'], 'number'));
+
+        $bills = DB::table('bills')->orderBy('id')->get();
+        $this->assertSame(['Acme Foods', 'Beta Trading', null], $bills->pluck('charging_company')->all());
+        $this->assertEquals([1500, 700, 300], $bills->pluck('subtotal')->all());
+        $this->assertSame(['2026-12-04', '2026-12-06', '2026-12-06'], $bills->pluck('period_start')->all());
+        $this->assertSame(4, DB::table('trips')->whereNotNull('bill_id')->count());
+
+        // Running again bills nothing twice.
+        $this->assertSame([], Bill::generate(...Bill::weeklyRange())['bills']);
+
+        // A later change to the depot does not change a bill that exists, and the bill says who it is charged to.
+        DB::table('depots')->where('id', $this->depotId)->update(['charging_company' => 'Renamed Inc.']);
+        $billId = $bills->first()->id;
+        $this->actingAs($this->userWith('view bills'))->get(route('bills.show', $billId))->assertOk()->assertSee('Charged to')->assertSee('Acme Foods');
+        $this->assertSame('Acme Foods', DB::table('bills')->where('id', $billId)->value('charging_company'));
+        $this->assertArrayHasKey('Charged to', BillStatement::data(Bill::find($billId))['facts']);
     }
 
     public function test_a_trucker_without_vat_and_a_changed_withholding_rate(): void
@@ -403,7 +536,8 @@ class BillingFlowTest extends TestCase
         $this->assertEquals($before->total + 379.5, $bill->total);
         $this->assertEquals($before->vat_amount, $bill->vat_amount);
         $this->assertEquals($before->wtax_amount, $bill->wtax_amount);
-        $this->get(route('bills.show', $billId))->assertOk()->assertSee('Toll fee')->assertSee('−₱120.50', false)->assertSee('Add charge');
+        $this->get(route('bills.show', $billId))->assertOk()->assertSee('Toll fee')->assertSee('−₱120.50', false)->assertSee('Add charge')
+            ->assertSee('+₱500.00', false)->assertSee('Today');
 
         // An archived bill has no trips left: a charge must not wipe its subtotal.
         DB::table('trips')->where('bill_id', $billId)->update(['bill_id' => null]);
@@ -559,7 +693,7 @@ class BillingFlowTest extends TestCase
             DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
         }
 
-        return $user->fresh();
+        return $this->withRoleApprovals($user, $role);
     }
 
     private function step(User $user, int $billId, string $step, string $expected, array $input = []): void

@@ -42,7 +42,7 @@ class ActionStickerTest extends TestCase
         $this->bill('for_manager');
         $this->bill('closed');
 
-        $user = $this->userWith('view work-queue', 'view trips', 'view bills', 'dispatch trips', 'approve-final bills');
+        $user = $this->approving($this->userWith('view work-queue', 'view trips', 'view bills', 'dispatch trips'), 'bill_final');
 
         $response = $this->actingAs($user)->getJson(route('action-stickers.index'))->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private');
@@ -63,7 +63,7 @@ class ActionStickerTest extends TestCase
     {
         $this->bill('for_logistics');
 
-        $stickers = $this->actingAs($this->userWith('view work-queue', 'view bills', 'approve-first bills'))
+        $stickers = $this->actingAs($this->approving($this->userWith('view work-queue', 'view bills'), 'bill_first'))
             ->getJson(route('action-stickers.index'))->json('stickers');
 
         $this->assertCount(1, $stickers);

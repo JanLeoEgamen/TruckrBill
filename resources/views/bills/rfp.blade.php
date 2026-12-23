@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('RFP numbers') }}">
-            <x-work.button variant="secondary" :href="route('bills.index')">{{ __('All bills') }}</x-work.button>
+            <x-work.button variant="secondary" :href="route('bills.index')">{{ __('Back to bills') }}</x-work.button>
         </x-page-header>
     </x-slot>
 

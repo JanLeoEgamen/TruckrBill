@@ -1,6 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('Add trip') }}">
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Back to trips') }}</x-work.button>
             <x-work.button variant="secondary" :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
         </x-page-header>
     </x-slot>
@@ -41,7 +42,7 @@
                      The boxes have no name: the script keeps the hidden store_codes in step, one code per line,
                      which is what the server has always read. Not a <label>: it would hold only the first box. --}}
                 <div id="trip-stores" data-max="{{ \App\Http\Controllers\ScheduleController::MAX_STOPS }}"
-                     data-search-url="{{ route('trips.stores') }}" data-empty="{{ __('No store matches. Press Enter to use what you typed.') }}"
+                     data-search-url="{{ route('trips.stores') }}" data-unknown="{{ __('Not in the store list') }}" data-empty="{{ __('No store matches. Press Enter to use what you typed.') }}"
                      data-initial="{{ json_encode(preg_split('/[\s,;]+/', trim((string) old('store_codes')), -1, PREG_SPLIT_NO_EMPTY)) }}">
                     <div class="mb-1 flex items-baseline justify-between gap-2">
                         <span id="trip-stores-label" class="block text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Stores') }}</span>
@@ -59,6 +60,8 @@
                                 <input type="text" data-field="store" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false"
                                        role="combobox" aria-autocomplete="list" aria-expanded="false"
                                        aria-label="{{ __('Store code') }}" placeholder="{{ __('Search a store, or type its code, e.g. 10000675') }}" class="work-input font-mono">
+                                {{-- The name of the store whose code is in the box (filled and placed by trip-create.js): drawn over the box at the left, and the script pushes the code to the right of it, so a row never changes height. --}}
+                                <p data-store-name hidden class="pointer-events-none absolute left-3.5 top-1/2 max-w-[60%] -translate-y-1/2 truncate text-sm leading-5 text-gray-500 dark:text-gray-400"></p>
                             </div>
                             <button type="button" data-remove-row
                                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-4 focus:ring-indigo-300 disabled:invisible dark:hover:bg-red-900/30 dark:focus:ring-indigo-400/30">
@@ -81,14 +84,14 @@
                     <p class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ __('Search by code, name or city and pick a store (arrows and Enter), or type a code. Enter adds the next box. Paste a list (one per line or separated by commas) and it fills the boxes. Each is one stop; the trip takes the highest rate of them.') }}</p>
                 </div>
 
-                <details class="rounded-2xl border border-gray-200 px-4 py-3 dark:border-gray-700" @if (old('call_time') || old('group_number') || old('total_boxes') || old('total_pcs') || old('helper')) open @endif>
+                <details class="rounded-2xl border border-gray-200 px-4 py-3 dark:border-gray-700" @if (old('call_time') || old('trip_number') || old('total_boxes') || old('total_pcs') || old('helper')) open @endif>
                     <summary class="cursor-pointer text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('More details (optional)') }}</summary>
                     <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <x-work.field :label="__('Call time')">
                             <input type="text" name="call_time" maxlength="20" value="{{ old('call_time') }}" placeholder="6:00 AM" class="work-input">
                         </x-work.field>
-                        <x-work.field :label="__('Group number')" :hint="__('Needed only for a second trip of the same truck that day.')">
-                            <input type="text" name="group_number" maxlength="20" value="{{ old('group_number') }}" class="work-input">
+                        <x-work.field :label="__('Trip number')" :hint="__('Leave empty: the first trip of a truck that day is 1, the next one 2, then 3.')">
+                            <input type="text" name="trip_number" maxlength="20" value="{{ old('trip_number') }}" class="work-input">
                         </x-work.field>
                         <x-work.field :label="__('Total boxes')">
                             <input type="number" name="total_boxes" min="0" max="1000000" inputmode="numeric" value="{{ old('total_boxes') }}" class="work-input">

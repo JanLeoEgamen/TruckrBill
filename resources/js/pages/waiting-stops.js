@@ -3,12 +3,72 @@
  * The boxes sit on the rows and belong to the bar's form (`form="bulk-assign"`); the confirm dialog
  * (data-confirm, ui/work.js) says how many and onto which trip. A trip takes its own depot's stores
  * only, so the first tick chooses the depot: the other depots' rows fade until nothing is ticked.
- * Every change of the ticks is announced as `waiting:pick` on #page-root, for the map.
+ *
+ * Send elsewhere (Transpotify, back to the farm): a row's own button or the bar's button fills ONE dialog
+ * (`send-elsewhere`) with the stop ids, and the depot field shows only for "Return to farm".
  */
 const start = () => {
     const root = document.querySelector('#page-root');
-    const form = root?.querySelector('#bulk-assign');
-    const toggle = root?.querySelector('[data-pick-toggle]');
+
+    if (!root) {
+        return;
+    }
+
+    const send = root.querySelector('form[data-work-dialog] [data-send-stops]')?.closest('form');
+
+    if (send) {
+        const ids = send.querySelector('[data-send-stops]');
+        const summary = send.querySelector('[data-send-summary]');
+        const depotField = send.querySelector('[data-send-depot]');
+        const depotSelect = depotField.querySelector('select');
+        const hows = [...send.querySelectorAll('[data-send-how]')];
+
+        const syncHow = () => depotField.classList.toggle('hidden', hows.find((radio) => radio.checked)?.value !== 'returned');
+
+        // Fill the dialog with these stops, then open it. Names are written with textContent, never innerHTML.
+        const open = (stops, depotId, label) => {
+            ids.replaceChildren(...stops.map((id) => {
+                const input = document.createElement('input');
+
+                input.type = 'hidden';
+                input.name = 'stops[]';
+                input.value = id;
+
+                return input;
+            }));
+            summary.textContent = label;
+
+            if (depotId && [...depotSelect.options].some((option) => option.value === String(depotId))) {
+                depotSelect.value = String(depotId);
+            }
+
+            syncHow();
+            window.dispatchEvent(new CustomEvent('open-modal', { detail: 'send-elsewhere' }));
+        };
+
+        hows.forEach((radio) => radio.addEventListener('change', syncHow));
+        syncHow();
+
+        root.addEventListener('click', (event) => {
+            const one = event.target.closest('[data-send-stop]');
+            const many = event.target.closest('[data-send-picked]');
+            const group = event.target.closest('[data-send-group]');
+
+            if (one) {
+                open([one.dataset.sendStop], one.dataset.depot, one.dataset.name);
+            } else if (group) {
+                // A trip that was backloaded whole: its header sends every store of it at once.
+                open(group.dataset.sendGroup.split(','), group.dataset.depot, group.dataset.name);
+            } else if (many && !many.disabled) {
+                const boxes = [...root.querySelectorAll('[data-pick]:checked')];
+
+                open(boxes.map((box) => box.value), boxes[0]?.dataset.depot, `${boxes.length} ${boxes.length === 1 ? 'stop' : 'stops'}`);
+            }
+        });
+    }
+
+    const form = root.querySelector('#bulk-assign');
+    const toggle = root.querySelector('[data-pick-toggle]');
 
     if (!form || !toggle) {
         return;
@@ -59,9 +119,8 @@ const start = () => {
 
         form.querySelector('[data-pick-count]').textContent = chosen;
 
-        // The map of the page (pages/waiting-map.js) follows the ticks, whoever made them.
-        root.dispatchEvent(new CustomEvent('waiting:pick', { detail: { picking, depot: current ?? null, chosen } }));
         form.querySelector('[data-pick-send]').disabled = chosen === 0;
+        form.querySelector('[data-send-picked]').disabled = chosen === 0;
 
         const trip = form.querySelector('select[name="trip_id"]:not(:disabled)');
 

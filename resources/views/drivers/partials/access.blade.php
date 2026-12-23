@@ -1,5 +1,5 @@
 {{-- One driver's sign in, on their card: whether they have a PIN, and the buttons for it (DriverAccessController).
-     The PIN is never shown: only set. It sits at the bottom of the card (mt-auto), so a row of cards lines up
+     The PIN is only shown on request (Show PIN). It sits at the bottom of the card (mt-auto), so a row of cards lines up
      whatever each one has above it. --}}
 <div class="mt-auto rounded-xl bg-gray-50 p-3 dark:bg-gray-900/40">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -21,12 +21,28 @@
         @endif
     </div>
 
+    @if ($driver->has_pin)
+        {{-- The PIN is not in this page: Show PIN asks for it (my-drivers.js) and Hide PIN throws it away again. --}}
+        <div class="mt-3 flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+                {{ __('PIN') }}
+                <span class="ml-1.5 font-semibold tracking-widest text-gray-900 dark:text-white" data-pin-text aria-live="polite">{{ $driver->pin_visible ? '••••••' : __('Not saved') }}</span>
+            </p>
+            @if ($driver->pin_visible)
+                <button type="button" class="text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                        data-pin-reveal="{{ route('my-drivers.pin.reveal', $driver->id) }}" data-show="{{ __('Show PIN') }}" data-hide="{{ __('Hide PIN') }}" aria-pressed="false">{{ __('Show PIN') }}</button>
+            @else
+                <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('Press Change PIN to see it here.') }}</span>
+            @endif
+        </div>
+    @endif
+
     <div class="mt-3 flex flex-wrap gap-2">
         <x-work.dialog name="pin-driver-{{ $driver->id }}" :title="$driver->has_pin ? __('Change PIN') : __('Give a PIN')"
                        :trigger="$driver->has_pin ? __('Change PIN') : __('Give a PIN')" :submit="__('Save PIN')"
                        :action="route('my-drivers.pin.update', $driver->id)"
                        class="flex-1"
-                       :intro="$link ? __(':name signs in with this PIN. You will not see it again, so tell it to the driver. Changing it signs the driver out.', ['name' => $driver->name]) : __('Make the login link above first, so the driver has somewhere to sign in.')">
+                       :intro="$link ? __(':name signs in with this PIN. You can see it again with Show PIN on the card. Changing it signs the driver out.', ['name' => $driver->name]) : __('Make the login link above first, so the driver has somewhere to sign in.')">
             @method('PUT')
             <x-work.field :label="__('PIN (6 numbers)')" :hint="__('Type your own, or press Generate for a random one. Tell it to the driver before you save.')">
                 {{-- Plain text on purpose: you read it out to the driver. It is never filled back in. my-drivers.js makes the random one. --}}

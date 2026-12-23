@@ -17,13 +17,25 @@ class PasswordController extends Controller
     {
         $validated = $request->validateWithBag('updatePassword', [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
+            // `different`: "changing" a password to the one in use is a mistake, not a change.
+            'password' => ['required', 'string', Password::defaults(), 'confirmed', 'different:current_password'],
+        ], [
+            'current_password.required' => __('Enter your current password.'),
+            'current_password.current_password' => __('That is not your current password.'),
+            'password.required' => __('Enter a new password.'),
+            'password.confirmed' => __('The two new passwords do not match.'),
+            'password.different' => __('Choose a password you are not using now.'),
+            'password.min' => __('The new password needs at least :min characters.'),
+            'password.letters' => __('The new password needs at least one letter.'),
+            'password.numbers' => __('The new password needs at least one number.'),
+            'password.symbols' => __('The new password needs at least one special character, like ! @ # ?'),
         ]);
 
         $request->user()->update([
             'password' => Hash::make($validated['password']),
         ]);
 
-        return back()->with('status', 'password-updated');
+        // By route name, not back(): the same rule as every page that can arrive without a referer.
+        return redirect()->route('profile.edit')->with('success', __('Your password was changed.'));
     }
 }

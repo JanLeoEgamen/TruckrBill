@@ -161,6 +161,30 @@ class MapsTest extends TestCase
         $this->assertEqualsWithDelta(14.3, (float) DB::table('depots')->where('id', $this->depotId)->value('latitude'), 0.00001);
     }
 
+    public function test_a_depot_keeps_an_address_and_a_blank_one_stays_empty(): void
+    {
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'))
+            ->putJson(route('depots.update', $this->depotId), ['name' => 'STA ROSA', 'address' => 'Km 40 National Road, Sta. Rosa, Laguna'])->assertOk();
+
+        $this->assertSame('Km 40 National Road, Sta. Rosa, Laguna', DB::table('depots')->where('id', $this->depotId)->value('address'));
+
+        $this->putJson(route('depots.update', $this->depotId), ['name' => 'STA ROSA', 'address' => ''])->assertOk();
+
+        $this->assertNull(DB::table('depots')->where('id', $this->depotId)->value('address'));
+    }
+
+    public function test_a_depot_keeps_a_charging_company_and_a_blank_one_stays_empty(): void
+    {
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'))
+            ->putJson(route('depots.update', $this->depotId), ['name' => 'STA ROSA', 'charging_company' => 'Acme Foods Inc.'])->assertOk();
+
+        $this->assertSame('Acme Foods Inc.', DB::table('depots')->where('id', $this->depotId)->value('charging_company'));
+
+        $this->putJson(route('depots.update', $this->depotId), ['name' => 'STA ROSA', 'charging_company' => ''])->assertOk();
+
+        $this->assertNull(DB::table('depots')->where('id', $this->depotId)->value('charging_company'));
+    }
+
     public function test_the_store_form_has_a_map_to_place_the_pin_unless_maps_are_off(): void
     {
         $this->actingAs($this->userWith('view masterlists', 'edit masterlists'));
@@ -174,92 +198,6 @@ class MapsTest extends TestCase
         $this->get(route('stores.index'))->assertOk()->assertDontSee('data-pin-picker', false)->assertSee('name="latitude"', false);
     }
 
-    /* -------- The map of the waiting stops -------- */
-
-    private function waiting(string $code, ?string $remarks = null, ?int $depotId = null): int
-    {
-        return (int) DB::table('trip_stops')->insertGetId([
-            'trip_id' => null, 'store_id' => $this->storeId($code), 'depot_id' => $depotId ?? $this->depotId,
-            'delivery_date' => '2026-12-04', 'remarks' => $remarks, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-    }
-
-    private function waitingPins(array $query = []): array
-    {
-        $html = $this->get(route('trips.unassigned', $query))->assertOk()->getContent();
-
-        if (! preg_match('/data-waiting-map[^>]*data-pins="([^"]*)"/', $html, $found)) {
-            return [];
-        }
-
-        return json_decode(html_entity_decode($found[1]), true);
-    }
-
-    public function test_the_waiting_stops_map_has_one_pin_per_store_with_all_its_stop_ids(): void
-    {
-        $this->pinStore('100', 14.5176, 121.0509);
-        $first = $this->waiting('100', 'Backload: Store closed');
-        $second = $this->waiting('100');
-        $this->waiting('200');
-        $this->actingAs($this->userWith('manage trips'));
-
-        $html = $this->get(route('trips.unassigned'))->assertOk()
-            ->assertSee('data-waiting-map', false)
-            ->assertSee('data-page-module="waiting-map"', false)
-            ->assertSee('1 store is not on the map yet.')
-            ->getContent();
-        $pins = $this->waitingPins();
-
-        $this->assertStringContainsString('data-stop="' . $first . '"', $html);
-        $this->assertCount(1, $pins);
-        $this->assertSame('Taguig Store', $pins[0]['name']);
-        $this->assertSame([$first, $second], $pins[0]['ids']);
-        // One of its stops is a backload, so the pin says so.
-        $this->assertTrue($pins[0]['backload']);
-        $this->assertSame($this->depotId, $pins[0]['depot']);
-        // Only picked fields reach the page: no rate, no remarks, no address.
-        $this->assertSame(['name', 'depot', 'lat', 'lng', 'ids', 'backload', 'rough'], array_keys($pins[0]));
-    }
-
-    public function test_the_waiting_stops_map_follows_the_filters_of_the_list(): void
-    {
-        $this->pinStore('100', 14.5176, 121.0509);
-        $this->pinStore('200', 14.1, 120.9, 'city');
-        $this->waiting('100', 'Backload: Store closed');
-        $this->waiting('200');
-        $this->actingAs($this->userWith('manage trips'));
-
-        $this->assertCount(2, $this->waitingPins());
-        $this->assertSame(['Taguig Store'], array_column($this->waitingPins(['kind' => 'backload']), 'name'));
-        $this->assertSame([true], array_column($this->waitingPins(['kind' => 'unassigned']), 'rough'));
-    }
-
-    public function test_the_waiting_stops_page_says_so_when_no_store_has_a_pin_and_has_no_map_when_maps_are_off(): void
-    {
-        $this->waiting('100');
-        $this->actingAs($this->userWith('manage trips'));
-
-        $this->get(route('trips.unassigned'))->assertOk()
-            ->assertSee('None of the waiting stores is on the map yet.')
-            ->assertDontSee('data-waiting-map', false)
-            ->assertDontSee('data-page-module="waiting-map"', false);
-
-        $this->pinStore('100', 14.5176, 121.0509);
-        Setting::set(Setting::MAPS_ENABLED, '0');
-
-        $this->get(route('trips.unassigned'))->assertOk()
-            ->assertDontSee('data-waiting-map', false)
-            ->assertDontSee('on the map yet')
-            ->assertDontSee('data-page-module="waiting-map"', false);
-    }
-
-    public function test_the_waiting_stops_map_needs_the_same_permission_as_the_page(): void
-    {
-        $this->pinStore('100', 14.5176, 121.0509);
-        $this->waiting('100');
-
-        $this->actingAs($this->userWith('view trips'))->get(route('trips.unassigned'))->assertForbidden();
-    }
     /* -------- The map of a trip -------- */
 
     private function tripWithPins(): int
@@ -273,6 +211,46 @@ class MapsTest extends TestCase
         return $id;
     }
 
+    public function test_roads_between_stops_are_on_by_default_and_follow_the_settings(): void
+    {
+        $this->assertTrue(Setting::maps()['routing']);
+        $this->assertSame(config('maps.router'), Setting::maps()['router']);
+
+        $this->actingAs($this->userWith('view settings', 'edit settings'))->putJson(route('settings.update'), [
+            'maps_routing' => 1, 'maps_router' => 'https://router.example.com/route/v1/driving/',
+        ])->assertOk();
+        $this->assertSame('https://router.example.com/route/v1/driving', Setting::maps()['router']);
+
+        // Empty = the built-in server; http and other schemes are refused like the style.
+        $this->putJson(route('settings.update'), ['maps_router' => ''])->assertOk();
+        $this->assertSame(config('maps.router'), Setting::maps()['router']);
+        $this->putJson(route('settings.update'), ['maps_router' => 'http://router.example.com'])->assertUnprocessable()->assertJsonValidationErrors('maps_router');
+        $this->putJson(route('settings.update'), ['maps_router' => 'javascript:alert(1)'])->assertUnprocessable()->assertJsonValidationErrors('maps_router');
+
+        // Off means off: the switch, and also Show maps.
+        $this->putJson(route('settings.update'), ['maps_routing' => 0])->assertOk();
+        $this->assertFalse(Setting::maps()['routing']);
+        $this->putJson(route('settings.update'), ['maps_routing' => 1, 'maps_enabled' => 0])->assertOk();
+        $this->assertFalse(Setting::maps()['routing']);
+    }
+
+    public function test_the_trip_page_only_hands_the_map_a_router_while_roads_are_on(): void
+    {
+        $id = $this->tripWithPins();
+        $user = $this->userWith('view trips');
+
+        $this->actingAs($user)->get(route('trips.show', $id))->assertOk()
+            ->assertSee('data-router="' . config('maps.router') . '"', false);
+
+        Setting::set(Setting::MAPS_ROUTING, '0');
+        $this->actingAs($user)->get(route('trips.show', $id))->assertOk()->assertDontSee('data-router=', false);
+    }
+
+    public function test_the_settings_page_has_the_roads_fields(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'))->get(route('settings.index'))
+            ->assertOk()->assertSee('name="maps_routing"', false)->assertSee('name="maps_router"', false);
+    }
     public function test_the_trip_page_draws_the_stores_and_the_depot_and_says_which_have_no_pin(): void
     {
         $id = $this->tripWithPins();

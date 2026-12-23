@@ -18,6 +18,14 @@ class RateFinder
 
     public function find(int $depotId, int $truckTypeId, object $store, string $date): ?float
     {
+        return $this->explain($depotId, $truckTypeId, $store, $date)['amount'] ?? null;
+    }
+
+    // The price and where it came from, in words for the trip's card:
+    // ['amount' => 4050.0, 'basis' => 'City price · Santa Rosa, Laguna'], or null for "No rate".
+    // The place named is the one of the PRICE LIST that matched, as it is typed there.
+    public function explain(int $depotId, int $truckTypeId, object $store, string $date): ?array
+    {
         $rates = $this->list($depotId, $truckTypeId)
             ->filter(fn (object $rate) => substr((string) $rate->effective_date, 0, 10) <= substr($date, 0, 10));
 
@@ -29,7 +37,7 @@ class RateFinder
             $match = $rates->first(fn (object $r) => self::key($r->province) === $province && self::key($r->city) === $city);
 
             if ($match) {
-                return (float) $match->amount;
+                return ['amount' => (float) $match->amount, 'basis' => self::words('City price', [$match->city, $match->province])];
             }
         }
 
@@ -37,7 +45,7 @@ class RateFinder
             $match = $rates->first(fn (object $r) => self::key($r->province) === $province && self::key($r->city) === '');
 
             if ($match) {
-                return (float) $match->amount;
+                return ['amount' => (float) $match->amount, 'basis' => self::words('Province price', [$match->province])];
             }
         }
 
@@ -47,11 +55,21 @@ class RateFinder
                 ->unique(fn (object $r) => self::key($r->province) . '|' . self::key($r->city));
 
             if ($current->isNotEmpty()) {
-                return (float) $current->min('amount');
+                $lowest = $current->sortBy('amount')->first();
+
+                return ['amount' => (float) $lowest->amount, 'basis' => self::words('Area lowest', [$lowest->location])];
             }
         }
 
         return null;
+    }
+
+    // "City price · Santa Rosa, Laguna": the label, then the places that are filled in.
+    public static function words(string $label, array $places): string
+    {
+        $places = array_values(array_filter(array_map(fn ($place) => trim((string) $place), $places), fn ($place) => $place !== ''));
+
+        return $places === [] ? $label : $label . ' · ' . implode(', ', $places);
     }
 
     // Newest first, so the first match is the price in effect.

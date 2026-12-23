@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Support\Notifier;
+use App\Support\ProfileRules;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,14 +56,16 @@ class RegisteredUserController extends Controller
             throw ValidationException::withMessages(['email' => $dead]);
         }
 
+        ProfileRules::tidy($request, withEmail: true);
+
         $request->validate([
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class, ...($invite ? [Rule::in([$invite->email])] : [])],
+            'first_name' => ProfileRules::name(),
+            'last_name' => ProfileRules::name(),
+            'email' => [...ProfileRules::email(), 'unique:'.User::class, ...($invite ? [Rule::in([$invite->email])] : [])],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ], [
             'email.in' => __('Use the email address the invitation was sent to.'),
-        ]);
+        ] + ProfileRules::messages());
 
         $user = DB::transaction(function () use ($request, $invite, $dead) {
             if ($invite && ! Invitation::consume((int) $invite->invitation_id)) {

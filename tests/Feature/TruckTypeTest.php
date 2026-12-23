@@ -77,7 +77,7 @@ class TruckTypeTest extends TestCase
     public function test_an_uploaded_trip_keeps_the_type_it_was_made_with(): void
     {
         ScheduleImport::create([[
-            'delivery_date' => '12/4/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'group_number' => '',
+            'delivery_date' => '12/4/2026', 'depot' => 'STA ROSA', 'plate_number' => 'ABC 1234', 'trip_number' => '',
             'store_code' => '100', 'total_boxes' => '', 'pcs' => '', 'call_time' => '', 'helper' => '', 'line' => 2,
         ]]);
         $tripId = (int) DB::table('trips')->value('id');

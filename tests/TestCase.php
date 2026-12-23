@@ -41,6 +41,51 @@ abstract class TestCase extends BaseTestCase
         $this->permissionsSeeded = true;
     }
 
+    // Make this person an approver of these levels (App\Support\Approvals::LEVELS keys): BOTH keys, the permission that says they
+    // may (and the one to see what is approved, "view bills" and so on) and the line of the matrix that says they are.
+    protected function approving(User $user, string ...$levels): User
+    {
+        $this->seedPermissions();
+
+        foreach ($levels as $level) {
+            $user->givePermissionTo(\App\Support\Approvals::permissionOf($level), \App\Support\Approvals::requires($level));
+            $this->pickedFor($user, $level);
+        }
+
+        return $user->fresh();
+    }
+
+    // Only the permissions of a level (may be picked), not the matrix line.
+    protected function mayApprove(User $user, string ...$levels): User
+    {
+        $this->seedPermissions();
+
+        foreach ($levels as $level) {
+            $user->givePermissionTo(\App\Support\Approvals::permissionOf($level), \App\Support\Approvals::requires($level));
+        }
+
+        return $user->fresh();
+    }
+
+    // Only the matrix line, without the permission: a person picked who may not be an approver (yet, or any more).
+    protected function pickedFor(User $user, string $level): void
+    {
+        \Illuminate\Support\Facades\DB::table('approval_assignments')->insertOrIgnore(['level' => $level, 'user_id' => $user->id, 'created_by' => null, 'created_at' => now()]);
+        \App\Support\TableCache::flush();
+    }
+
+    // The approvals a job role had before the matrix existed: what the starting data of a real database gives them.
+    protected function withRoleApprovals(User $user, string $role): User
+    {
+        return $this->approving($user, ...match ($role) {
+            'Logistics' => ['bill_first', 'incident_validate', 'adjustment_first'],
+            'Manager' => ['bill_final', 'incident_charge', 'adjustment_final'],
+            'Finance' => ['bill_check'],
+            'Depot Head' => ['incident_approve'],
+            default => [],
+        });
+    }
+
     // A user holding every permission. The CRUD routes are gated with
     // `permission:<name>`, so a plain factory user only ever gets 403.
     protected function superAdmin(): User
@@ -51,6 +96,17 @@ abstract class TestCase extends BaseTestCase
         $user->assignRole(Role::SUPER_ADMIN);
 
         return $user;
+    }
+
+    // The proof file a Served stop needs before its trip can close (a backload needs none).
+    protected function proofFor(int ...$stopIds): void
+    {
+        foreach ($stopIds as $stopId) {
+            \Illuminate\Support\Facades\DB::table('trip_stop_documents')->insert([
+                'trip_stop_id' => $stopId, 'path' => 'stop-documents/proof.pdf', 'name' => 'proof.pdf',
+                'uploaded_by' => null, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
 
     // A user holding exactly the given permissions, for the 403 cases.

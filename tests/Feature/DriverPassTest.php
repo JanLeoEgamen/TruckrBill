@@ -178,6 +178,84 @@ class DriverPassTest extends TestCase
             ->assertSessionHas('_old_input._dialog')->assertSessionMissing('_old_input.pin');
     }
 
+    public function test_the_saved_pin_can_be_read_again_by_its_company_only(): void
+    {
+        $id = $this->driver('Pedro Cruz');
+        $this->actingAs($this->account())->put(route('my-drivers.pin.update', $id), ['pin' => '482916']);
+
+        // Encrypted at rest, not the plain PIN, and never in the page: it comes when asked for.
+        $stored = DB::table('driver_pins')->where('driver_id', $id)->value('pin_encrypted');
+        $this->assertNotNull($stored);
+        $this->assertStringNotContainsString('482916', $stored);
+        $this->get(route('my-drivers.index'))->assertDontSee('482916')->assertSee('Show PIN')->assertSee('data-pin-reveal', false);
+
+        $this->post(route('my-drivers.pin.reveal', $id))->assertOk()->assertJson(['status' => 'success', 'pin' => '482916'])
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        // A PIN given before the copy existed has nothing to show; another company's driver does not exist.
+        DB::table('driver_pins')->where('driver_id', $id)->update(['pin_encrypted' => null]);
+        $this->post(route('my-drivers.pin.reveal', $id))->assertNotFound()->assertJson(['status' => 'failed']);
+        $this->get(route('my-drivers.index'))->assertSee('Not saved');
+
+        $other = $this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]);
+        $this->withPin($other);
+        $this->post(route('my-drivers.pin.reveal', $other))->assertNotFound();
+    }
+
+    public function test_turning_a_pin_off_forgets_the_saved_copy_and_a_helper_has_none(): void
+    {
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+        $helper = $this->driver('Helper Cruz', ['role' => 'Crew']);
+        $this->actingAs($this->account());
+
+        $this->delete(route('my-drivers.pin.destroy', $id));
+        $this->assertNull(DB::table('driver_pins')->where('driver_id', $id)->value('pin_encrypted'));
+        $this->assertNull(DriverPass::revealPin($id));
+        $this->post(route('my-drivers.pin.reveal', $helper))->assertNotFound();
+    }
+
+    public function test_generate_all_gives_a_pin_to_every_driver_without_one_only(): void
+    {
+        $has = $this->withPin($this->driver('Has Pin'));
+        $none = $this->driver('No Pin');
+        $off = $this->withPin($this->driver('Off Pin'));
+        DriverPass::turnOff($off);
+        $helper = $this->driver('Helper Cruz', ['role' => 'Crew']);
+        $other = $this->driver('Other Driver', ['trucker_id' => $this->company('BBB')]);
+        $version = DB::table('driver_pins')->where('driver_id', $has)->value('session_version');
+
+        $this->actingAs($this->account())->post(route('my-drivers.pin.generate'))->assertSessionHas('success');
+
+        foreach ([$none, $off] as $id) {
+            $pin = DriverPass::revealPin($id);
+            $this->assertMatchesRegularExpression('/^\d{6}$/', $pin);
+            $this->assertFalse(DriverPass::weak($pin));
+            $this->assertSame('ok', DriverPass::check($id, $pin)[0]);
+        }
+
+        // The one that had a PIN keeps it and stays signed in; helpers and other companies get nothing.
+        $this->assertSame('482916', DriverPass::revealPin($has));
+        $this->assertSame($version, DB::table('driver_pins')->where('driver_id', $has)->value('session_version'));
+        $this->assertNull(DB::table('driver_pins')->where('driver_id', $helper)->first());
+        $this->assertNull(DB::table('driver_pins')->where('driver_id', $other)->first());
+
+        // Nothing left to give: a refusal that says so.
+        $this->post(route('my-drivers.pin.generate'))->assertSessionHasErrors('driver');
+    }
+
+    public function test_the_pin_buttons_need_the_permission_and_a_company(): void
+    {
+        $id = $this->withPin($this->driver('Pedro Cruz'));
+
+        $this->actingAs($this->userWith('view masterlists', 'edit masterlists'));
+        $this->post(route('my-drivers.pin.reveal', $id))->assertForbidden();
+        $this->post(route('my-drivers.pin.generate'))->assertForbidden();
+
+        $this->actingAs($this->account(false));
+        $this->post(route('my-drivers.pin.reveal', $id))->assertForbidden();
+        $this->post(route('my-drivers.pin.generate'))->assertForbidden();
+    }
+
     public function test_a_weak_or_badly_shaped_pin_is_refused(): void
     {
         $id = $this->driver('Pedro Cruz');
@@ -603,6 +681,11 @@ class DriverPassTest extends TestCase
         $page->assertSee('14.5176', false)->assertSee('Map of the stores of this trip')
             ->assertDontSee('14.2812', false)->assertDontSee('121.1111', false)
             ->assertDontSee('Place them in Master Data')->assertDontSee('3850');
+
+        // The same road route setting as the other maps: the driver's browser is told the router address, nothing else.
+        $page->assertSee('data-router="' . config('maps.router') . '"', false);
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_ROUTING, '0');
+        $this->get(route('driver.trips'))->assertOk()->assertDontSee('data-router=', false);
     }
 
     public function test_the_drivers_map_is_off_when_maps_are_off_and_has_a_limit(): void

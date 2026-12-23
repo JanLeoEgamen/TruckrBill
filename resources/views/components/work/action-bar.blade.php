@@ -1,7 +1,7 @@
 @props(['title'])
 
 {{--
-    The answer a person owes on a work page (confirm a trip, answer a rate request, the next step of a bill),
+    The answer a person owes on a work page (confirm a trip, the next step of a bill),
     floating at the bottom like the Save bar of System Configuration. Put it LAST inside the page's container: a
     bottom-sticky bar hangs at the bottom while the page scrolls and settles into place at the end.
 

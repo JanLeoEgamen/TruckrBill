@@ -87,15 +87,18 @@ class Invitation
         $alive = DB::table('truckers')->where('id', $invite->trucker_id)->whereNull('deleted_at')->exists();
 
         if ($alive) {
-            DB::table('users')->where('id', $userId)->update(['trucker_id' => $invite->trucker_id, 'updated_at' => now()]);
+            TruckerUser::link($userId, (int) $invite->trucker_id);
         }
     }
 
     // Invites nobody has used yet, expired ones too, newest first. One whose address got an
-    // account some other way is left out: it can never be used.
-    public static function pending(): Collection
+    // account some other way is left out: it can never be used. $truckerId: only the invites made
+    // for that company (the Edit trucker drawer).
+    public static function pending(?int $truckerId = null): Collection
     {
-        $invites = self::withNames()->orderByDesc('expires_at')->orderBy('email')->get();
+        $invites = self::withNames()
+            ->when($truckerId !== null, fn ($query) => $query->where(self::TABLE . '.trucker_id', $truckerId))
+            ->orderByDesc('expires_at')->orderBy('email')->get();
         $taken = array_flip(User::takenEmails($invites->pluck('email')->all()));
 
         return $invites->reject(fn (object $invite) => isset($taken[$invite->email]));

@@ -85,7 +85,7 @@ class ScheduleController extends Controller implements HasMiddleware
             'rows.*.delivery_date' => ['nullable', 'string', 'max:30'],
             'rows.*.depot' => ['nullable', 'string', 'max:100'],
             'rows.*.plate_number' => ['nullable', 'string', 'max:30'],
-            'rows.*.group_number' => ['nullable', 'string', 'max:20'],
+            'rows.*.trip_number' => ['nullable', 'string', 'max:20'],
             'rows.*.store_code' => ['nullable', 'string', 'max:30'],
             'remove' => ['nullable', 'array', 'max:' . ScheduleImport::MAX_ROWS],
             'remove.*' => ['integer'],
@@ -163,7 +163,8 @@ class ScheduleController extends Controller implements HasMiddleware
         $total = array_sum($made);
 
         return redirect()->route('trips.index', ['status' => $outside === [] ? 'confirmed' : 'pending'])
-            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved' . ($outside === [] ? '.' : ' and the truckers were told.'));
+            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved' . ($outside === [] ? '.' : ' and the truckers were told.'))
+            ->with('celebrate', 'schedule-saved');
     }
 
     // Keep the checked file for later. Rows with problems are kept too: a draft is work in progress, and the
@@ -241,8 +242,22 @@ class ScheduleController extends Controller implements HasMiddleware
     // or province. An empty search gives the first stores by name, so the box opens like a dropdown.
     public function stores(Request $request)
     {
+        return self::lookupStores($request);
+    }
+
+    // The one search behind every store box (Add trip, and Add stop on a trip, which is gated by its own permission).
+    public static function lookupStores(Request $request)
+    {
         // The page may be showing a flash message that has not been read yet.
         $request->session()->reflash();
+
+        // `codes` (comma separated) is the exact lookup behind the name shown under each box: a pasted or
+        // restored list has no search to learn the names from. One query, however many codes.
+        if ($request->query->has('codes')) {
+            $codes = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', mb_substr((string) $request->query('codes', ''), 0, 5000)))))), 0, self::MAX_STOPS);
+
+            return response()->json(DB::table('stores')->whereNull('deleted_at')->whereIn('code', $codes)->get(['code', 'name', 'city', 'province']));
+        }
 
         $words = array_slice(preg_split('/\s+/', mb_substr(trim((string) $request->query('q', '')), 0, 60), -1, PREG_SPLIT_NO_EMPTY), 0, 6);
 
@@ -262,7 +277,7 @@ class ScheduleController extends Controller implements HasMiddleware
             'depot_id' => ['required', 'integer', $existing('depots')],
             'truck_id' => ['required', 'integer', $existing('trucks')],
             'call_time' => ['nullable', 'string', 'max:20'],
-            'group_number' => ['nullable', 'string', 'max:20'],
+            'trip_number' => ['nullable', 'string', 'max:20'],
             'total_boxes' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'total_pcs' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'helper' => ['nullable', 'string', 'max:150'],
@@ -279,12 +294,21 @@ class ScheduleController extends Controller implements HasMiddleware
         $depot = DB::table('depots')->where('id', $data['depot_id'])->value('name');
         $plate = DB::table('trucks')->where('id', $data['truck_id'])->value('plate_number');
 
+        // No number typed: this is the truck's next trip of the day (2nd, 3rd ...), not a refusal.
+        $tripNumber = trim((string) ($data['trip_number'] ?? ''));
+
+        if ($tripNumber === '') {
+            $tripNumber = (string) (1 + DB::table('trips')->where('truck_id', $data['truck_id'])
+                ->whereBetween('delivery_date', [$data['delivery_date'], $data['delivery_date'] . ' 23:59:59'])
+                ->where('status', '!=', 'cancelled')->count());
+        }
+
         $rows = [];
 
         foreach ($codes as $index => $code) {
             $rows[] = [
                 'delivery_date' => $data['delivery_date'], 'depot' => $depot, 'plate_number' => $plate,
-                'call_time' => trim((string) ($data['call_time'] ?? '')), 'group_number' => trim((string) ($data['group_number'] ?? '')),
+                'call_time' => trim((string) ($data['call_time'] ?? '')), 'trip_number' => $tripNumber,
                 'total_boxes' => (string) ($data['total_boxes'] ?? ''), 'pcs' => (string) ($data['total_pcs'] ?? ''),
                 'store_code' => $code, 'store_name' => '', 'store_address' => '', 'location' => '', 'driver' => '',
                 'helper' => trim((string) ($data['helper'] ?? '')), 'line' => $index + 1,
@@ -300,7 +324,11 @@ class ScheduleController extends Controller implements HasMiddleware
         }
 
         if (collect($checked)->contains('problem', 'Truck already scheduled that day')) {
-            $errors['truck_id'] = 'That truck already has a trip that day. For a second trip, give it another group number.';
+            $errors['truck_id'] = 'That truck already has a trip with that trip number that day. Use the next trip number.';
+        }
+
+        if (collect($checked)->contains('problem', 'Same trip already scheduled')) {
+            $errors['store_codes'] = 'That truck already has this same trip (same day, depot and stores).';
         }
 
         if ($errors === [] && ($other = collect($checked)->firstWhere('ok', false))) {
@@ -320,7 +348,8 @@ class ScheduleController extends Controller implements HasMiddleware
         $outside = $this->tellTruckers($saved['made']);
 
         return redirect()->route('trips.show', $saved['ids'][0])
-            ->with('success', 'Trip added' . ($outside === [] ? '.' : ' and the trucker was told.'));
+            ->with('success', 'Trip added' . ($outside === [] ? '.' : ' and the trucker was told.'))
+            ->with('celebrate', 'trip-added');
     }
 
     // Tell each outside trucker how many trips they have to confirm. [trucker_id => count] in, those told out.

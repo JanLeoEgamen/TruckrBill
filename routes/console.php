@@ -29,3 +29,9 @@ Schedule::command('bills:generate')->dailyAt('06:00')
 
 // The truck's trail is kept for the days set in System Configuration -> Maps (default 7), then deleted.
 Schedule::command('positions:prune')->dailyAt('03:30')->onOneServer();
+
+// Finished trips older than the days set in System Configuration -> Old trips leave the Trips list (0 = never, by hand only).
+Schedule::command('trips:archive')->dailyAt('03:40')->onOneServer();
+
+// Approved incident charges go onto an existing bill once the company's time to contest them is over.
+Schedule::command('incidents:apply-charges')->hourly()->onOneServer();

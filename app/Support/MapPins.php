@@ -141,37 +141,4 @@ class MapPins
 
         return $pins;
     }
-
-    // What the map of the waiting stops is given: ['stores' => [one pin per store and depot], 'missing' => stores without a pin].
-    // A store waiting for several dates is ONE pin that carries all of its stop ids, so pressing it while
-    // selecting takes them together. Only picked fields; `ids` and `depot` are what the list's tick boxes carry.
-    public static function forWaiting(Collection $stops): array
-    {
-        $pins = [];
-        $missing = [];
-
-        foreach ($stops as $stop) {
-            $key = $stop->store_id . '-' . $stop->depot_id;
-
-            if (! self::valid($stop->latitude ?? null, $stop->longitude ?? null)) {
-                $missing[$key] = true;
-
-                continue;
-            }
-
-            $pins[$key] ??= [
-                'name' => (string) $stop->store_name,
-                'depot' => (int) $stop->depot_id,
-                'lat' => round((float) $stop->latitude, 6),
-                'lng' => round((float) $stop->longitude, 6),
-                'ids' => [],
-                'backload' => false,
-                'rough' => ($stop->geo_source ?? null) === 'city',
-            ];
-            $pins[$key]['ids'][] = (int) $stop->id;
-            $pins[$key]['backload'] = $pins[$key]['backload'] || str_starts_with((string) $stop->remarks, Trip::BACKLOAD_NOTE);
-        }
-
-        return ['stores' => array_values($pins), 'missing' => count($missing)];
-    }
 }

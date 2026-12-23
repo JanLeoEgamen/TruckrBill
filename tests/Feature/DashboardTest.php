@@ -98,6 +98,31 @@ class DashboardTest extends TestCase
         }
     }
 
+    public function test_the_calendar_alone_loads_for_the_month_arrows_and_has_the_cards_gate(): void
+    {
+        $this->trip(['delivery_date' => '2026-12-09']);
+
+        // Only the calendar (no page around it), the month asked for, this month for anything else.
+        $this->actingAs($this->userWith('view trips', 'view dashboard-calendar'))
+            ->get(route('dashboard.calendar', ['month' => '2027-01']))
+            ->assertOk()
+            ->assertSee('data-dash-calendar', false)
+            ->assertSee('January 2027')
+            ->assertDontSee('Hello,')
+            ->assertDontSee('Jump to');
+
+        $this->get(route('dashboard.calendar', ['month' => 'next']))->assertOk()->assertSee('December 2026')->assertSee('1 trip on Dec 9');
+
+        // The card's permission and a trips permission are both needed, like on the dashboard.
+        $this->actingAs($this->userWith('view trips', 'upload trips'))->get(route('dashboard.calendar'))->assertForbidden();
+        $this->actingAs($this->userWith('view dashboard-calendar'))->get(route('dashboard.calendar'))->assertForbidden();
+
+        // A trucker only counts their own company here too.
+        $other = (int) DB::table('truckers')->insertGetId(['code' => 'OTH', 'company_name' => 'Other Trucking']);
+
+        $this->actingAs($this->truckerOf($other))->get(route('dashboard.calendar'))->assertOk()->assertDontSee('1 trip on Dec 9');
+    }
+
     public function test_roles_that_saw_the_work_queue_are_given_the_new_cards(): void
     {
         $this->seedPermissions();
@@ -181,6 +206,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the cards existed.
         DB::table('permissions')->whereIn('name', ['view dashboard-money', 'view dashboard-pipeline'])->delete();
@@ -260,6 +286,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the cards existed.
         DB::table('permissions')->whereIn('name', ['view dashboard-trend', 'view dashboard-delivery'])->delete();
@@ -328,6 +355,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the card existed.
         DB::table('permissions')->where('name', 'view dashboard-truckers')->delete();
@@ -374,5 +402,12 @@ class DashboardTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
 
         return $user->fresh();
+    }
+
+    // The old permission the Manager role held before the approval matrix: the migrations of that time read it.
+    private function legacyFinalApproval(): void
+    {
+        \Spatie\Permission\Models\Permission::findOrCreate('approve-final bills');
+        \Spatie\Permission\Models\Role::findByName('Manager')->givePermissionTo('approve-final bills');
     }
 }

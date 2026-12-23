@@ -7,6 +7,8 @@
         </x-page-header>
     </x-slot>
 
+    <x-approvals-empty flow="Incident reports" />
+
     @php
         $types = \App\Models\Incident::TYPES;
         // A status chip keeps the search and the filters; a pill takes one filter off.

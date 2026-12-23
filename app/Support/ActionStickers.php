@@ -15,7 +15,7 @@ class ActionStickers
     // status in Trip / BillFlow never goes missing from the corner. Urgent ones are drawn solid.
     private const CATALOGUE = [
         'Trips.pending' => ['clipboard', 'Confirm your trips', true],
-        'Trips.rate_requested' => ['message', 'Answer rate requests', false],
+        'Trips.rate_asked' => ['message', 'Answer rate requests on the bill', false],
         'Trips.declined' => ['repeat', 'Reassign declined trips', false],
         'Trips.confirmed' => ['truck', 'Dispatch the trucks', false],
         'Trips.dispatched' => ['pin', 'Close trips on the road', false],
@@ -29,10 +29,16 @@ class ActionStickers
         'Bills.for_closing' => ['mail', 'Confirm your payment', true],
         'Bills.returned' => ['undo', 'Fix returned bills', false],
         'Incidents.open' => ['alert', 'Resolve incidents', true],
+        'Incidents.pending' => ['shield', 'Approve incident reports', true],
+        'Incidents.to_validate' => ['check', 'Validate incident reports', true],
+        'Incidents.to_charge' => ['banknote', 'Charge incident reports', true],
+        'Incidents.contestable' => ['alert', 'Contest incident reports', true],
+        'Adjustments.for_first' => ['pen', 'Review billing adjustments', true],
+        'Adjustments.for_final' => ['shield', 'Approve billing adjustments', true],
     ];
 
     // The order they are drawn in: money first, then the trips, then the rest.
-    private const GROUP_ORDER = ['Bills' => 0, 'Incidents' => 1, 'Trips' => 2];
+    private const GROUP_ORDER = ['Bills' => 0, 'Incidents' => 1, 'Adjustments' => 1, 'Trips' => 2];
 
     public static function forUser(User $user): array
     {

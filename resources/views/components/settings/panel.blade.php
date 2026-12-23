@@ -18,7 +18,7 @@
                      blocks that are cards themselves) instead of one card of sections;
                      "compact" puts them closer together
 
-    The card holds <x-settings.section>s, separated by a thin rule.
+    Each <x-settings.section> is its own card (one container per category), with a gap between them.
 --}}
 <div id="settings-panel-{{ $id }}" data-settings-panel="{{ $id }}" role="tabpanel" aria-labelledby="settings-tab-{{ $id }}"
      tabindex="-1" @class(['focus:outline-none', 'hidden' => ! $active])>
@@ -35,7 +35,8 @@
             {{ $slot }}
         </div>
     @else
-        <div class="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-card dark:divide-gray-700 dark:border-gray-700 dark:bg-gray-800">
+        {{-- One container per category: each <x-settings.section> that is a direct child becomes its own card. --}}
+        <div class="space-y-5 [&>section]:rounded-2xl [&>section]:border [&>section]:border-gray-200 [&>section]:bg-white [&>section]:shadow-card dark:[&>section]:border-gray-700 dark:[&>section]:bg-gray-800">
             {{ $slot }}
         </div>
     @endif

@@ -60,7 +60,7 @@ class BillFlow
         'confirm' => ['label' => 'Confirm billing', 'from' => ['waiting_trucker' => 'confirm bills'], 'to' => 'for_logistics', 'ask' => 'The trips and the total are right. The bill goes to Logistics for the 1st approval.'],
         'approve' => ['label' => 'Approve (1st)', 'from' => ['for_logistics' => 'approve-first bills'], 'to' => 'for_manager', 'ask' => 'The bill goes to the Manager for the 2nd approval.'],
         'final-approve' => ['label' => 'Approve (2nd)', 'from' => ['for_manager' => 'approve-final bills'], 'to' => 'for_check', 'ask' => 'The bill goes to Finance to be checked.'],
-        'check' => ['label' => 'Checked, ask for invoice', 'from' => ['for_check' => 'process bills'], 'to' => 'awaiting_si', 'ask' => 'The trucker is asked to send the sales invoice.'],
+        'check' => ['label' => 'Checked, ask for invoice', 'from' => ['for_check' => 'check bills'], 'to' => 'awaiting_si', 'ask' => 'The trucker is asked to send the sales invoice.'],
         'invoice' => ['label' => 'Send invoice to Finance', 'from' => ['awaiting_si' => 'confirm bills'], 'to' => 'for_process', 'intro' => 'Finance gets your invoice and prepares the payment.'],
         'process' => ['label' => 'Processed', 'from' => ['for_process' => 'process bills'], 'to' => 'for_release', 'intro' => 'Type the RFP number BOS gave this bill. It then waits for the check to be released.'],
         'release' => ['label' => 'Release check', 'from' => ['for_release' => 'process bills'], 'to' => 'for_closing', 'ask' => 'The trucker is told the check is out and asked to confirm the payment.'],
@@ -77,11 +77,14 @@ class BillFlow
         ],
         'disapprove' => [
             'label' => 'Disapprove',
-            'from' => ['for_logistics' => 'approve-first bills', 'for_manager' => 'approve-final bills', 'for_check' => 'process bills', 'returned' => 'adjust bills'],
+            'from' => ['for_logistics' => 'approve-first bills', 'for_manager' => 'approve-final bills', 'for_check' => 'check bills', 'returned' => 'adjust bills'],
             'to' => 'archived', 'reason' => 'Why is this bill disapproved?', 'style' => 'danger',
             'intro' => 'The bill is archived and its trips are freed, so they can be billed again. This cannot be undone.',
         ],
     ];
+
+    // The 1st approval, the 2nd approval and the check ('check bills') are abilities of the approval matrix
+    // (App\Support\Approvals), the other names are permissions of a role: a step reads both the same way, through can().
 
     // Who a bill waits for, in one word, for the Bills list. A finished bill waits for nobody.
     public const WAITING_ON = [
@@ -123,7 +126,8 @@ class BillFlow
             'waiting_trucker', 'awaiting_si', 'for_closing' => ['trucker_id' => $truckerId],
             'for_logistics' => ['permission' => 'approve-first bills'],
             'for_manager' => ['permission' => 'approve-final bills'],
-            'for_check', 'for_process', 'for_release' => ['permission' => 'process bills'],
+            'for_check' => ['permission' => 'check bills'],
+            'for_process', 'for_release' => ['permission' => 'process bills'],
             'returned' => ['permission' => 'adjust bills'],
             default => null,
         };

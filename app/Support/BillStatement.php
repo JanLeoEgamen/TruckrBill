@@ -63,6 +63,7 @@ class BillStatement
             'facts' => array_filter([
                 'Bill number' => $bill->number,
                 'Trucker' => $bill->company_name,
+                'Charged to' => (string) $bill->charging_company,
                 'Trips of' => $day($bill->period_start) . ' - ' . $day($bill->period_end),
                 'Status' => BillFlow::STATUSES[$bill->status],
                 'Sales invoice' => (string) $bill->si_number,

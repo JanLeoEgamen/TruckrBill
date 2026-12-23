@@ -41,14 +41,14 @@ class OverviewMetrics
         $charts = [];
 
         if (in_array('trips.index', $routes, true)) {
-            $counts = self::statusCounts('trips', $user->can('view trips') ? null : (int) ($user->trucker_id ?? 0));
+            $counts = self::statusCounts('trips', \App\Support\CompanyScope::for($user, 'view trips'));
 
             $figures['trips.index'] = array_map(fn (string $status) => ['label' => __(Trip::STATUSES[$status]), 'value' => (int) ($counts[$status] ?? 0), 'url' => route('trips.index', ['status' => $status])], self::TRIPS);
             $charts[] = self::rows(__('Trips by status'), '', self::byStatus($counts, Trip::STATUSES, 'trips.index'));
         }
 
         if (in_array('bills.index', $routes, true)) {
-            $counts = self::statusCounts('bills', $user->can('view bills') ? null : (int) ($user->trucker_id ?? 0));
+            $counts = self::statusCounts('bills', \App\Support\CompanyScope::for($user, 'view bills'));
             $open = array_sum(array_diff_key($counts, array_flip(self::FINISHED_BILLS)));
 
             $figures['bills.index'] = [
@@ -59,7 +59,7 @@ class OverviewMetrics
         }
 
         if (in_array('incidents.index', $routes, true)) {
-            $counts = self::statusCounts('incidents', $user->can('view incidents') ? null : (int) ($user->trucker_id ?? 0));
+            $counts = self::statusCounts('incidents', \App\Support\CompanyScope::for($user, 'view incidents'));
 
             $figures['incidents.index'] = [['label' => __(Incident::STATUSES['open']), 'value' => (int) ($counts['open'] ?? 0), 'url' => route('incidents.index', ['status' => 'open'])]];
         }
@@ -75,10 +75,10 @@ class OverviewMetrics
     }
 
     // Rows per status: one grouped query, the company's own when $truckerId is given.
-    private static function statusCounts(string $table, ?int $truckerId): array
+    private static function statusCounts(string $table, int|array|null $truckerId): array
     {
         return DB::table($table)
-            ->when($truckerId !== null, fn ($query) => $query->where('trucker_id', $truckerId))
+            ->when($truckerId !== null, fn ($query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $truckerId))
             ->groupBy('status')
             ->selectRaw('status, count(*) as total')
             ->pluck('total', 'status')

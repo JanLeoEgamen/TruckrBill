@@ -8,6 +8,7 @@
         ['permission' => ['view trips', 'confirm trips'], 'route' => 'trips.index', 'title' => __('Trips')],
         ['permission' => 'upload trips', 'route' => 'schedule.create', 'title' => __('Upload Schedule')],
         ['permission' => ['view bills', 'confirm bills'], 'route' => 'bills.index', 'title' => __('Bills')],
+        ['permission' => 'send announcements', 'route' => 'announcements.index', 'title' => __('Announcements')],
         ['permission' => 'view masterlists', 'route' => 'truckers.index', 'title' => __('Master Data')],
         ['permission' => 'view roles', 'route' => 'roles.index', 'title' => __('Roles')],
         ['permission' => 'view users', 'route' => 'users.index', 'title' => __('Users')],

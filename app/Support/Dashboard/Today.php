@@ -14,7 +14,7 @@ class Today
 {
     public static function forUser(User $user): array
     {
-        $scope = $user->can('view trips') ? null : (int) ($user->trucker_id ?? 0);
+        $scope = \App\Support\CompanyScope::for($user, 'view trips');
         $today = now()->toDateString();
         $next = self::trips($scope)->where('delivery_date', '>=', $today)->min('delivery_date');
         $date = $next ? substr($next, 0, 10) : null;
@@ -55,10 +55,12 @@ class Today
         ];
     }
 
-    private static function trips(?int $truckerId): Builder
+    private static function trips(int|array|null $truckerId): Builder
     {
         return DB::table('trips')
             ->where('status', '!=', 'cancelled')
-            ->when($truckerId !== null, fn (Builder $query) => $query->where('trucker_id', $truckerId));
+            // Counted like the Trips list it links to: an archived trip is left out.
+            ->whereNull('archived_at')
+            ->when($truckerId !== null, fn (Builder $query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $truckerId));
     }
 }

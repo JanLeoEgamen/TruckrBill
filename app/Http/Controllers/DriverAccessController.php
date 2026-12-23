@@ -62,6 +62,32 @@ class DriverAccessController extends Controller implements HasMiddleware
         return back()->with('success', $driver->name . ' can sign in with the new PIN.');
     }
 
+    // The saved PIN of one driver, for the Show PIN button. A POST (never cached, never in an address) and
+    // `no-store`; the page itself never holds a PIN. Only the account's own company's drivers.
+    public function revealPin(Request $request, $id)
+    {
+        $driver = $this->driver($request, (int) $id);
+        $pin = $driver->role === 'Driver' ? DriverPass::revealPin((int) $driver->id) : null;
+
+        if ($pin === null) {
+            return $this->errorResponse(__('This PIN was given before it could be kept. Press Change PIN to see it.'), 404);
+        }
+
+        return response()->json(['status' => 'success', 'pin' => $pin])->header('Cache-Control', 'no-store, private');
+    }
+
+    // A random PIN for every driver that has none. The ones that have a PIN keep it and stay signed in.
+    public function generateAll(Request $request)
+    {
+        $names = DriverPass::generateMissing($this->company($request));
+
+        if ($names === []) {
+            return back()->withErrors(['driver' => __('Every driver already has a PIN.')]);
+        }
+
+        return back()->with('success', trans_choice('{1} :count driver got a PIN. Press Show PIN on the card to read it.|[2,*] :count drivers got a PIN. Press Show PIN on each card to read it.', count($names), ['count' => count($names)]));
+    }
+
     public function turnOff(Request $request, $id)
     {
         $driver = $this->driver($request, (int) $id);

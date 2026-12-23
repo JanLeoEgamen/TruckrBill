@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Setting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -66,9 +67,32 @@ class SettingTest extends TestCase
         $start = strpos($html, '<form id="settings-form"');
         $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
 
-        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
+        foreach (['app_name', 'bill_run_day', 'bill_from_day', 'bill_to_day', 'bill_include_older', 'incident_contest_days', 'incident_gl_account_id', 'email_notifications', 'notification_watchers[]', 'support_content', 'privacy_policy_content', 'terms_of_service_content'] as $field) {
             $this->assertStringContainsString('name="' . $field . '"', $form);
         }
+    }
+
+    // The search box, the "Jump to" anchors, the units and the settings that need a switch are markup that
+    // settings.js reads (tests/Browser/settings-find.spec.js drives them): keep the hooks, and keep the search
+    // box out of what is saved.
+    public function test_the_page_has_what_the_search_the_jump_chips_and_the_dimming_read(): void
+    {
+        $html = $this->actingAs($this->userWith('view settings', 'edit settings'))->get(route('settings.index'))->assertOk()->getContent();
+
+        // A search box with no name and no id: it is not a setting and must never be posted or tracked as an edit.
+        $this->assertMatchesRegularExpression('/<input type="search" data-settings-search(?![^>]*\b(?:name|id)=)[^>]*>/', $html);
+        $this->assertStringContainsString('data-settings-empty', $html);
+        $this->assertStringContainsString('id="settings-discard"', $html);
+
+        // Each titled group is its own container with an anchor the chips scroll to.
+        foreach (['weekly-billing', 'incident-reports', 'old-trips', 'trucker-accounts', 'own-trucks', 'stop-files', 'taxes', 'show-maps', 'live-position'] as $anchor) {
+            $this->assertStringContainsString('id="section-' . $anchor . '"', $html);
+        }
+
+        // A number says what it counts, and a setting that needs a switch names the switches it needs.
+        $this->assertStringContainsString('data-unit', $html);
+        $this->assertStringContainsString('data-depends-on="maps-enabled maps-live"', $html);
+        $this->assertStringContainsString('data-depends-on="maps-enabled maps-routing"', $html);
     }
 
     public function test_the_billing_days_default_to_a_wednesday_run_of_thursday_to_sunday_and_can_be_changed(): void
@@ -84,6 +108,42 @@ class SettingTest extends TestCase
         $this->putJson(route('settings.update'), $this->payload(['bill_run_day' => '8', 'bill_from_day' => '0']))
             ->assertUnprocessable()->assertJsonValidationErrors(['bill_run_day', 'bill_from_day']);
         $this->assertSame([1, 1, 6, false], $days());
+    }
+
+    public function test_the_time_to_contest_incident_reports_is_five_days_and_can_be_changed(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+
+        $this->assertSame(5, Setting::incidentContestDays());
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '0']))->assertOk();
+        $this->assertSame(0, Setting::incidentContestDays());
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '31']))->assertUnprocessable()->assertJsonValidationErrors('incident_contest_days');
+        $this->putJson(route('settings.update'), $this->payload(['incident_contest_days' => '-1']))->assertUnprocessable();
+        $this->assertSame(0, Setting::incidentContestDays());
+    }
+
+    public function test_the_gl_account_of_incident_charges_is_picked_from_the_list_and_can_be_cleared(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+        $account = (int) DB::table('gl_accounts')->insertGetId(['account_number' => '5102', 'name' => 'Towing', 'created_at' => now(), 'updated_at' => now()]);
+        $gone = (int) DB::table('gl_accounts')->insertGetId(['account_number' => '5103', 'name' => 'Old', 'deleted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->assertNull(Setting::incidentGlAccount());
+        $this->get(route('settings.index'))->assertOk()->assertSee('GL account for incident charges')->assertSee('5102 - Towing');
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => $account]))->assertOk();
+        $this->assertSame(['5102', 'Towing'], [Setting::incidentGlAccount()->account_number, Setting::incidentGlAccount()->name]);
+
+        // Not a number from the list, a deleted account, not a number at all: nothing changes.
+        foreach ([999999, $gone, 'abc'] as $bad) {
+            $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => $bad]))->assertUnprocessable()->assertJsonValidationErrors('incident_gl_account_id');
+        }
+        $this->assertSame($account, (int) Setting::incidentGlAccount()->id);
+
+        $this->putJson(route('settings.update'), $this->payload(['incident_gl_account_id' => '']))->assertOk();
+        $this->assertNull(Setting::incidentGlAccount());
     }
 
     public function test_saving_replaces_the_name_and_needs_edit_settings(): void

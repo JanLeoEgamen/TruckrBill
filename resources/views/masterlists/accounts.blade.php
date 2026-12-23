@@ -4,9 +4,9 @@
         <div class="mx-auto max-w-[44rem]">
             <x-page-header title="{{ __('Accounts of :company', ['company' => $trucker->company_name]) }}">
                 @if ($trucker->fleet === 'Internal')
-                    <x-work.button variant="secondary" :href="route('internal-truckers.index')">{{ __('All internal truckers') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('internal-truckers.index')">{{ __('Back to internal truckers') }}</x-work.button>
                 @else
-                    <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('All truckers') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('Back to truckers') }}</x-work.button>
                 @endif
             </x-page-header>
         </div>
@@ -16,7 +16,7 @@
         <x-work.errors />
 
         <x-work.hint :title="__('Who sees what.')">
-            {{ __('These people sign in and see only this company\'s trips and bills.') }}
+            {{ __('These people sign in and see only this company\'s trips and bills while they work for it. An account can belong to several companies: it switches between them in its account menu.') }}
         </x-work.hint>
 
         @if ($accounts->isEmpty())
@@ -66,7 +66,7 @@
             ]" />
 
             @if ($free->isEmpty())
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('No free account has the Trucker role yet. Do step 1, then come back.') }}</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('No other account has the Trucker role yet. Do step 1, then come back.') }}</p>
                 @can('view users')
                     <x-work.button variant="secondary" :href="route('users.index')" class="mt-3">{{ __('Open Users') }}</x-work.button>
                 @endcan

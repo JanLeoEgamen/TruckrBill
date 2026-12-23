@@ -35,6 +35,7 @@
 import { moveNavIndicator } from './nav-indicator';
 import { slideChips, slideHighlight } from './nav-slide';
 import { showToast } from './toast';
+import { celebrate, nextOf } from './celebrate';
 import { confirmDiscard, forgetChanges, hasUnsavedChanges } from './unsaved-guard';
 
 // One lazy chunk per page module; the key is './../pages/<name>.js'.
@@ -562,9 +563,15 @@ const flash = (doc) => {
     const note = doc.querySelector('[data-flash]');
 
     if (note) {
-        const { message, flash: type, linkLabel, linkUrl } = note.dataset;
+        const { message, flash: type, linkLabel, linkUrl, celebrate: milestone } = note.dataset;
+        const onward = nextOf(note.dataset);
 
         showToast(message, ['success', 'error'].includes(type) ? type : 'warning', linkUrl ? { label: linkLabel, url: linkUrl } : null);
+
+        // A finished milestone (a trip closed, a bill paid) also gets the short "well done" effect.
+        if (milestone) {
+            celebrate(milestone, message, onward);
+        }
     }
 };
 

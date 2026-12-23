@@ -50,10 +50,11 @@ return [
     'trips.index' => [
         'title' => 'Trips',
         'steps' => [
-            ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
-            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it, decline it or ask for a new rate.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
-            ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
+            ['Find a trip', 'Press a status to see only those trips. Search by plate or trucker, or press Filters to pick dates and a depot. The list opens on this week, Monday to Sunday: change the dates, or remove them, to see other days.', 'Filters', ['list', 'Plate or trucker', 'top', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Confirmed'], null]],
+            ['Answer a new trip', 'A Pending trip needs your answer. Open it to confirm it or decline it. If you want another rate, ask for it: the trip goes on and Logistics answers when it is billed.', 'Confirm trip', ['card', 'Friday, 2 stops', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['Confirm several at once', 'Press Select, tap the Pending trips you will do (or tick Select all), then press Confirm selected. A trip with no stores yet cannot be confirmed, so it is left out.', 'Confirm selected', ['list', 'Trips', 'row', ['Friday, 2 stops|Pending', 'Saturday, 1 stop|Pending'], 'Trips confirmed'], 'confirm trips'],
             ['Add the next deliveries', 'Upload schedule takes a CSV file and makes the trips from it. Each trucker is told at once.', 'Upload schedule', ['card', 'Trips', null, ['This week|12'], null], 'upload trips'],
+            ['Old trips', 'A trip can be archived in any status: it leaves this list but stays on its bill. Press Archived (it shows once there are some) to see them. Open a trip and press Archive trip to hide it, or Bring back to return it. An admin can also have finished trips archived by themselves after some days (System Configuration).', 'Archived', ['list', 'Trips', 'row', ['Friday, 2 stops|Closed', 'Saturday, 1 stop|Closed'], 'Trip archived'], 'archive trips'],
             ['Add just one trip', 'Add trip is for a single truck on a single day: pick the date, depot and truck, then type the store codes.', 'Add trip', ['form', 'Add trip', null, ['Truck|ABC 1234', 'Stores|10000675'], 'Trip added'], 'upload trips'],
         ],
     ],
@@ -70,10 +71,10 @@ return [
     'trips.show' => [
         'title' => 'Trip',
         'steps' => [
-            ['See whose turn it is', 'The box at the top says what happens next, and who has to do it.', 'All trips', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
-            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why, or ask for a new rate.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
+            ['See whose turn it is', 'The box at the top says what happens next, and who has to do it.', 'Back to trips', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['Say if you will do it', 'Confirm the trip if your truck will go. If not, decline it and say why. You can also ask for another rate: it does not stop the trip, and Logistics answers it when the trip is billed.', 'Confirm trip', ['card', 'Will you do this trip?', 'Pending', ['Rate|₱4,400.00'], 'Trip confirmed'], 'confirm trips'],
             ['Send the truck out', 'Pick the driver, let them sign on the screen, then press Dispatch.', 'Dispatch', ['form', 'Dispatch', null, ['Driver|Juan Cruz', 'Signature|Signed'], 'Dispatched'], 'dispatch trips'],
-            ['Record the deliveries', 'Step 1: press Served or Backload for each store. Step 2: press Close trip, which saves your answers too.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
+            ['Record the deliveries', 'Step 1: for each store, press Served (a window opens: add the proof file and a note if you like, then confirm) or Backload (the window says it goes to the waiting stops) or Cancelled (nothing was delivered there: a note saying why is required, a file is welcome, the store stays on the trip as a record and does not count for the rate of the trip). Use Edit files & note to change them later. Stores can be answered in any order. When the last store is answered you are asked once to close the trip. If something is still missing (a file for a Served store, a note for a Cancelled one, or the Start trip of the driver) your answers are kept and the page says what is left; once it is done, press Close trip.', 'Close trip', ['card', 'Stops', null, ['First store|Served', 'Second store|Backload'], 'Trip closed'], 'dispatch trips'],
             ['Keep the papers with the store', 'Once the trip is confirmed, press Add files under a store to attach its delivery receipt or photos. You can pick several pictures or PDFs.', 'Add files', ['card', 'First store', null, ['File|receipt.jpg'], 'File added'], 'dispatch trips'],
             ['See where the stores are', 'The Map card shows the depot and the stores in order, with a check on the ones served and a cross on a backload. A store without a pin is listed under the map: place it in Master Data, Stores.', 'Map', ['card', 'Map', null, ['On the map|2', 'Not placed yet|1'], null], null, 'maps'],
             ['Watch the truck', 'While the trip is on the road, the map shows a dark round pin where the driver\'s phone last said the truck was, and a solid line for the way it drove. Under the map it says how long ago that was: if the phone goes quiet it reads "last seen 12 min ago" instead of pretending to be live. Where a driver pressed I arrived, the stop says when.', 'Map', ['card', 'Map', null, ['Truck|last seen 2 min ago', 'Stop 1|Arrived 9:42 AM'], null], 'view trips', 'live'],
@@ -87,7 +88,24 @@ return [
             ['Stores without a truck', 'A store lands here when it is taken off a trip, or comes back as a backload. Press Backload or Unassigned to see only those.', 'Backload', ['list', 'Store name or code', 'top', ['Taguig store|Backload', 'Imus store|Unassigned'], null]],
             ['Put it on a trip', 'Pick a trip from the same depot, then press Assign.', 'Assign', ['card', 'Taguig store', null, ['Trip|Saturday'], 'Stop assigned']],
             ['Move several at once', 'Press Select and tick the stores of one depot (or Select all). Pick the trip in the bar at the bottom, then press Assign selected.', 'Select', ['card', 'Sta. Rosa', null, ['Taguig store|Ticked', 'Imus store|Ticked'], 'Stops assigned']],
-            ['Use the map', 'The map shows where the listed stores are, so you can see which ones lie on the same road. Press a pin to find its stop in the list. While you are selecting, press a pin to tick or drop that store; a store waiting for several days is ticked once for all of them. Stores without a pin are only in the list: place them in Master Data, Stores.', 'Select', ['card', 'Map', null, ['On the map|2', 'Ticked|1'], null], null, 'maps'],
+            ['Send it elsewhere', 'Press Send elsewhere on a stop (or tick several and use the bar) to move it to Transpotify, or return it to the farm and choose the depot. It leaves this list and stays under Sent away, where Put back undoes it.', 'Send elsewhere', ['card', 'Taguig store', null, ['Where|Transpotify'], 'Stop sent']],
+        ],
+    ],
+
+    'adjustments.index' => [
+        'title' => 'Billing adjustments',
+        'steps' => [
+            ['Find a request', 'Press a status to see the requests that wait for someone, or search by bill number or trucker.', 'Search', ['list', 'Bill number or trucker', 'top', ['+₱1,500.00|For Approver 01', '−₱200.00|Approved'], null]],
+            ['Ask for an adjustment', 'When an earlier bill is not right, press Request an adjustment, pick the bill (and the trip, if it is about one), say if the amount is added or taken off, and explain why. Approver 01 reviews it, then Approver 02 sets the final amount, which may differ from yours.', 'Request an adjustment', ['form', 'Request an adjustment', null, ['Bill|TST000001', 'Amount|₱1,500.00'], 'Request sent'], 'request adjustments'],
+        ],
+    ],
+
+    'adjustments.show' => [
+        'title' => 'Billing adjustment',
+        'steps' => [
+            ['See where it is', 'The Approvals card says who has answered and what they wrote. Once approved, the final amount goes on the next bill of the trucker, once.', 'Back to adjustments', ['card', 'Approvals', 'For Approver 01', ['Approver 01|Waiting', 'Approver 02|After Approver 01'], null]],
+            ['Review the request', 'Approver 01 reads the explanation and presses Send to Approver 02, or Turn down with a reason. The company is told when it is turned down.', 'Send to Approver 02', ['card', 'Approvals', 'For Approver 01', ['Your review is needed.|Send to Approver 02'], 'Sent on'], 'approve-first adjustments'],
+            ['Set the final amount', 'Approver 02 presses Approve and types the final amount. It can be more or less than what was asked, and only this amount is applied. Turn down says why nothing is applied.', 'Approve', ['form', 'Approve', null, ['Final amount (₱)|1,200.00'], 'Approved'], 'approve-final adjustments'],
         ],
     ],
 
@@ -95,16 +113,27 @@ return [
         'title' => 'Incidents',
         'steps' => [
             ['Find an incident', 'Press Open to see what still needs an answer. Search by plate or trucker, or press Filters to pick a type and dates.', 'Filters', ['list', 'Plate or trucker', 'top', ['Truck breakdown|Open', 'Delay|Resolved'], null]],
-            ['Report a new one', 'Open the trip it happened on and press Report an incident. Add photos if you have them.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
+            ['File a report', 'Open the trip it happened on once it is dispatched and press Report an incident. Add photos if you have them. The depot head approves it before the company is told.', 'Trips', ['card', 'Incidents', null, ['Trip|Friday'], null], 'report incidents'],
         ],
     ],
 
     'incidents.show' => [
         'title' => 'Incident',
         'steps' => [
-            ['Read what happened', 'The top says which truck, when and where. Press a photo to see it large.', 'All incidents', ['card', 'Truck breakdown', 'Open', ['Reported by|Juan Cruz'], null]],
-            ['Charge or deduct', 'Under Bill charges, Add charge puts a cost or a deduction on the bill of this trip. If the trip is not billed yet, it waits and is added when the bill is made.', 'Add charge', ['form', 'Add charge', null, ['What is it for?|Towing', 'Amount|₱1,500.00'], 'Added'], 'adjust bills'],
+            ['Read what happened', 'The top says which truck, when and where. Press a photo to see it large.', 'Back to incidents', ['card', 'Truck breakdown', 'Open', ['Reported by|Juan Cruz'], null]],
+            ['Approve the report', 'A report you did not file waits for you under Approval: press Approve report (or Turn down, with a reason). Approving tells the company, which can then contest it for a few days. A turned down report is never shown to the company.', 'Approve report', ['card', 'Approval', 'Awaiting approval', ['Your approval is needed.|Approve report'], 'Approved'], 'approve incidents'],
+            ['Validate the report', 'Once the company has had its time to contest (or has contested), Logistics weighs the depot\'s report and the contest. Press Validate report to let it stand (a contest is denied) or Withdraw report, with a reason, to drop it (a contest is accepted). Attach files (photos or PDFs) to back up the decision. Not the person who filed it. It is final.', 'Validate report', ['form', 'Validate report', null, ['Your note (optional)|Photos and the depot agree'], 'Validated'], 'validate incidents'],
+            ['Add a bill charge', 'A manager adds the charges of a validated report: Add charge puts a cost or a deduction on the trip, named after the GL account of System Configuration. Every validated report needs its charge before it leaves your list. The charge goes on the bill of the trip.', 'Add charge', ['form', 'Add charge', null, ['Amount|₱1,500.00'], 'Added'], 'charge incidents'],
+            ['Contest the report', 'When a report is approved against your company, press Contest the report and say why. Photos help. You can do this once, until the date shown, and no bill takes its charges meanwhile. Logistics decides.', 'Contest the report', ['form', 'Contest the report', null, ['Why do you contest it?|The goods were already damaged'], 'Contest sent'], 'contest incidents'],
             ['Close it off', 'When it is dealt with, press Mark as resolved and write what was done. The trucker is told.', 'Mark as resolved', ['form', 'Mark as resolved', null, ['What was done?|Another truck was sent'], 'Resolved'], 'resolve incidents'],
+        ],
+    ],
+
+    'announcements.index' => [
+        'title' => 'Announcements',
+        'steps' => [
+            ['Tell people something', 'Write a title and a message, pick everyone or some roles (the Trucker role reaches every trucking company), then send now or later.', 'New announcement', ['form', 'New announcement', null, ['Title|Holiday cut-off'], 'Sent']],
+            ['Change your mind', 'One that was not sent yet can be cancelled.', 'Cancel', ['list', 'Announcements', 'row', ['Holiday|Scheduled'], null]],
         ],
     ],
 
@@ -141,7 +170,7 @@ return [
     'bills.show' => [
         'title' => 'Bill',
         'steps' => [
-            ['See where the bill is', 'The box at the top says whose turn it is. History lists everything done so far.', 'All bills', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
+            ['See where the bill is', 'The box at the top says whose turn it is. History lists everything done so far.', 'Back to bills', ['card', 'What happens next', null, ['Waiting for|the trucker'], null]],
             ['Confirm your bill', 'Check the trips and the total. If they are right, press Confirm billing.', 'Confirm billing', ['card', 'Amount', 'Waiting for trucker', ['Total|₱9,520.00'], 'Confirmed'], 'confirm bills'],
             ['Send your invoice', 'When asked, press Send invoice to Finance, type its number and add its photos or PDF (you can add several).', 'Send invoice to Finance', ['form', 'Sales invoice', null, ['Sales invoice number|0001', 'Photos of the invoice|invoice.jpg'], 'Invoice sent'], 'confirm bills'],
             ['Give the 1st approval', 'Check the trips and rates. Approve the bill and it moves on to the Manager.', 'Approve (1st)', ['card', 'Amount', 'For 1st approval', ['Total|₱9,520.00'], 'Approved'], 'approve-first bills'],
@@ -195,7 +224,7 @@ return [
         'steps' => [
             ['Add your people', 'Press Add driver, type the name, pick Driver or Crew and save. Logistics sees them right away.', 'Add driver', ['form', 'Add driver', null, ['Name|Juan Cruz', 'Role|Driver'], 'Saved']],
             ['Keep them up to date', 'Press Edit to change a name or number. Remove takes someone off your list. The usual driver of a truck cannot be removed until Logistics changes the truck.', 'Edit', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Driver'], null]],
-            ['Let drivers see their trips', 'Press Create link and send the one link to your drivers. On each driver press Give a PIN, then type 6 numbers or press Generate for a random one, and tell it to the driver: you will not see it again. The driver opens the link, taps their name, presses the 6 numbers of the PIN on the keypad, then sees their own trips and stores, never the rates.', 'Create link', ['card', 'Driver login link', null, ['Link|On', 'Drivers|2 can sign in'], 'Link ready']],
+            ['Let drivers see their trips', 'Press Create link and send the one link to your drivers. On each driver press Give a PIN, then type 6 numbers or press Generate for a random one, and tell it to the driver. Show PIN on the card reads it again and Hide PIN covers it. Generate all PINs gives every driver that has none a random one. The driver opens the link, taps their name, presses the 6 numbers of the PIN on the keypad, then sees their own trips and stores, never the rates.', 'Create link', ['card', 'Driver login link', null, ['Link|On', 'Drivers|2 can sign in'], 'Link ready']],
             ['If something goes wrong', 'Change PIN signs the driver out. Unlock lets a driver try again after five wrong PINs. Turn off stops one driver. Sign everyone out makes every driver type the PIN again. New link replaces the link if it got to the wrong person.', 'Unlock', ['list', 'Juan Cruz', 'row', ['Juan Cruz|Locked'], null]],
         ],
     ],
@@ -281,8 +310,8 @@ return [
     'profile.edit' => [
         'title' => 'Profile',
         'steps' => [
-            ['Keep your details right', 'Update your name and email. Staff and the notifications use these, so keep them current.', 'Save', ['form', 'Profile Information', null, ['First Name|Maria', 'Last Name|Santos'], 'Saved']],
-            ['Change your password', 'Type your current password, then the new one twice. Use a long one you do not use anywhere else.', 'Save', ['form', 'Update Password', null, ['Current Password|••••••••', 'New Password|••••••••••'], 'Saved']],
+            ['Keep your details right', 'Update your name and email. Staff and the notifications use these, so keep them current. Save changes turns on once you change something, and a field tells you what is wrong as soon as you leave it.', 'Save changes', ['form', 'Profile Information', null, ['First Name|Maria', 'Last Name|Santos'], 'Saved']],
+            ['Change your password', 'Type your current password, then the new one twice. The bar under it shows how strong it is, and the eye shows what you typed. Use a long one you do not use anywhere else.', 'Update password', ['form', 'Update Password', null, ['Current Password|••••••••', 'New Password|••••••••••'], 'Saved']],
             ['Leave only if you mean it', 'Delete Account removes your account for good, and asks you to confirm with your password first.', 'Delete Account', ['card', 'Delete Account', null, ['Confirmation|required'], null]],
         ],
     ],

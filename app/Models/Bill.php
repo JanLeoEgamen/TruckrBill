@@ -39,7 +39,7 @@ class Bill
         return self::query()->where('bills.id', $id)->first();
     }
 
-    public static function paginate(?int $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
+    public static function paginate(int|array|null $truckerId, ?string $status, array $filters = []): LengthAwarePaginator
     {
         return self::filtered(self::query(), $truckerId, $filters)
             ->selectSub(DB::table('trips')->selectRaw('count(*)')->whereColumn('bill_id', 'bills.id'), 'trips_count')
@@ -100,7 +100,7 @@ class Bill
     }
 
     // status => how many bills sit there, among those the filters leave.
-    public static function countsByStatus(?int $truckerId, array $filters = []): array
+    public static function countsByStatus(int|array|null $truckerId, array $filters = []): array
     {
         $query = DB::table('bills')->join('truckers', 'truckers.id', '=', 'bills.trucker_id');
 
@@ -112,10 +112,10 @@ class Bill
     }
 
     // Every filter but the status: search, trucker, and trips delivered inside the dates.
-    private static function filtered(Builder $query, ?int $truckerId, array $filters): Builder
+    private static function filtered(Builder $query, int|array|null $truckerId, array $filters): Builder
     {
         return $query
-            ->when($truckerId !== null, fn (Builder $q) => $q->where('bills.trucker_id', $truckerId))
+            ->when($truckerId !== null, fn (Builder $q) => \App\Support\CompanyScope::apply($q, 'bills.trucker_id', $truckerId))
             ->when($filters['trucker'] ?? null, fn (Builder $q, $id) => $q->where('bills.trucker_id', $id))
             ->when($filters['from'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_end', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $q, $date) => $q->whereDate('bills.period_start', '<=', $date))
@@ -123,7 +123,8 @@ class Bill
                 $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search)) . '%';
                 $q->where(fn (Builder $any) => $any
                     ->whereRaw("LOWER(bills.number) LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like]));
+                    ->orWhereRaw("LOWER(truckers.company_name) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(bills.charging_company) LIKE ? ESCAPE '!'", [$like]));
             });
     }
 
@@ -136,7 +137,7 @@ class Bill
             ->where('trips.bill_id', $billId)
             ->orderBy('trips.delivery_date')
             ->orderBy('trips.id')
-            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center', 'truck_types.name as truck_type'])
+            ->select(['trips.id', 'trips.delivery_date', 'trips.rate', 'trips.requested_rate', 'trips.rate_request_reason', 'trucks.plate_number', 'depots.name as depot_name', 'depots.profit_center', 'truck_types.name as truck_type'])
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
             ->get();
     }
@@ -196,10 +197,22 @@ class Bill
     {
         return DB::table('bill_charges')
             ->leftJoin('bills', 'bills.id', '=', 'bill_charges.bill_id')
+            ->leftJoin('users as proposer', 'proposer.id', '=', 'bill_charges.user_id')
             ->where('bill_charges.incident_id', $incidentId)
             ->where(fn (Builder $q) => $q->whereNull('bills.id')->orWhere('bills.status', '!=', 'archived'))
             ->orderBy('bill_charges.id')
-            ->get(['bill_charges.*', 'bills.number as bill_number']);
+            ->get(['bill_charges.*', 'bills.number as bill_number', DB::raw(User::fullNameSql('proposer') . ' as proposer_name')]);
+    }
+
+    // A charge nobody can hold against the company any more: its report was approved by the depot head, the company's time
+    // to contest it is over and Logistics validated it (validating decides any contest, and is only possible after the
+    // time is over or a contest is open). Only such a charge may go onto a bill.
+    private static function applicable(Builder $query): Builder
+    {
+        return $query->whereExists(fn (Builder $q) => $q->from('incidents as gate')
+            ->whereColumn('gate.id', 'bill_charges.incident_id')
+            ->whereIn('gate.status', Incident::APPROVED)
+            ->whereNotNull('gate.validated_at'));
     }
 
     // Put a charge on $bill (null = it waits for its trip to be billed). $charge = description, amount and
@@ -229,19 +242,19 @@ class Bill
         }
     }
 
-    // A charge from an incident report: on the bill its trip is on, else it waits for generate(). Returns
-    // that bill's number, or null while it waits. Throws RuleViolation.
-    public static function addIncidentCharge(object $incident, array $charge, int $userId): ?string
+    // A charge from a VALIDATED incident report (a manager adds it). It is on no bill yet: the weekly run or
+    // applyIncidentCharges() takes it (see applicable()). Throws RuleViolation.
+    public static function addIncidentCharge(int $incidentId, array $charge, int $userId): void
     {
-        return DB::transaction(function () use ($incident, $charge, $userId) {
-            // The bill first, then the trip: the order every other change of a bill takes them in.
-            $billId = DB::table('trips')->where('id', $incident->trip_id)->value('bill_id');
-            $bill = $billId ? DB::table('bills')->where('id', $billId)->lockForUpdate()->first() : null;
-            $trip = DB::table('trips')->where('id', $incident->trip_id)->lockForUpdate()->first();
+        DB::transaction(function () use ($incidentId, $charge, $userId) {
+            // The report first, so a decision on it (a withdrawal, say) cannot slip in between.
+            $incident = DB::table('incidents')->where('id', $incidentId)->lockForUpdate()->first();
 
-            if ((int) $trip->bill_id !== (int) $billId) {
-                throw new RuleViolation('The bill of this trip has just changed. Try again.');
+            if (! $incident || ! Incident::validated($incident)) {
+                throw new RuleViolation('Charges can only be added to a report that Logistics validated.');
             }
+
+            $trip = DB::table('trips')->where('id', $incident->trip_id)->lockForUpdate()->first();
 
             if ((int) $trip->trucker_id !== (int) $incident->trucker_id) {
                 throw new RuleViolation('The trip has since been given to another company, so no bill can take this charge.');
@@ -251,10 +264,49 @@ class Bill
                 throw new RuleViolation('The trip was cancelled, so no bill can take this charge.');
             }
 
-            self::insertCharge($bill, $charge, $userId, (int) $incident->id);
-
-            return $bill?->number;
+            DB::table('bill_charges')->insert($charge + ['bill_id' => null, 'incident_id' => $incidentId, 'user_id' => $userId, 'created_at' => now()]);
+            Incident::markCharged($incidentId, $userId);
         });
+    }
+
+    // Put the charges that may go on a bill onto the bill their trip is already on, the ones of $incidentId or of every
+    // incident. A trip not billed yet is not touched: generate() takes its charges. A charge that would take the total
+    // below zero stays off. Returns how many went on.
+    public static function applyIncidentCharges(?int $incidentId = null, ?int $userId = null): int
+    {
+        $due = self::applicable(DB::table('bill_charges')
+            ->join('incidents', 'incidents.id', '=', 'bill_charges.incident_id')
+            ->join('trips', 'trips.id', '=', 'incidents.trip_id')
+            ->whereNull('bill_charges.bill_id')
+            ->whereNotNull('trips.bill_id')
+            ->whereColumn('trips.trucker_id', 'incidents.trucker_id')
+            ->when($incidentId, fn (Builder $q) => $q->where('bill_charges.incident_id', $incidentId)))
+            ->get(['bill_charges.incident_id', 'incidents.trip_id'])
+            ->unique('incident_id');
+
+        $attached = 0;
+
+        foreach ($due as $row) {
+            $attached += DB::transaction(function () use ($row, $userId) {
+                // The bill first, then the trip: the order every other change of a bill takes them in.
+                $billId = DB::table('trips')->where('id', $row->trip_id)->value('bill_id');
+                $bill = $billId ? DB::table('bills')->where('id', $billId)->lockForUpdate()->first() : null;
+                $trip = DB::table('trips')->where('id', $row->trip_id)->lockForUpdate()->first();
+
+                if (! $bill || $bill->status === 'archived' || (int) $trip->bill_id !== (int) $bill->id) {
+                    return 0;
+                }
+
+                $waiting = self::applicable(DB::table('bill_charges')->whereNull('bill_charges.bill_id')->where('bill_charges.incident_id', $row->incident_id))
+                    ->orderByDesc('bill_charges.amount')
+                    ->lockForUpdate()
+                    ->get(['bill_charges.id', 'bill_charges.description', 'bill_charges.amount']);
+
+                return self::attachCharges((int) $bill->id, $bill->status, $waiting, $userId);
+            });
+        }
+
+        return $attached;
     }
 
     // Remove a charge from its incident report, and so from the bill it is on. Throws RuleViolation.
@@ -295,37 +347,93 @@ class Bill
         DB::table('bill_charges')->insert($copies->all());
     }
 
-    // The waiting incident charges of the trips just put on a new bill. Additions first, so a deduction
-    // has the most to come out of; one that still would take the total below zero stays off (the run must
-    // not fail for it), and its report says so.
-    private static function takeIncidentCharges(int $billId, int $truckerId, Collection $tripIds, ?int $userId): void
+    // A disapproved bill keeps its charges as they were; those that came from a billing adjustment are copied, as the incident
+    // ones are, so the amount still reaches the trucker's next bill and the request is not lost with the archived one.
+    public static function carryAdjustmentCharges(int $billId): void
+    {
+        $copies = DB::table('bill_charges')->where('bill_id', $billId)->whereNotNull('adjustment_id')->orderBy('id')->get()
+            ->map(fn (object $charge) => [
+                'bill_id' => null, 'adjustment_id' => $charge->adjustment_id, 'user_id' => $charge->user_id,
+                'description' => $charge->description, 'gl_account' => $charge->gl_account, 'amount' => $charge->amount, 'remarks' => $charge->remarks, 'created_at' => $charge->created_at,
+            ]);
+
+        DB::table('bill_charges')->insert($copies->all());
+    }
+
+    // The approved billing adjustments of a trucker that wait for a bill, put on the bills this run just made for it. An
+    // adjustment goes on the bill of the charging company of the bill it is about; when this run made none for that company it
+    // goes on the first bill made for the trucker. Each charge is on one bill (its bill_id is set here and only here), so an
+    // adjustment is never applied twice. $bills = [['id' => bill id, 'company' => name], ...], at least one.
+    private static function takeAdjustmentCharges(int $truckerId, array $bills, ?int $userId): void
     {
         $waiting = DB::table('bill_charges')
+            ->join('billing_adjustments', 'billing_adjustments.id', '=', 'bill_charges.adjustment_id')
+            ->join('bills as origin', 'origin.id', '=', 'billing_adjustments.bill_id')
+            ->whereNull('bill_charges.bill_id')
+            ->where('billing_adjustments.trucker_id', $truckerId)
+            ->where('billing_adjustments.status', 'approved')
+            ->lockForUpdate()
+            ->get(['bill_charges.id', 'bill_charges.description', 'bill_charges.amount', 'origin.charging_company as company']);
+
+        if ($waiting->isEmpty() || $bills === []) {
+            return;
+        }
+
+        $key = fn (?string $company) => mb_strtolower(trim((string) $company));
+        $byCompany = [];
+
+        foreach ($bills as $bill) {
+            $byCompany[$key($bill['company'])] ??= (int) $bill['id'];
+        }
+
+        foreach ($waiting->groupBy(fn (object $charge) => $byCompany[$key($charge->company)] ?? (int) $bills[0]['id']) as $billId => $charges) {
+            self::attachCharges((int) $billId, 'waiting_trucker', $charges->sortByDesc('amount')->values(), $userId);
+        }
+    }
+
+    // The waiting incident charges of the trips just put on a new bill: only those that are approved, past the
+    // company's time to contest and not contested (a held one waits for a later bill or applyIncidentCharges).
+    private static function takeIncidentCharges(int $billId, int $truckerId, Collection $tripIds, ?int $userId): void
+    {
+        $waiting = self::applicable(DB::table('bill_charges')
             ->join('incidents', 'incidents.id', '=', 'bill_charges.incident_id')
             ->whereNull('bill_charges.bill_id')
             ->where('incidents.trucker_id', $truckerId)
-            ->whereIn('incidents.trip_id', $tripIds)
+            ->whereIn('incidents.trip_id', $tripIds))
             ->orderByDesc('bill_charges.amount')
             ->lockForUpdate()
             ->get(['bill_charges.id', 'bill_charges.description', 'bill_charges.amount']);
 
-        if ($waiting->isEmpty()) {
-            return;
+        self::attachCharges($billId, 'waiting_trucker', $waiting, $userId);
+    }
+
+    // Put charges on a bill. Additions first, so a deduction has the most to come out of; one that still would
+    // take the total below zero stays off (a run must not fail for it), and its report says so. Returns how many went on.
+    private static function attachCharges(int $billId, string $status, Collection $charges, ?int $userId): int
+    {
+        if ($charges->isEmpty()) {
+            return 0;
         }
 
         $total = (float) DB::table('bills')->where('id', $billId)->value('total');
+        $attached = 0;
 
-        foreach ($waiting as $charge) {
+        foreach ($charges as $charge) {
             if (round($total + (float) $charge->amount, 2) < 0) {
                 continue;
             }
 
             $total = round($total + (float) $charge->amount, 2);
             DB::table('bill_charges')->where('id', $charge->id)->update(['bill_id' => $billId]);
-            self::addEvent($billId, $userId, 'Charge added', 'waiting_trucker', $charge->description . ': ' . number_format((float) $charge->amount, 2));
+            self::addEvent($billId, $userId, 'Charge added', $status, $charge->description . ': ' . number_format((float) $charge->amount, 2));
+            $attached++;
         }
 
-        self::recalculate($billId, false);
+        if ($attached > 0) {
+            self::recalculate($billId, false);
+        }
+
+        return $attached;
     }
 
     // Subtotal = the trip rates. VAT is added on top for a VAT trucker; withholding is a share of the
@@ -362,10 +470,10 @@ class Bill
         self::update($billId, $amounts);
     }
 
-    // The billing run: one bill per trucker for every closed, unbilled trip delivered from $from (null =
-    // however old) up to $to. A trip with no rate is left for next time and counted; so is a trucker with
-    // no VAT or withholding tax code, who is named (never billed with no tax). Safe to run twice: a billed
-    // trip is skipped.
+    // The billing run: one bill per trucker AND per charging company (the one of each trip's depot; depots
+    // with none share one bill) for every closed, unbilled trip delivered from $from (null = however old) up
+    // to $to. A trip with no rate is left for next time and counted; so is a trucker with no VAT or
+    // withholding tax code, who is named (never billed with no tax). Safe to run twice: a billed trip is skipped.
     public static function generate(?Carbon $from, Carbon $to, ?int $userId = null): array
     {
         $unbilled = fn () => self::billable(DB::table('trips'))->where('status', 'closed')->whereNull('bill_id')
@@ -379,13 +487,13 @@ class Bill
         $noCode = [];
 
         foreach ($truckerIds as $truckerId) {
-            $bill = DB::transaction(function () use ($truckerId, $unbilled, $userId, $taxCodes, &$noCode) {
+            $bills = DB::transaction(function () use ($truckerId, $unbilled, $userId, $taxCodes, &$noCode) {
                 // The trucker's row is the lock: two runs at once cannot take the same number or trips.
                 $trucker = DB::table('truckers')->where('id', $truckerId)->lockForUpdate()->first();
-                $trips = $unbilled()->whereNotNull('rate')->where('trucker_id', $truckerId)->lockForUpdate()->get(['id', 'delivery_date']);
+                $trips = $unbilled()->whereNotNull('rate')->where('trucker_id', $truckerId)->lockForUpdate()->get(['id', 'delivery_date', 'depot_id']);
 
                 if ($trips->isEmpty()) {
-                    return null;
+                    return [];
                 }
 
                 $vat = $taxCodes->get($trucker->vat_code_id);
@@ -394,41 +502,54 @@ class Bill
                 if (! $vat || ! $wtax) {
                     $noCode[$trucker->id] = $trucker->code;
 
-                    return null;
+                    return [];
                 }
 
-                $next = 1 + (int) DB::table('bills')->where('trucker_id', $truckerId)->count();
+                $made = [];
+                $targets = [];
 
-                do {
-                    $number = mb_strtoupper($trucker->code) . str_pad((string) $next++, 6, '0', STR_PAD_LEFT);
-                } while (DB::table('bills')->where('number', $number)->exists());
+                foreach (self::byChargingCompany($trips) as [$company, $group]) {
+                    $next = 1 + (int) DB::table('bills')->where('trucker_id', $truckerId)->count();
 
-                $billId = (int) DB::table('bills')->insertGetId([
-                    'number' => $number,
-                    'trucker_id' => $truckerId,
-                    'period_start' => substr($trips->min('delivery_date'), 0, 10),
-                    'period_end' => substr($trips->max('delivery_date'), 0, 10),
-                    'status' => 'waiting_trucker',
-                    'is_vat' => (float) $vat->rate > 0,
-                    'vat_code' => $vat->code,
-                    'vat_code_name' => $vat->description,
-                    'vat_rate' => $vat->rate,
-                    'wtax_code' => $wtax->code,
-                    'wtax_name' => $wtax->description,
-                    'wtax_rate' => $wtax->rate,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                    do {
+                        $number = mb_strtoupper($trucker->code) . str_pad((string) $next++, 6, '0', STR_PAD_LEFT);
+                    } while (DB::table('bills')->where('number', $number)->exists());
 
-                DB::table('trips')->whereIn('id', $trips->pluck('id'))->update(['bill_id' => $billId, 'updated_at' => now()]);
-                self::recalculate($billId);
-                self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker', $trips->count() . ($trips->count() === 1 ? ' trip' : ' trips'));
-                self::takeIncidentCharges($billId, (int) $truckerId, $trips->pluck('id'), $userId);
+                    $billId = (int) DB::table('bills')->insertGetId([
+                        'number' => $number,
+                        'trucker_id' => $truckerId,
+                        'charging_company' => $company === '' ? null : $company,
+                        'period_start' => substr($group->min('delivery_date'), 0, 10),
+                        'period_end' => substr($group->max('delivery_date'), 0, 10),
+                        'status' => 'waiting_trucker',
+                        'is_vat' => (float) $vat->rate > 0,
+                        'vat_code' => $vat->code,
+                        'vat_code_name' => $vat->description,
+                        'vat_rate' => $vat->rate,
+                        'wtax_code' => $wtax->code,
+                        'wtax_name' => $wtax->description,
+                        'wtax_rate' => $wtax->rate,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
 
-                return ['id' => $billId, 'number' => $number, 'trucker_id' => (int) $truckerId];
+                    DB::table('trips')->whereIn('id', $group->pluck('id'))->update(['bill_id' => $billId, 'updated_at' => now()]);
+                    self::recalculate($billId);
+                    self::addEvent($billId, $userId, 'Bill made', 'waiting_trucker',
+                        $group->count() . ($group->count() === 1 ? ' trip' : ' trips') . ($company === '' ? '' : ' for ' . $company));
+                    self::takeIncidentCharges($billId, (int) $truckerId, $group->pluck('id'), $userId);
+
+                    $made[] = ['id' => $billId, 'number' => $number, 'trucker_id' => (int) $truckerId];
+                    $targets[] = ['id' => $billId, 'company' => $company];
+                }
+
+                // The approved billing adjustments of this trucker go on the bills just made: the next billing cycle.
+                self::takeAdjustmentCharges((int) $truckerId, $targets, $userId);
+
+                return $made;
             });
 
-            if ($bill) {
+            foreach ($bills as $bill) {
                 $made[] = $bill;
 
                 Notifier::work('bill_ready', BillFlow::waitingFor('waiting_trucker', $bill['trucker_id']),
@@ -438,6 +559,29 @@ class Bill
         }
 
         return ['bills' => $made, 'no_rate' => $noRate, 'no_code' => array_values($noCode), 'older' => $from ? self::unbilledBefore($from) : 0];
+    }
+
+    // Trips (with a depot_id) split by the charging company of their depot: a list of [name, trips] in name
+    // order, the depots with no company last under ''. Names are compared ignoring case and spaces at the
+    // ends, and the bill keeps the first spelling seen. A list, not name => trips: a name of digits would
+    // become an integer key. One read of the depots, never one per trip.
+    private static function byChargingCompany(Collection $trips): array
+    {
+        $companies = DB::table('depots')->whereIn('id', $trips->pluck('depot_id')->unique()->all())->pluck('charging_company', 'id');
+        $groups = [];
+
+        foreach ($trips as $trip) {
+            $name = trim((string) $companies->get($trip->depot_id));
+            $key = 'k' . mb_strtolower($name);
+            $groups[$key] ??= [$name, collect()];
+            $groups[$key][1]->push($trip);
+        }
+
+        $groups = array_values($groups);
+
+        usort($groups, fn (array $a, array $b) => ($a[0] === '') <=> ($b[0] === '') ?: strcmp(mb_strtolower($a[0]), mb_strtolower($b[0])));
+
+        return $groups;
     }
 
     // The delivery days a run made today bills, from System Configuration (by default Thursday to Sunday):

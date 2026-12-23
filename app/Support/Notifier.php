@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Jobs\DeliverNotification;
 use App\Jobs\SendNotificationEmails;
+use App\Models\Announcement;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserNotification;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
 
@@ -43,6 +45,8 @@ class Notifier
 
     public const PASSWORD_RESET_BY_STAFF = 'password_reset_by_staff';
 
+    public const ANNOUNCEMENT = 'announcement';
+
     // Events the person does not need a notification about (they just did it themselves).
     protected const STAFF_ONLY = [self::USER_REGISTERED];
 
@@ -69,7 +73,8 @@ class Notifier
     /* -------- Work: trips and bills -------- */
 
     // Something about a trip or bill needs someone. $to is ['trucker_id' => n] (that company's
-    // accounts) or ['permission' => name] (the staff who hold it). Watchers get a copy.
+    // accounts), ['user_id' => n] (that one person) or ['permission' => name] (the staff who hold it; add 'also' => name
+    // to keep only those who hold that one too). Watchers get a copy.
     public static function work(string $type, array $to, string $title, string $body, string $url, ?int $recordId = null): void
     {
         // Built out here: an arrow function does not capture the variables compact() names.
@@ -78,14 +83,63 @@ class Notifier
         rescue(fn () => Bus::dispatch(new DeliverNotification('work', $data, auth()->id())));
     }
 
+    // Send an announcement at its time (the job waits in the queue until then).
+    public static function announcement(int $announcementId, Carbon $sendAt): void
+    {
+        Bus::dispatch((new DeliverNotification('announcement', ['id' => $announcementId], auth()->id()))->delay($sendAt));
+    }
+
+    // Run by the queue worker. claim() makes a retry or a second job send nothing.
+    public static function deliverAnnouncement(array $data): void
+    {
+        $announcement = Announcement::find((int) $data['id']);
+
+        if (! $announcement || ! Announcement::claim((int) $announcement->id)) {
+            return;
+        }
+
+        $url = route('notifications.index', [], false);
+        $count = 0;
+
+        foreach (Announcement::recipients($announcement)->chunk(500) as $people) {
+            $rows = [];
+            $mails = [];
+
+            foreach ($people as $person) {
+                $rows[] = ['user_id' => $person->id, 'type' => self::ANNOUNCEMENT, 'title' => $announcement->title, 'body' => $announcement->message, 'url' => $url, 'record_id' => $announcement->id];
+                $mails[] = self::mailRow($person, $announcement->title, $announcement->message, $url);
+            }
+
+            UserNotification::insertMany($rows);
+            self::email($mails);
+            $count += count($rows);
+        }
+
+        Announcement::setRecipientsCount((int) $announcement->id, $count);
+    }
+
     // Run by the queue worker. Whoever caused the event is not told about it.
     public static function deliverWork(array $data, ?int $actorId): void
     {
         $to = $data['to'];
 
-        $addressed = isset($to['trucker_id'])
-            ? User::query()->where('trucker_id', $to['trucker_id'])->pluck('id')
-            : User::permission($to['permission'])->pluck('id');
+        // An approval nobody is picked for would wait unseen: tell whoever edits the matrix instead, and say why.
+        if (isset($to['permission']) && Approvals::levelOf($to['permission']) !== null && Approvals::holders($to['permission']) === []) {
+            $data['title'] = 'Nobody is set to give this approval: ' . $data['title'];
+            $data['url'] = route('approvals.index', [], false);
+            $to = ['permission' => 'manage approvals'];
+        }
+
+        $addressed = match (true) {
+            // Every account of the company, also one that has another company active right now.
+            isset($to['trucker_id']) => \App\Models\TruckerUser::ids((int) $to['trucker_id']),
+            isset($to['user_id']) => User::query()->where('id', $to['user_id'])->pluck('id'),
+            // `also` narrows the staff to those who hold that permission as well (a rate request goes to whoever
+            // adjusts bills AND sees rates, so the depot is not told about a price).
+            // An approval of the matrix (App\Support\Approvals): the people on that level.
+            Approvals::levelOf($to['permission']) !== null => collect(Approvals::holders($to['permission'])),
+            default => User::permission($to['permission'])->when(isset($to['also']), fn ($query) => $query->permission($to['also']))->pluck('id'),
+        };
 
         $addressed = $addressed->map(fn ($id) => (int) $id)->all();
         $ids = array_values(array_unique(array_merge($addressed, Setting::notificationWatchers())));

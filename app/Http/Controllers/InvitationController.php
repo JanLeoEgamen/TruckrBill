@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Jobs\SendInvitations;
 use App\Models\Invitation;
+use App\Models\User;
 use App\Support\AccessGuard;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 // The pending invites listed in the Users page's Invite drawer: look, resend, cancel.
 // Sending a new one is UserController::invite().
@@ -21,23 +23,27 @@ class InvitationController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $guard = AccessGuard::for($request->user());
+        return response()->json(['invitations' => self::present(Invitation::pending(), $request->user())]);
+    }
 
-        return response()->json([
-            'invitations' => Invitation::pending()->map(function (object $invite) use ($guard) {
-                $expires = Carbon::parse($invite->expires_at);
-                // No buttons for a role with more access than yours: the actions would refuse.
-                $manageable = $guard->coversRole((int) $invite->role_id);
+    // The rows of a pending list (here and in the Edit trucker drawer): text and the two action addresses.
+    public static function present(Collection $invites, User $viewer): Collection
+    {
+        $guard = AccessGuard::for($viewer);
 
-                return [
-                    'email' => $invite->email,
-                    'details' => $invite->role_name . ' · invited by ' . $invite->inviter_name . ' · '
-                        . ($expires->isPast() ? 'expired ' : 'expires ') . $expires->format('M j, g:i A'),
-                    'resend_url' => $manageable ? route('invitations.resend', $invite->invitation_id) : null,
-                    'cancel_url' => $manageable ? route('invitations.destroy', $invite->invitation_id) : null,
-                ];
-            })->values(),
-        ]);
+        return $invites->map(function (object $invite) use ($guard) {
+            $expires = Carbon::parse($invite->expires_at);
+            // No buttons for a role with more access than yours: the actions would refuse.
+            $manageable = $guard->coversRole((int) $invite->role_id);
+
+            return [
+                'email' => $invite->email,
+                'details' => $invite->role_name . ' · invited by ' . $invite->inviter_name . ' · '
+                    . ($expires->isPast() ? 'expired ' : 'expires ') . $expires->format('M j, g:i A'),
+                'resend_url' => $manageable ? route('invitations.resend', $invite->invitation_id) : null,
+                'cancel_url' => $manageable ? route('invitations.destroy', $invite->invitation_id) : null,
+            ];
+        })->values();
     }
 
     // A new link (the old one stops working) with a fresh expiry, emailed again.

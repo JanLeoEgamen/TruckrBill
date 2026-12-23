@@ -25,10 +25,89 @@ const start = ({ signal } = {}) => {
     const tabs = [...document.querySelectorAll('[data-settings-tab]')];
     const panels = [...document.querySelectorAll('[data-settings-panel]')];
 
-    const showTab = (name, { focus = false, remember = true } = {}) => {
+    /* The tab you pick: the selected pill glides from the old tab to the new one and the panel rises in. Only
+     * when a person picks (`slide`): opening the page, the hash and the end of a search just show it. A short-lived
+     * pill, as the menu has (ui/nav-slide.js): at rest each tab draws its own look, so nothing has to follow the
+     * list when it scrolls (a phone's strip). Moves by transform; its size only changes where the tabs differ. */
+    const tabList = document.querySelector('#settings-tabs');
+    const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let flight = null;
+
+    const quietly = (tab, change) => {
+        tab.style.transition = 'none';
+        change();
+        void tab.offsetWidth; // the new look is in place before its own colour fade comes back
+        tab.style.transition = '';
+    };
+
+    const land = () => {
+        if (!flight) {
+            return;
+        }
+
+        const { pill, tab, timer } = flight;
+
+        flight = null;
+        clearTimeout(timer);
+        pill.remove();
+        quietly(tab, () => tab.removeAttribute('data-arriving'));
+    };
+
+    const glide = (from, tab) => {
+        land();
+
+        if (!tabList || !from || still() || tab.offsetWidth === 0) {
+            return;
+        }
+
+        const pill = document.createElement('span');
+
+        pill.className = 'settings-tab-slide bg-accent text-accent-on';
+        pill.setAttribute('aria-hidden', 'true');
+        pill.style.borderRadius = window.getComputedStyle(tab).borderRadius;
+        tabList.append(pill);
+
+        // Measured from the pill's own corner: the strip may be scrolled.
+        const origin = pill.getBoundingClientRect();
+        const to = tab.getBoundingClientRect();
+        const sized = Math.abs(from.width - to.width) > 1 || Math.abs(from.height - to.height) > 1;
+        const frame = (rect) => ({
+            transform: 'translate(' + (rect.left - origin.left) + 'px, ' + (rect.top - origin.top) + 'px)',
+            ...(sized ? { width: rect.width + 'px', height: rect.height + 'px' } : {}),
+        });
+
+        // Drawn at the new size from the start, so only its place has to move when the sizes are equal.
+        pill.style.width = to.width + 'px';
+        pill.style.height = to.height + 'px';
+        pill.animate([frame(from), frame(to)], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+
+        // The tab it is heading for stays bare until the pill lands.
+        quietly(tab, () => tab.setAttribute('data-arriving', ''));
+        // A timer, not the animation's `finished` promise: that one does not settle in a background tab.
+        flight = { pill, tab, timer: setTimeout(land, 320) };
+    };
+
+    const rise = (panel) => {
+        if (!panel || still()) {
+            return;
+        }
+
+        panel.classList.remove('settings-panel-in');
+        void panel.offsetWidth;
+        panel.classList.add('settings-panel-in');
+    };
+
+    signal?.addEventListener('abort', land);
+
+    const showTab = (name, { focus = false, remember = true, slide = false } = {}) => {
         if (!tabs.some((tab) => tab.dataset.settingsTab === name)) {
             return;
         }
+
+        const old = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true');
+        const moved = slide && old && old.dataset.settingsTab !== name;
+        // Where the highlight is now: in mid air, if the last slide has not landed.
+        const from = moved && old.offsetWidth > 0 ? (flight ? flight.pill : old).getBoundingClientRect() : null;
 
         for (const tab of tabs) {
             const on = tab.dataset.settingsTab === name;
@@ -43,6 +122,11 @@ const start = ({ signal } = {}) => {
 
         panels.forEach((panel) => panel.classList.toggle('hidden', panel.dataset.settingsPanel !== name));
 
+        if (moved) {
+            rise(panels.find((panel) => panel.dataset.settingsPanel === name));
+            glide(from, tabs.find((tab) => tab.dataset.settingsTab === name));
+        }
+
         if (remember) {
             try {
                 history.replaceState(history.state, '', '#' + name);
@@ -54,6 +138,9 @@ const start = ({ signal } = {}) => {
 
     // Show the tab and the (folded) block a control is in, so a field that needs attention can be seen.
     const reveal = (control) => {
+        // A search that hides the field would hide what needs attention.
+        clearSearch();
+
         const panel = control.closest('[data-settings-panel]');
 
         if (panel) {
@@ -63,10 +150,16 @@ const start = ({ signal } = {}) => {
         control.closest('details')?.setAttribute('open', '');
     };
 
-    const fromHash = () => showTab(decodeURIComponent(location.hash.slice(1)), { remember: false });
+    const fromHash = () => {
+        clearSearch();
+        showTab(decodeURIComponent(location.hash.slice(1)), { remember: false });
+    };
 
     tabs.forEach((tab, index) => {
-        tab.addEventListener('click', () => showTab(tab.dataset.settingsTab));
+        tab.addEventListener('click', () => {
+            clearSearch();
+            showTab(tab.dataset.settingsTab, { slide: true });
+        });
 
         // Arrow keys move along the tabs, as a tab list does.
         tab.addEventListener('keydown', (event) => {
@@ -74,17 +167,206 @@ const start = ({ signal } = {}) => {
 
             if (step) {
                 event.preventDefault();
-                showTab(tabs[(index + step + tabs.length) % tabs.length].dataset.settingsTab, { focus: true });
+                showTab(tabs[(index + step + tabs.length) % tabs.length].dataset.settingsTab, { focus: true, slide: true });
             } else if (event.key === 'Home' || event.key === 'End') {
                 event.preventDefault();
-                showTab(tabs[event.key === 'Home' ? 0 : tabs.length - 1].dataset.settingsTab, { focus: true });
+                showTab(tabs[event.key === 'Home' ? 0 : tabs.length - 1].dataset.settingsTab, { focus: true, slide: true });
             }
         });
     });
 
     window.addEventListener('hashchange', fromHash);
-    fromHash();
+    if (!form) {
+        return;
+    }
+
     const errors = document.querySelector('#settings-errors');
+    const copy = (name, fallback) => form.dataset[name] ?? fallback;
+
+    /* ---- find a setting ------------------------------------------------------
+     *
+     * The box above the tabs filters every tab at once: a field stays when its words (name, line under
+     * it, the "i" text) or its group's title contain every word typed; groups and tabs with nothing left
+     * go. It only hides with [data-filter-hidden] (a CSS rule, not `hidden`: the pay period fields and the
+     * tab switch use that), so the form still posts everything. A tab click, the hash, Escape, or a
+     * submit that needs a field on screen (reveal) ends it and brings the open tab back.
+     */
+    const searchBox = document.querySelector('[data-settings-search]');
+    const emptyNote = document.querySelector('[data-settings-empty]');
+    const words = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const headOf = (group) => words(group.querySelector('summary, [data-section-head]')?.textContent);
+    let searching = false;
+
+    const currentTab = () => tabs.find((tab) => tab.getAttribute('aria-selected') === 'true')?.dataset.settingsTab;
+
+    const applySearch = (query) => {
+        const terms = words(query).split(' ').filter(Boolean);
+        const hit = (text) => terms.every((term) => text.includes(term));
+        let shown = 0;
+
+        searching = terms.length > 0;
+        form.toggleAttribute('data-searching', searching);
+
+        for (const panel of panels) {
+            const everything = panel.querySelectorAll('[data-filter-hidden]');
+
+            if (!searching) {
+                everything.forEach((element) => element.removeAttribute('data-filter-hidden'));
+
+                continue;
+            }
+
+            const panelHead = words(panel.querySelector('h3')?.textContent);
+            let inPanel = 0;
+
+            for (const group of panel.querySelectorAll('[data-settings-section], [data-settings-details]')) {
+                const head = headOf(group) + ' ' + panelHead;
+                const whole = hit(head);
+                let inGroup = 0;
+
+                for (const field of group.querySelectorAll('[data-field]')) {
+                    const text = words(field.querySelector('[data-field-text]')?.textContent + ' ' + (field.querySelector('[data-unit]')?.textContent ?? ''));
+                    const ok = whole || hit(head + ' ' + text);
+
+                    field.toggleAttribute('data-filter-hidden', !ok);
+                    inGroup += ok ? 1 : 0;
+                }
+
+                group.toggleAttribute('data-filter-hidden', inGroup === 0);
+
+                if (inGroup > 0 && group.matches('details')) {
+                    group.open = true;
+                }
+
+                inPanel += inGroup;
+            }
+
+            // The "Jump to" row has nothing to jump over while only matches show.
+            panel.querySelector('[data-settings-jump]')?.toggleAttribute('data-filter-hidden', true);
+            panel.classList.toggle('hidden', inPanel === 0);
+            shown += inPanel;
+        }
+
+        if (!searching) {
+            showTab(currentTab() ?? tabs[0]?.dataset.settingsTab, { remember: false });
+        }
+
+        if (emptyNote) {
+            emptyNote.hidden = !searching || shown > 0;
+        }
+    };
+
+    function clearSearch() {
+        if (!searching) {
+            return;
+        }
+
+        if (searchBox) {
+            searchBox.value = '';
+        }
+
+        applySearch('');
+    }
+
+    searchBox?.addEventListener('input', () => applySearch(searchBox.value));
+    searchBox?.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && searchBox.value !== '') {
+            event.preventDefault();
+            clearSearch();
+        }
+    });
+
+    /* ---- "Jump to" chips on a long tab ----------------------------------------
+     *
+     * Billing and Maps are many groups long. A tab with three or more titled groups gets a row of chips under
+     * its heading that scroll to each (the groups carry `scroll-mt-24`, clear of the top bar).
+     */
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    for (const panel of panels) {
+        const sections = [...panel.querySelectorAll('[data-settings-section][id]')];
+
+        if (sections.length < 3) {
+            continue;
+        }
+
+        const row = document.createElement('nav');
+
+        row.dataset.settingsJump = '';
+        row.setAttribute('aria-label', copy('labelJump', 'Jump to'));
+        row.className = 'mb-4 flex flex-wrap items-center gap-1.5';
+
+        const lead = document.createElement('span');
+
+        lead.className = 'mr-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400';
+        lead.textContent = copy('labelJump', 'Jump to');
+        row.append(lead);
+
+        for (const section of sections) {
+            const chip = document.createElement('button');
+
+            chip.type = 'button';
+            chip.className = 'rounded-full border border-gray-200 px-3 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-300 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white dark:focus-visible:ring-gray-600';
+            chip.textContent = section.querySelector('h4')?.textContent.trim() ?? '';
+            chip.addEventListener('click', () => section.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' }));
+            row.append(chip);
+        }
+
+        panel.firstElementChild?.after(row);
+    }
+
+    /* ---- a setting that needs a switch -----------------------------------------
+     *
+     * `data-depends-on="maps-enabled maps-live"` on a field: while one of those switches is off the field is
+     * dimmed and says which one to turn on. Only a hint: nothing is disabled (a disabled control is not
+     * posted) and what was typed is kept.
+     */
+    const dependents = [...form.querySelectorAll('[data-depends-on]')];
+
+    const labelOf = (id) => {
+        const label = form.querySelector('label[for="' + id + '"]');
+
+        return label ? [...label.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join('').trim() : id;
+    };
+
+    const refreshNeeds = () => {
+        for (const field of dependents) {
+            const missing = field.dataset.dependsOn.split(' ').find((id) => {
+                const control = form.querySelector('#' + id);
+
+                return control && !control.checked;
+            });
+            const textBox = field.querySelector('[data-field-text]');
+            const dim = [field.querySelector('[data-control]'), ...(textBox?.querySelectorAll(':scope > div:first-child, :scope > p.leading-relaxed') ?? [])];
+            let note = field.querySelector('[data-needs-note]');
+
+            dim.forEach((element) => element?.classList.toggle('opacity-50', missing !== undefined));
+
+            if (missing === undefined) {
+                note?.remove();
+
+                continue;
+            }
+
+            if (!note) {
+                note = document.createElement('p');
+                note.dataset.needsNote = '';
+                note.className = 'mt-1 text-xs font-medium text-amber-700 dark:text-amber-300';
+                textBox?.append(note);
+            }
+
+            note.textContent = copy('labelNeeds', 'Has no effect while ":name" is off.').replace(':name', labelOf(missing));
+        }
+    };
+
+    form.addEventListener('change', refreshNeeds);
+    refreshNeeds();
+
+    // After the search is set up: the hash may name a tab to open.
+    fromHash();
+
+    // The tabs, search and hints work from here on (a browser test waits for it; a click before it does nothing).
+    form.dataset.ready = '';
     const confirmTitle = document.querySelector('#save-modal-title');
     const confirmMessage = document.querySelector('#save-modal-message');
     const confirmSubject = document.querySelector('#save-modal-subject');
@@ -127,8 +409,8 @@ const start = ({ signal } = {}) => {
      * that puts the old value back; the footer counts the unsaved changes. After a
      * successful save the saved values become the new starting point.
      */
-    const copy = (name, fallback) => form.dataset[name] ?? fallback;
     const summary = document.querySelector('#settings-changes');
+    const discard = document.querySelector('#settings-discard');
 
     const controls = [...form.querySelectorAll('input:not([type="hidden"]), select, textarea')].filter((control) => control.id);
 
@@ -295,6 +577,10 @@ const start = ({ signal } = {}) => {
             badge.classList.toggle('hidden', !perTab[name]);
         });
 
+        if (discard) {
+            discard.hidden = count === 0;
+        }
+
         if (summary) {
             if (count === 0) {
                 summary.textContent = copy('labelNone', 'No unsaved changes');
@@ -428,6 +714,11 @@ const start = ({ signal } = {}) => {
         // A reload can bring a typed choice back.
         showPayFields();
     }
+
+    // One button puts every edited field back (each is also undone by its own Undo).
+    discard?.addEventListener('click', () => {
+        controls.filter((control) => snapshot(control).key !== baseline.get(control).key).forEach(undo);
+    });
 
     form.addEventListener('input', refreshChanges);
     form.addEventListener('change', refreshChanges);

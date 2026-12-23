@@ -2,7 +2,7 @@
     <x-slot name="header">
         <x-page-header title="{{ __('Trips') }}">
             @can('manage trips')
-                <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}</x-work.button>
+                <x-work.button variant="secondary" :href="route('trips.unassigned')">{{ __('Waiting stops') }}@if ($waitingStops > 0)<span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold tabular-nums text-gray-700 dark:bg-gray-600 dark:text-gray-100">{{ $waitingStops }}</span>@endif</x-work.button>
             @endcan
             @can('upload trips')
                 {{-- From sm up the two actions sit in the header; on a phone they fold into the round plus below. --}}
@@ -33,8 +33,15 @@
     </x-slot>
 
     @php
+        // The depot does not see what a trip pays ("view rates"): no rate on a card and no rate filter. The controller
+        // has already emptied the amounts for them; this keeps "No rate" from showing in their place.
+        $showRates = auth()->user()->can('view rates');
         // A status chip keeps the search and the filters; a pill takes one filter off.
-        $kept = array_filter(\Illuminate\Support\Arr::except($filters, 'status'));
+        // The dates are always sent, empty when off: a Trips link with no query string opens on this week (TripController::index).
+        $dates = ['from' => (string) $filters['from'], 'to' => (string) $filters['to']];
+        $kept = array_filter(\Illuminate\Support\Arr::except($filters, ['status', 'from', 'to'])) + $dates;
+        // The Archived chip is a view of its own: the status chips of it stay inside it, "All" goes back to the live list.
+        $viewing = $filters['archived'] ? ['archived' => 1] : [];
         $query = array_filter($filters);
         $short = fn (string $date) => \Illuminate\Support\Carbon::parse($date)->format('M j');
         $words = array_filter([
@@ -42,14 +49,15 @@
             'to' => $filters['to'] ? __('Until :date', ['date' => $short($filters['to'])]) : null,
             'depot' => $filters['depot'] ? ($depots[$filters['depot']] ?? __('Depot')) : null,
             'trucker' => $filters['trucker'] ? ($truckers[$filters['trucker']] ?? __('Trucker')) : null,
-            'rate' => $filters['rate'] ? __('Without a rate') : null,
+            'rate' => $filters['rate'] ? ($filters['rate'] === 'asked' ? __('Rate requested') : __('Without a rate')) : null,
         ]);
         $applied = [];
         // Trips that can be ticked and confirmed together: those on this page, plus the other pages'.
-        $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->count() + $elsewhere->count() : 0;
+        $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->where('stops_count', '>', 0)->count() + $elsewhere->count() : 0;
 
         foreach ($words as $key => $text) {
-            $applied[] = [$text, route('trips.index', \Illuminate\Support\Arr::except($query, $key))];
+            // Taking a filter off keeps the other filters and both dates (a date taken off is sent empty).
+            $applied[] = [$text, route('trips.index', array_filter(\Illuminate\Support\Arr::except($filters, [$key, 'from', 'to'])) + array_merge($dates, in_array($key, ['from', 'to'], true) ? [$key => ''] : []))];
         }
     @endphp
 
@@ -57,14 +65,16 @@
         <x-work.errors />
 
         <x-work.filters :action="route('trips.index')" :placeholder="__('Search plate number or trucker…')" :search="$filters['search']"
-                        :keep="['status' => $filters['status']]" :applied="$applied"
-                        :clear="route('trips.index', array_filter(['status' => $filters['status']]))">
+                        :keep="['status' => $filters['status'], 'archived' => $filters['archived'] ? 1 : null]" :applied="$applied"
+                        :clear="route('trips.index', array_filter(['status' => $filters['status']] + $viewing) + ['from' => '', 'to' => ''])">
             <x-slot:tabs>
                 <nav data-chip-row aria-label="{{ __('Trip status') }}" class="-m-1 flex gap-1 overflow-x-auto p-1 lg:flex-wrap">
-                    <x-work.chip :href="route('trips.index', $kept)" :active="! $filters['status']" :count="(int) array_sum($counts)">{{ __('All') }}</x-work.chip>
+                    <x-work.chip :href="route('trips.index', \Illuminate\Support\Arr::except($kept, 'archived'))" :active="! $filters['status'] && ! $filters['archived']" :count="$filters['archived'] ? null : (int) array_sum($counts)">{{ __('All') }}</x-work.chip>
                     @foreach (\App\Models\Trip::STATUSES as $value => $label)
                         <x-work.chip hide-empty :href="route('trips.index', $kept + ['status' => $value])" :active="$filters['status'] === $value" :count="(int) ($counts[$value] ?? 0)">{{ __($label) }}</x-work.chip>
                     @endforeach
+                    {{-- Finished trips that were archived (Trip::archivable): out of the list above, never out of reach. --}}
+                    <x-work.chip hide-empty :href="route('trips.index', \Illuminate\Support\Arr::except($kept, 'status') + ['archived' => 1])" :active="$filters['archived'] && ! $filters['status']" :count="$archivedCount">{{ __('Archived') }}</x-work.chip>
                 </nav>
             </x-slot:tabs>
             <x-slot:actions>
@@ -96,21 +106,32 @@
                     </select>
                 </x-work.field>
             @endif
-            <x-work.field :label="__('Rate')">
-                <select name="rate" class="work-input pr-10">
-                    <option value="">{{ __('Any') }}</option>
-                    <option value="none" @selected($filters['rate'] === 'none')>{{ __('Without a rate') }}</option>
-                </select>
-            </x-work.field>
+            @if ($showRates)
+                <x-work.field :label="__('Rate')">
+                    <select name="rate" class="work-input pr-10">
+                        <option value="">{{ __('Any') }}</option>
+                        <option value="none" @selected($filters['rate'] === 'none')>{{ __('Without a rate') }}</option>
+                        <option value="asked" @selected($filters['rate'] === 'asked')>{{ __('Rate requested') }}</option>
+                    </select>
+                </x-work.field>
+            @endif
         </x-work.filters>
 
         @if ($trips->isEmpty())
-            @if ($query)
+            @if (array_filter(\Illuminate\Support\Arr::except($filters, ['from', 'to'])) || (! $weekDefault && $query))
                 <x-work.empty :message="__('No trips match.')">
-                    <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Show all trips') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('trips.index', ['from' => '', 'to' => ''])">{{ __('Show all trips') }}</x-work.button>
                 </x-work.empty>
             @elseif (! auth()->user()->can('view trips') && ! auth()->user()->trucker_id)
                 <x-work.empty :message="__('Your account is not linked to a trucking company yet, so there is nothing to show. Ask your administrator to link it.')" />
+            @elseif ($weekDefault)
+                {{-- Only the week we filled in is on: there may be trips on other days. --}}
+                <x-work.empty :message="__('No trips this week.')">
+                    <x-work.button variant="secondary" :href="route('trips.index', ['from' => '', 'to' => ''])">{{ __('Show all trips') }}</x-work.button>
+                    @can('upload trips')
+                        <x-work.button :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+                    @endcan
+                </x-work.empty>
             @else
                 <x-work.empty :message="auth()->user()->can('upload trips') ? __('No trips yet. They appear here after you upload a schedule.') : __('No trips yet.')">
                     @can('upload trips')
@@ -134,9 +155,9 @@
                     <ul data-stagger class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                         @foreach ($day as $trip)
                             {{-- The whole card opens the trip: the plate's link is stretched over it. --}}
-                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 dark:bg-gray-800" @if (! ($canPick && $trip->status === 'pending')) data-unpickable @endif>
+                            <li class="lift group relative flex flex-col rounded-2xl bg-white p-4 shadow-card hover:shadow-card-lift has-[[data-pick]:checked]:ring-2 has-[[data-pick]:checked]:ring-indigo-500 dark:bg-gray-800" @if (! ($canPick && $trip->status === 'pending' && $trip->stops_count > 0)) data-unpickable @endif>
                                 <div class="flex items-center gap-3">
-                                    @if ($canPick && $trip->status === 'pending')
+                                    @if ($canPick && $trip->status === 'pending' && $trip->stops_count > 0)
                                         {{-- Outside the bulk form (a card has a form of its own): `form` ties the box to it. --}}
                                         <label data-pick-only class="relative z-10 -m-3 flex hidden shrink-0 cursor-pointer p-3">
                                             <input type="checkbox" name="trips[]" value="{{ $trip->id }}" form="bulk-confirm" data-pick data-rate="{{ $trip->rate }}"
@@ -145,23 +166,40 @@
                                         </label>
                                     @endif
                                     <a href="{{ route('trips.show', $trip->id) }}" class="text-lg font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-indigo-300 dark:text-white">{{ $trip->plate_number }}</a>
-                                    <span class="ml-auto"><x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" /></span>
+                                    <span class="ml-auto flex items-center gap-1.5">
+                                        @if ($trip->archived_at ?? null)
+                                            <span class="rounded-full border border-gray-300 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300">{{ __('Archived') }}</span>
+                                        @endif
+                                        <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                                    </span>
                                 </div>
                                 <p class="mt-1 truncate text-sm text-gray-700 dark:text-gray-300">{{ $trip->company_name }}</p>
+                                @if (\App\Models\Trip::awaitsConfirmation($trip))
+                                    <p class="mt-1"><x-work.unconfirmed-tag /></p>
+                                @endif
                                 <p class="truncate text-sm text-gray-500 dark:text-gray-400">
                                     {{ $trip->call_time ? $trip->call_time . ' · ' : '' }}{{ $trip->depot_name }} · {{ trans_choice(':count stop|:count stops', $trip->stops_count) }}
                                 </p>
 
                                 <div class="mt-3 flex min-h-11 flex-1 items-end justify-between gap-3">
-                                    <span class="self-center text-base font-semibold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
-                                        {{ $trip->rate === null ? __('No rate') : '₱' . number_format((float) $trip->rate, 2) }}
-                                    </span>
+                                    <div class="min-w-0 self-center">
+                                        @if ($showRates)
+                                            <span class="block text-base font-semibold tabular-nums {{ $trip->rate === null ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">
+                                                {{ $trip->rate === null ? __('No rate') : '₱' . number_format((float) $trip->rate, 2) }}
+                                            </span>
+                                            {{-- Where the rate came from: the price list's place, the salary matrix, or the person who set it. --}}
+                                            @if ($trip->rate !== null && $trip->rate_basis)
+                                                <span class="block truncate text-xs text-gray-500 dark:text-gray-400" title="{{ __('Basis of the rate') }}: {{ $trip->rate_basis }}">{{ $trip->rate_basis }}</span>
+                                            @endif
+                                        @endif
+                                    </div>
                                     @if ($trip->status === 'pending' && auth()->user()->can('confirm trips'))
                                         <form method="POST" action="{{ route('trips.confirm', $trip->id) }}" class="relative z-10" data-browse-only
                                               data-confirm="{{ __(':plate on :date, :rate.', ['plate' => $trip->plate_number, 'date' => $when->format('M j'), 'rate' => $trip->rate === null ? __('no rate yet') : '₱' . number_format((float) $trip->rate, 2)]) }}"
                                               data-confirm-title="{{ __('Confirm this trip?') }}" data-confirm-yes="{{ __('Confirm trip') }}">
                                             @csrf
-                                            <x-work.button>{{ __('Confirm') }}</x-work.button>
+                                            {{-- A trip with no stores cannot be confirmed (the server refuses it too). --}}
+                                            <x-work.button :disabled="$trip->stops_count < 1" :title="$trip->stops_count < 1 ? __('This trip has no stores yet.') : null">{{ __('Confirm') }}</x-work.button>
                                         </form>
                                     @else
                                         <svg data-browse-only class="h-5 w-5 self-center text-gray-400 transition duration-200 group-hover:translate-x-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>

@@ -80,15 +80,31 @@ class Setting
     // Wednesday deliveries, which are outside the default days, are billed the following Wednesday.
     public const BILLING_INCLUDE_OLDER = 'billing.include_older';
 
+    // Days the company has to contest the charges of an incident report once they are approved; no bill takes
+    // them before. 0 = no wait.
+    public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
+
+    // Days after its delivery date a finished trip (see Trip::archivable) is archived by the daily run. 0 = never: people
+    // archive by hand (the archive trips permission).
+    public const TRIP_ARCHIVE_DAYS = 'trips.archive_days';
+
+    // The GL account (id) every bill charge from an incident report is booked to. Empty until an admin picks one.
+    public const INCIDENT_GL_ACCOUNT = 'incidents.gl_account_id';
+
+    // The GL account (id) every approved billing adjustment is booked to, as a bill charge. Empty until an admin picks one.
+    public const ADJUSTMENT_GL_ACCOUNT = 'adjustments.gl_account_id';
+
+    // How an account that signs in for several trucking companies sees them: one at a time (it switches in the account
+    // menu) or every company together in the same lists. See App\Support\CompanyScope.
+    public const COMPANY_MODE = 'trucker.company_mode';
+
+    public const COMPANY_MODES = [
+        'switch' => 'One company at a time (the account switches in its menu)',
+        'combined' => 'All its companies combined',
+    ];
+
     // What happens to the driver and crew pay of our own trucks once a trip is closed.
     public const INTERNAL_AFTER_CLOSE = 'internal.after_close';
-
-    public const INTERNAL_DRIVER_ALLOWANCE = 'internal.driver_allowance';
-
-    public const INTERNAL_CREW_ALLOWANCE = 'internal.crew_allowance';
-
-    // Percent taken off when the driver or crew refused to take backloads.
-    public const INTERNAL_BACKLOAD_DEDUCTION = 'internal.backload_deduction';
 
     // How long a pay period of the pay summary is, and where one starts: the weekday (weekly), a date
     // a period starts on (biweekly) or the day of the month (monthly). See App\Support\PayPeriod.
@@ -120,6 +136,9 @@ class Setting
     public const MAPS_PUBLIC_TRACKING = 'maps.public_tracking';
 
     public const MAPS_STYLE = 'maps.style';
+    // Draw the planned route along the roads (the browser asks the router address) instead of straight lines.
+    public const MAPS_ROUTING = 'maps.routing';
+    public const MAPS_ROUTER = 'maps.router';
 
     public const MAPS_CENTER_LAT = 'maps.center_lat';
 
@@ -149,14 +168,16 @@ class Setting
         self::BILLING_FROM_DAY => '4',
         self::BILLING_TO_DAY => '7',
         self::BILLING_INCLUDE_OLDER => '1',
+        self::INCIDENT_CONTEST_DAYS => '5',
+        self::INCIDENT_GL_ACCOUNT => '',
+        self::ADJUSTMENT_GL_ACCOUNT => '',
+        self::TRIP_ARCHIVE_DAYS => '0',
+        self::COMPANY_MODE => 'switch',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
         self::INTERNAL_PAY_WEEKDAY => '1',
         self::INTERNAL_PAY_ANCHOR => '2026-01-05',
         self::INTERNAL_PAY_MONTH_DAY => '1',
-        self::INTERNAL_DRIVER_ALLOWANCE => '150',
-        self::INTERNAL_CREW_ALLOWANCE => '100',
-        self::INTERNAL_BACKLOAD_DEDUCTION => '10',
         self::SUPPORT_CONTENT => '',
         self::SUPPORT_EMAIL => '',
         self::SUPPORT_PHONE => '',
@@ -172,6 +193,8 @@ class Setting
         self::MAPS_ENABLED => '1',
         self::MAPS_PUBLIC_TRACKING => '1',
         self::MAPS_STYLE => '',
+        self::MAPS_ROUTING => '1',
+        self::MAPS_ROUTER => '',
         self::MAPS_CENTER_LAT => '',
         self::MAPS_CENTER_LNG => '',
         // Recording where people are is opt in: all off until an admin turns it on.
@@ -371,6 +394,46 @@ class Setting
         return self::get(self::BILLING_INCLUDE_OLDER) === '1';
     }
 
+    // Whole days, 0 to 30. A bad saved value reads as the default.
+    public static function incidentContestDays(): int
+    {
+        $days = self::get(self::INCIDENT_CONTEST_DAYS);
+
+        return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
+    }
+
+    // Whole days, 0 (off) to 3650. A bad saved value reads as off, so nothing is ever archived by mistake.
+    public static function tripArchiveDays(): int
+    {
+        $days = self::get(self::TRIP_ARCHIVE_DAYS);
+
+        return is_numeric($days) ? max(0, min(3650, (int) $days)) : 0;
+    }
+
+    // The account for incident charges: its number and name are copied onto each charge. Null until one is picked,
+    // and again if the account is deleted afterwards (nothing is then booked to a dead account).
+    public static function incidentGlAccount(): ?object
+    {
+        $id = self::get(self::INCIDENT_GL_ACCOUNT);
+
+        return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
+    }
+
+    // The account for approved billing adjustments, as above: null until picked, and again if the account is deleted.
+    public static function adjustmentGlAccount(): ?object
+    {
+        $id = self::get(self::ADJUSTMENT_GL_ACCOUNT);
+
+        return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
+    }
+
+    public static function companyMode(): string
+    {
+        $mode = (string) self::get(self::COMPANY_MODE);
+
+        return isset(self::COMPANY_MODES[$mode]) ? $mode : 'switch';
+    }
+
     public static function internalAfterClose(): string
     {
         $mode = (string) self::get(self::INTERNAL_AFTER_CLOSE);
@@ -404,21 +467,6 @@ class Setting
         return max(1, min(28, (int) self::get(self::INTERNAL_PAY_MONTH_DAY)));
     }
 
-    public static function driverAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_DRIVER_ALLOWANCE);
-    }
-
-    public static function crewAllowance(): float
-    {
-        return (float) self::get(self::INTERNAL_CREW_ALLOWANCE);
-    }
-
-    public static function backloadDeduction(): float
-    {
-        return (float) self::get(self::INTERNAL_BACKLOAD_DEDUCTION);
-    }
-
     // A stored value that is not a weekday reads as the default: Bill::period() counts days until it finds it.
     private static function weekday(string $key): int
     {
@@ -432,12 +480,13 @@ class Setting
         self::set($key, $value);
     }
 
-    // How maps are drawn: ['enabled', 'public', 'style', 'lat', 'lng', 'zoom']. A bad or empty saved value
+    // How maps are drawn: ['enabled', 'public', 'style', 'routing', 'router', 'lat', 'lng', 'zoom']. A bad or empty saved value
     // reads as the config default, so a typo in the settings can never leave a blank map or a thrown error.
     public static function maps(): array
     {
         $fallback = config('maps.center');
         $style = trim((string) self::get(self::MAPS_STYLE));
+        $router = trim((string) self::get(self::MAPS_ROUTER));
         $lat = self::get(self::MAPS_CENTER_LAT);
         $lng = self::get(self::MAPS_CENTER_LNG);
         $centered = is_numeric($lat) && is_numeric($lng) && abs((float) $lat) <= 90 && abs((float) $lng) <= 180;
@@ -446,6 +495,9 @@ class Setting
             'enabled' => self::get(self::MAPS_ENABLED) === '1',
             'public' => self::get(self::MAPS_PUBLIC_TRACKING) === '1',
             'style' => str_starts_with($style, 'https://') ? $style : (string) config('maps.style'),
+            // Road routes need the maps themselves, so with *Show maps* off this is off too.
+            'routing' => self::get(self::MAPS_ENABLED) === '1' && self::get(self::MAPS_ROUTING) === '1',
+            'router' => rtrim(str_starts_with($router, 'https://') ? $router : (string) config('maps.router'), '/'),
             'lat' => $centered ? (float) $lat : (float) $fallback['lat'],
             'lng' => $centered ? (float) $lng : (float) $fallback['lng'],
             // A custom centre is a place a person looked at, so it is closer than the whole country.

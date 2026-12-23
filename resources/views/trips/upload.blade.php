@@ -1,6 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('Upload schedule') }}">
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Back to trips') }}</x-work.button>
             <x-work.button variant="secondary" :href="route('schedule.template')" data-soft-nav="off">{{ __('CSV template') }}</x-work.button>
         </x-page-header>
     </x-slot>
@@ -130,7 +131,7 @@
                 {{-- Set the same thing on every ticked row, or take them out (pages/schedule-edit.js). --}}
                 <div class="mb-3 flex flex-wrap items-end gap-2 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/40">
                     <p class="mr-auto text-sm text-gray-600 dark:text-gray-300"><span id="edit-ticked" class="font-semibold tabular-nums">0</span> {{ __('ticked') }}</p>
-                    @foreach (['delivery_date' => [__('delivery date'), '!w-36', \App\Support\FlexibleDate::example()], 'depot' => [__('depot'), '!w-32', ''], 'plate_number' => [__('plate'), '!w-28', ''], 'group_number' => [__('group no.'), '!w-24', '']] as $column => [$label, $width, $example])
+                    @foreach (['delivery_date' => [__('delivery date'), '!w-36', \App\Support\FlexibleDate::example()], 'depot' => [__('depot'), '!w-32', ''], 'plate_number' => [__('plate'), '!w-28', ''], 'trip_number' => [__('trip no.'), '!w-24', '']] as $column => [$label, $width, $example])
                         <label class="block">
                             <span class="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Set :field', ['field' => $label]) }}</span>
                             <input type="text" data-bulk="{{ $column }}" autocomplete="off" placeholder="{{ $example }}" @if ($column === 'depot') list="schedule-depots" @endif
@@ -161,7 +162,7 @@
                                     <th scope="col" class="w-8 px-3 py-2">
                                         <input type="checkbox" id="edit-tick-all" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-500 dark:bg-gray-700" aria-label="{{ __('Tick all shown rows') }}">
                                     </th>
-                                    @foreach ([__('Line'), __('Check'), __('Delivery date'), __('Depot'), __('Plate'), __('Group no.'), __('Store code'), __('Store'), __('Area'), __('Driver'), __('Suggested rate')] as $heading)
+                                    @foreach ([__('Line'), __('Check'), __('Delivery date'), __('Depot'), __('Plate'), __('Trip no.'), __('Store code'), __('Store'), __('Area'), __('Driver'), __('Suggested rate')] as $heading)
                                         <th scope="col" class="px-3 py-2">{{ $heading }}</th>
                                     @endforeach
                                 </tr>
@@ -184,7 +185,7 @@
                                             'delivery_date' => [__('Delivery date'), '!w-36', null],
                                             'depot' => [__('Depot'), '!w-32', 'schedule-depots'],
                                             'plate_number' => [__('Plate'), '!w-28', null],
-                                            'group_number' => [__('Group no.'), '!w-20', null],
+                                            'trip_number' => [__('Trip no.'), '!w-20', null],
                                             'store_code' => [__('Store code'), '!w-28', null],
                                         ];
                                     @endphp

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\ProfileRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,8 +20,12 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): View
     {
+        $user = $request->user();
+
         return view('profile.edit', [
-            'user' => $request->user(),
+            'user' => $user,
+            'roles' => User::roleNamesOfUser((int) $user->id),
+            'companies' => $user->companies(),
         ]);
     }
 
@@ -29,21 +34,30 @@ class ProfileController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
+        ProfileRules::tidy($request, withEmail: true);
+
         $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', Rule::unique(User::class)->ignore($request->user()->id)],
-        ]);
+            'first_name' => ProfileRules::name(),
+            'last_name' => ProfileRules::name(),
+            // Unique over every row, deleted ones too: a closed account keeps its address.
+            'email' => [...ProfileRules::email(), Rule::unique(User::class)->ignore($request->user()->id)],
+        ], ProfileRules::messages());
 
-        $request->user()->fill($validated);
+        $user = $request->user();
+        $user->fill($validated);
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        // Nothing changed: say so instead of a "saved" that saved nothing.
+        if (! $user->isDirty()) {
+            return Redirect::route('profile.edit')->with('info', __('Nothing to save: your details are the same.'));
         }
 
-        $request->user()->save();
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        $user->save();
+
+        return Redirect::route('profile.edit')->with('success', __('Your profile was updated.'));
     }
 
     /**
@@ -53,6 +67,9 @@ class ProfileController extends Controller
     {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
+        ], [
+            'password.required' => __('Enter your password to confirm.'),
+            'password.current_password' => __('That password is not right.'),
         ]);
 
         $user = $request->user();

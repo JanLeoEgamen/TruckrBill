@@ -25,13 +25,16 @@ class Reminders
         }
 
         if ($manage) {
-            $noRate = Bill::billable(DB::table('trips'))->where('status', '!=', 'cancelled')->whereNull('bill_id')->whereNull('rate')->count();
+            // Rates are not the depot's to see ("view rates"), nor are the trips that have none.
+            $noRate = $user->can('view rates')
+                ? Bill::billable(DB::table('trips'))->where('status', '!=', 'cancelled')->whereNull('bill_id')->whereNull('rate')->count()
+                : 0;
 
             if ($noRate) {
                 $lines[] = ['text' => trans_choice(':count trip has no rate, so it cannot be billed.|:count trips have no rate, so they cannot be billed.', $noRate), 'url' => route('trips.index', ['rate' => 'none'])];
             }
 
-            $waiting = DB::table('trip_stops')->whereNull('trip_id')->count();
+            $waiting = DB::table('trip_stops')->whereNull('trip_id')->whereNull('disposition')->count();
 
             if ($waiting) {
                 $lines[] = ['text' => trans_choice(':count store is waiting for a truck.|:count stores are waiting for a truck.', $waiting), 'url' => route('trips.unassigned')];

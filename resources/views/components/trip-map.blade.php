@@ -12,7 +12,7 @@
 @endphp
 
 @if ($drawn > 0)
-    <div data-trip-map data-style="{{ $maps['style'] }}" data-lat="{{ $maps['lat'] }}" data-lng="{{ $maps['lng'] }}" data-map-zoom="{{ $maps['zoom'] }}"
+    <div data-trip-map data-style="{{ $maps['style'] }}" @if ($maps['routing']) data-router="{{ $maps['router'] }}" @endif data-lat="{{ $maps['lat'] }}" data-lng="{{ $maps['lng'] }}" data-map-zoom="{{ $maps['zoom'] }}"
          data-failed="{{ __('The map could not load.') }}" data-start="{{ __('Starting point') }}" data-rough="{{ __('approximate place') }}" data-pins="{{ json_encode($pins) }}"
          @if ($liveUrl) data-live-url="{{ $liveUrl }}" data-live-every="{{ $liveEvery }}" @endif
          data-seen="{{ __('Truck last seen :ago') }}" data-seen-now="{{ __('just now') }}" data-seen-min="{{ __(':count min ago') }}" data-seen-hour="{{ __(':count h ago') }}">
@@ -40,6 +40,9 @@
                 @endif
                 @if ($kinds->contains('backload'))
                     <li class="flex items-center gap-1.5"><span class="map-pin map-pin--backload map-pin--key" aria-hidden="true">✕</span>{{ $public ? __('Not delivered') : __('Backload') }}</li>
+                @endif
+                @if ($kinds->contains('cancelled'))
+                    <li class="flex items-center gap-1.5"><span class="map-pin map-pin--cancelled map-pin--key" aria-hidden="true">–</span>{{ __('Cancelled') }}</li>
                 @endif
             </ul>
         @endif

@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -79,16 +81,87 @@ class DriverPass
     }
 
     // Sets the PIN (and gives access). Every phone that was signed in as this driver is signed out.
+    // Sign in checks the hash; the encrypted copy is only so the trucker can look at the PIN again.
     public static function setPin(int $driverId, string $pin): void
     {
-        self::change($driverId, ['pin_hash' => Hash::make($pin)], true);
+        self::change($driverId, self::secret($pin), true);
+    }
+
+    private static function secret(string $pin): array
+    {
+        return ['pin_hash' => Hash::make($pin), 'pin_encrypted' => Crypt::encryptString($pin)];
+    }
+
+    // A random PIN the server would accept (not an easy one).
+    public static function randomPin(): string
+    {
+        do {
+            $pin = str_pad((string) random_int(0, 10 ** self::PIN_LENGTH - 1), self::PIN_LENGTH, '0', STR_PAD_LEFT);
+        } while (self::weak($pin));
+
+        return $pin;
+    }
+
+    // The PIN as the trucker typed or generated it, or null (no sign in, or it was given before the copy existed).
+    public static function revealPin(int $driverId): ?string
+    {
+        $stored = DB::table('driver_pins')->where('driver_id', $driverId)->whereNotNull('pin_hash')->value('pin_encrypted');
+
+        if ($stored === null) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($stored);
+        } catch (DecryptException) {
+            // The app key changed: the copy is useless, the PIN still signs in.
+            return null;
+        }
+    }
+
+    // A PIN for every driver of the company that has no sign in. One lock, one insert for the new rows.
+    // Drivers that already have a PIN are left alone (their phones stay signed in). Returns who got one.
+    public static function generateMissing(int $truckerId): array
+    {
+        return DB::transaction(function () use ($truckerId) {
+            $drivers = DB::table('drivers')->whereNull('deleted_at')->where('trucker_id', $truckerId)->where('role', 'Driver')
+                ->orderBy('name')->orderBy('id')->get(['id', 'name']);
+            $rows = DB::table('driver_pins')->whereIn('driver_id', $drivers->pluck('id')->all())->lockForUpdate()->get()->keyBy('driver_id');
+
+            $new = [];
+            $done = [];
+
+            foreach ($drivers as $driver) {
+                $row = $rows->get($driver->id);
+
+                if ($row && $row->pin_hash !== null) {
+                    continue;
+                }
+
+                $changes = self::secret(self::randomPin()) + ['failed_tries' => 0, 'locked_until' => null, 'updated_at' => now()];
+
+                if ($row) {
+                    DB::table('driver_pins')->where('driver_id', $driver->id)->update($changes + ['session_version' => $row->session_version + 1]);
+                } else {
+                    $new[] = $changes + ['driver_id' => $driver->id, 'session_version' => 1, 'created_at' => now()];
+                }
+
+                $done[] = $driver->name;
+            }
+
+            if ($new) {
+                DB::table('driver_pins')->insert($new);
+            }
+
+            return $done;
+        });
     }
 
     // Access off: no PIN works and every phone is signed out. The row stays so an old cookie can
     // never match a later PIN (the version only goes up).
     public static function turnOff(int $driverId): void
     {
-        self::change($driverId, ['pin_hash' => null], true);
+        self::change($driverId, ['pin_hash' => null, 'pin_encrypted' => null], true);
     }
 
     public static function unlock(int $driverId): void

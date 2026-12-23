@@ -17,6 +17,26 @@ class Masterlist
         return config('masterlists.types')[$type] ?? config('masterlists.standalone')[$type] ?? abort(404);
     }
 
+    // A list of prices (`priced` in config/masterlists.php: Rates, Salary matrix): only whoever holds "view rates" may
+    // read or change it, even with "view masterlists" / "edit masterlists" (the depot has the first, not the second).
+    public static function priced(string $type): bool
+    {
+        return (bool) (config('masterlists.types')[$type]['priced'] ?? false);
+    }
+
+    // The middleware that keeps a priced list from someone without "view rates". Same answer for the
+    // list page, its feed, its edit drawer, its history and its Excel import, so none is left open.
+    public static function guardPriced(): \Closure
+    {
+        return function ($request, $next) {
+            $type = $request->route('type');
+
+            abort_if(is_string($type) && self::priced($type) && ! $request->user()?->can('view rates'), 403);
+
+            return $next($request);
+        };
+    }
+
     // The list's query: the record's own columns, plus "<field>_label" for each field that points at another table.
     protected static function query(string $type): Builder
     {
