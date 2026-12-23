@@ -72,6 +72,29 @@ class SettingTest extends TestCase
         }
     }
 
+    // The search box, the "Jump to" anchors, the units and the settings that need a switch are markup that
+    // settings.js reads (tests/Browser/settings-find.spec.js drives them): keep the hooks, and keep the search
+    // box out of what is saved.
+    public function test_the_page_has_what_the_search_the_jump_chips_and_the_dimming_read(): void
+    {
+        $html = $this->actingAs($this->userWith('view settings', 'edit settings'))->get(route('settings.index'))->assertOk()->getContent();
+
+        // A search box with no name and no id: it is not a setting and must never be posted or tracked as an edit.
+        $this->assertMatchesRegularExpression('/<input type="search" data-settings-search(?![^>]*\b(?:name|id)=)[^>]*>/', $html);
+        $this->assertStringContainsString('data-settings-empty', $html);
+        $this->assertStringContainsString('id="settings-discard"', $html);
+
+        // Each titled group is its own container with an anchor the chips scroll to.
+        foreach (['weekly-billing', 'incident-reports', 'old-trips', 'trucker-accounts', 'own-trucks', 'stop-files', 'taxes', 'show-maps', 'live-position'] as $anchor) {
+            $this->assertStringContainsString('id="section-' . $anchor . '"', $html);
+        }
+
+        // A number says what it counts, and a setting that needs a switch names the switches it needs.
+        $this->assertStringContainsString('data-unit', $html);
+        $this->assertStringContainsString('data-depends-on="maps-enabled maps-live"', $html);
+        $this->assertStringContainsString('data-depends-on="maps-enabled maps-routing"', $html);
+    }
+
     public function test_the_billing_days_default_to_a_wednesday_run_of_thursday_to_sunday_and_can_be_changed(): void
     {
         $this->actingAs($this->userWith('view settings', 'edit settings'));

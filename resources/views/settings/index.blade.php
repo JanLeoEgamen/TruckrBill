@@ -11,8 +11,8 @@
         // The tabs, in the order they are drawn. The first one is open until settings.js reads the URL hash.
         $tabs = [
             'branding' => [__('Branding'), __('Name, logo and colours')],
-            'billing' => [__('Billing'), __('Billing days, own trucks')],
-            'maps' => [__('Maps'), __('Map style, tracking link')],
+            'billing' => [__('Billing'), __('Bills, incidents, old trips, pay')],
+            'maps' => [__('Maps'), __('Maps, live position, roads')],
             'notifications' => [__('Notifications'), __('Email, who is told')],
             'public-pages' => [__('Public pages'), __('Support, privacy, terms')],
         ];
@@ -38,14 +38,25 @@
               data-label-off="{{ __('Off') }}"
               data-label-none="{{ __('No unsaved changes') }}"
               data-label-change="{{ __('1 unsaved change') }}"
-              data-label-changes="{{ __(':n unsaved changes') }}">
+              data-label-changes="{{ __(':n unsaved changes') }}"
+              data-label-needs="{{ __('Has no effect while ":name" is off.') }}"
+              data-label-jump="{{ __('Jump to') }}">
             @csrf
             @method('PUT')
 
             <div class="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+                <div class="lg:sticky lg:top-24">
+                {{-- Finds a setting on any tab (settings.js). No id and no name: it is not a setting, and the unsaved changes guard skips a search box. --}}
+                <div class="relative mb-3">
+                    <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    <input type="search" data-settings-search autocomplete="off" spellcheck="false"
+                           placeholder="{{ __('Find a setting...') }}" aria-label="{{ __('Find a setting') }}"
+                           class="block h-10 w-full rounded-full border border-indigo-300 bg-white pl-10 pr-4 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                </div>
+
                 {{-- The tabs: a scrolling strip on a phone, a column beside the settings from lg. --}}
                 <nav id="settings-tabs" role="tablist" aria-label="{{ __('System Configuration') }}"
-                     class="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-24 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0 lg:pb-0">
+                     class="relative -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:mb-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0 lg:pb-0">
                     @foreach ($tabs as $id => [$title, $subtitle])
                         <button type="button" role="tab" id="settings-tab-{{ $id }}" data-settings-tab="{{ $id }}"
                                 aria-controls="settings-panel-{{ $id }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}"
@@ -60,8 +71,12 @@
                         </button>
                     @endforeach
                 </nav>
+                </div>
 
                 <div class="min-w-0">
+                    {{-- Shown by settings.js while the search finds nothing. --}}
+                    <p data-settings-empty hidden class="rounded-2xl border border-dashed border-gray-300 px-5 py-10 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400 [&:not([hidden])]:block">{{ __('No setting matches that. Try another word.') }}</p>
+
                     {{-- The name and logo every page, error page and email shows (Setting::brand()). --}}
                     <x-settings.panel id="branding" :title="__('Branding')" active
                         :description="__('The name and logo shown in the menu, on the sign in pages, in the browser tab and in emails, and the colour theme of the whole app.')">
@@ -215,7 +230,7 @@
 
                         <x-settings.section :title="__('Incident reports')"
                             :description="__('The depot head approves an incident report before the company hears of it. After that the company has this long to contest it, then Logistics validates it and a manager adds its charges.')">
-                            <x-settings.field :label="__('Time to contest (days)')" for="incident-contest-days"
+                            <x-settings.field :label="__('Time to contest')" for="incident-contest-days" :unit="__('days')"
                                 :hint="__('How long the company has to contest an approved report before Logistics can validate it. 0 means no wait.')">
                                 <input type="number" name="incident_contest_days" id="incident-contest-days" min="0" max="30" step="1" required value="{{ $billing['contest_days'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
@@ -227,6 +242,28 @@
                                         <option value="{{ $accountId }}" @selected($accountId === $billing['incident_gl_account'])>{{ $accountLabel }}</option>
                                     @endforeach
                                 </select>
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Billing adjustments')"
+                            :description="__('A trucker can ask for a positive or negative adjustment because of an earlier bill. Approver 01 reviews it, Approver 02 sets the final amount, and it goes on the next bill of the trucker. Who the approvers are is picked in the Approval Matrix.')">
+                            <x-settings.field :label="__('GL account for billing adjustments')" for="adjustment-gl-account"
+                                :hint="__('Every approved adjustment is booked to this account as a bill charge. Its number goes in GL Account and its name in Item Remarks of the BOS file. Without it, Approver 02 cannot approve.')">
+                                <select name="adjustment_gl_account_id" id="adjustment-gl-account" @disabled(! $canEdit) class="{{ $input }} pr-10">
+                                    <option value="">{{ __('Not picked yet') }}</option>
+                                    @foreach ($glAccounts as $accountId => $accountLabel)
+                                        <option value="{{ $accountId }}" @selected($accountId === $billing['adjustment_gl_account'])>{{ $accountLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </x-settings.field>
+                        </x-settings.section>
+
+                        <x-settings.section :title="__('Old trips')"
+                            :description="__('A trip can be archived by hand in any status (the Archive trips permission): it leaves the Trips list but stays on its bill and in the reports, and the Archived filter still shows it. This setting only adds an automatic run for finished trips.')">
+                            <x-settings.field :label="__('Archive finished trips after')" for="trip-archive-days" :unit="__('days')"
+                                :hint="__('Counted from the delivery date. 0 means only people archive trips, by hand.')"
+                                :detail="__('Only a cancelled trip, or a closed trip whose bill is paid and closed, is archived. A trip someone brought back is never archived again by this run.')">
+                                <input type="number" name="trip_archive_days" id="trip-archive-days" min="0" max="3650" step="1" required value="{{ $billing['archive_days'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
                         </x-settings.section>
 
@@ -294,12 +331,12 @@
 
                         <x-settings.section :title="__('Stop files')"
                             :description="__('Which files the depot attaches to each stop, with an example of each and how many. They differ for Consignment and Outright stores.')">
-                            <a href="{{ route('stop-file-types.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Stop Files') }}</a>
+                            <a href="{{ route('stop-file-types.index') }}" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700">{{ __('Open Stop Files') }}<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
                         </x-settings.section>
 
                         <x-settings.section :title="__('Taxes')"
                             :description="__('Tax rates are not set here. Each trucker has a VAT code and a withholding tax code, and their bills take the rates of those codes.')">
-                            <a href="{{ route('tax-codes.index') }}" class="inline-block text-sm font-semibold text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Open Tax Codes') }}</a>
+                            <a href="{{ route('tax-codes.index') }}" class="inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700">{{ __('Open Tax Codes') }}<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
                         </x-settings.section>
                     </x-settings.panel>
 
@@ -314,7 +351,7 @@
                                 <x-settings.switch name="maps_enabled" id="maps-enabled" :checked="$maps['enabled']" :disabled="! $canEdit" />
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Map on the tracking link')" for="maps-public-tracking" switch
+                            <x-settings.field :label="__('Map on the tracking link')" for="maps-public-tracking" switch data-depends-on="maps-enabled"
                                 :hint="__('Anyone with a trip\'s tracking link sees where its stores are.')"
                                 :detail="__('Only the stores of the trip, as numbered pins. Never the depot, the rate or the driver. The visitor\'s browser then asks the map server for pictures, so that server sees their address.')">
                                 <x-settings.switch name="maps_public_tracking" id="maps-public-tracking" :checked="$maps['public']" :disabled="! $canEdit" />
@@ -324,18 +361,18 @@
                         {{-- Live position (pages/driver-live.js on the driver's page, pages/trip-map.js for whoever watches). Opt in: all off. --}}
                         <x-settings.section :title="__('Live position')"
                             :description="__('The driver\'s phone reports where the truck is while its trip is on the road. The driver turns it on with Start driving and can stop it at any time. It only works while the driver\'s page is open on the phone with the screen on.')">
-                            <x-settings.field :label="__('Record truck position')" for="maps-live" switch
+                            <x-settings.field :label="__('Record truck position')" for="maps-live" switch data-depends-on="maps-enabled"
                                 :hint="__('Off: there is no Start driving button and no position is accepted.')"
                                 :detail="__('Needs Show maps. Only the trip being driven is recorded, only while it is on the road, and only after the driver presses Start driving and allows location on the phone.')">
                                 <x-settings.switch name="maps_live" id="maps-live" :checked="$live['live_saved']" :disabled="! $canEdit" />
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Send every (seconds)')" for="maps-live-interval"
+                            <x-settings.field :label="__('Send every')" for="maps-live-interval" :unit="__('seconds')" data-depends-on="maps-enabled maps-live"
                                 :hint="__('30 to 300. Shorter is more exact and uses more battery and data.')">
                                 <input type="number" name="maps_live_interval" id="maps-live-interval" min="30" max="300" step="1" required value="{{ $live['interval'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Who sees the truck')" for="maps-live-audience"
+                            <x-settings.field :label="__('Who sees the truck')" for="maps-live-audience" data-depends-on="maps-enabled maps-live"
                                 :hint="__('On the trip page. Staff are everyone who can see all trips.')">
                                 <select name="maps_live_audience" id="maps-live-audience" @disabled(! $canEdit) class="{{ $input }} pr-10">
                                     @foreach (\App\Models\Setting::LIVE_AUDIENCES as $value => $label)
@@ -344,13 +381,13 @@
                                 </select>
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Show it on the tracking link')" for="maps-live-public" switch
+                            <x-settings.field :label="__('Show it on the tracking link')" for="maps-live-public" switch data-depends-on="maps-enabled maps-live maps-public-tracking"
                                 :hint="__('Anyone with a trip\'s tracking link then sees roughly where its truck is.')"
                                 :detail="__('Only while the trip is on the road, rounded to about 100 metres, with no trail. Needs Map on the tracking link. Leave it off unless customers really need it: it tells strangers where a loaded truck is.')">
                                 <x-settings.switch name="maps_live_public" id="maps-live-public" :checked="$live['public']" :disabled="! $canEdit" />
                             </x-settings.field>
 
-                            <x-settings.field :label="__('Keep the trail for (days)')" for="maps-live-keep-days"
+                            <x-settings.field :label="__('Keep the trail for')" for="maps-live-keep-days" :unit="__('days')" data-depends-on="maps-enabled maps-live"
                                 :hint="__('0 keeps only the latest point of a trip. Older points are deleted every night.')">
                                 <input type="number" name="maps_live_keep_days" id="maps-live-keep-days" min="0" max="90" step="1" required value="{{ $live['keep'] }}" @disabled(! $canEdit) class="{{ $input }}">
                             </x-settings.field>
@@ -367,9 +404,22 @@
                                 <x-settings.switch name="maps_arrived" id="maps-arrived" :checked="$live['arrived_saved']" :disabled="! $canEdit" />
                             </x-settings.field>
                         </x-settings.section>
+                        <x-settings.section :title="__('Roads between stops')"
+                            :description="__('Draws the planned route of a trip along the roads, from the starting point through each store in order. Without it, or when the route server does not answer, the stops are joined by a straight dashed line.')">
+                            <x-settings.field :label="__('Follow the roads')" for="maps-routing" switch data-depends-on="maps-enabled"
+                                :hint="__('Needs Show maps.')"
+                                :detail="__('The visitor\'s browser asks the route server for the road line and sends it only the coordinates of the stops (no names, no prices). The built-in server is a free public one meant for light use.')">
+                                <x-settings.switch name="maps_routing" id="maps-routing" :checked="$maps['routing_saved']" :disabled="! $canEdit" />
+                            </x-settings.field>
+                            <x-settings.field :label="__('Route server address')" for="maps-router" data-depends-on="maps-enabled maps-routing"
+                                :hint="__('An OSRM style address starting with https:// and ending in /route/v1/driving. Empty = the built-in one.')"
+                                :detail="__('Use it to move to a server of your own without a code change. The built-in one is :router', ['router' => $maps['router_default']])">
+                                <input type="url" name="maps_router" id="maps-router" maxlength="300" value="{{ $maps['router_saved'] }}" placeholder="{{ $maps['router_default'] }}" @disabled(! $canEdit) class="{{ $input }}">
+                            </x-settings.field>
+                        </x-settings.section>
                         <x-settings.section :title="__('Map style')"
                             :description="__('Which map is drawn. The default is OpenFreeMap (OpenStreetMap data, free, no key).')">
-                            <x-settings.field :label="__('Style address')" for="maps-style"
+                            <x-settings.field :label="__('Style address')" for="maps-style" data-depends-on="maps-enabled"
                                 :hint="__('A MapLibre style JSON address starting with https://. Empty = the built-in map.')"
                                 :detail="__('Use it to move to a map server of your own, or another provider, without a code change. The built-in one is :style', ['style' => $maps['style_default']])">
                                 <input type="url" name="maps_style" id="maps-style" maxlength="300" value="{{ $maps['style_saved'] }}" placeholder="{{ $maps['style_default'] }}" @disabled(! $canEdit) class="{{ $input }}">
@@ -379,7 +429,7 @@
                                 ['maps_center_lat', 'maps-center-lat', __('Map centre latitude'), $maps['lat_saved'], '12.8797'],
                                 ['maps_center_lng', 'maps-center-lng', __('Map centre longitude'), $maps['lng_saved'], '121.774'],
                             ] as [$name, $id, $label, $value, $example])
-                                <x-settings.field :label="$label" :for="$id" :hint="$loop->first ? __('Where an empty map looks first. Both empty = the Philippines.') : null">
+                                <x-settings.field :label="$label" :for="$id" data-depends-on="maps-enabled" :hint="$loop->first ? __('Where an empty map looks first. Both empty = the Philippines.') : null">
                                     <input type="number" name="{{ $name }}" id="{{ $id }}" step="any" value="{{ $value }}" placeholder="{{ $example }}" @disabled(! $canEdit) class="{{ $input }}">
                                 </x-settings.field>
                             @endforeach
@@ -416,6 +466,9 @@
                             <div class="flex items-center justify-end gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-card-lift backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">
                                 {{-- How many fields differ from what is saved, over every tab (filled in by settings.js). --}}
                                 <p id="settings-changes" class="mr-auto text-sm text-gray-500 dark:text-gray-400" aria-live="polite">{{ __('No unsaved changes') }}</p>
+                                <button type="button" id="settings-discard" hidden class="rounded-full border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 [&:not([hidden])]:inline-flex dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                                    {{ __('Discard changes') }}
+                                </button>
                                 <button type="submit" id="settings-submit" data-loading-label="{{ __('Saving...') }}" class="{{ $submitButton }}">
                                     {{ __('Save Configuration') }}
                                 </button>

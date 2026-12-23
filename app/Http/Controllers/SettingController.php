@@ -46,7 +46,9 @@ class SettingController extends Controller implements HasMiddleware
                 'run_day' => Setting::billingRunDay(), 'from_day' => Setting::billingFromDay(), 'to_day' => Setting::billingToDay(),
                 'include_older' => Setting::billingIncludesOlder(),
                 'contest_days' => Setting::incidentContestDays(),
+                'archive_days' => Setting::tripArchiveDays(),
                 'incident_gl_account' => (int) Setting::incidentGlAccount()?->id,
+                'adjustment_gl_account' => (int) Setting::adjustmentGlAccount()?->id,
             ],
             // The GL accounts the incident charge account is picked from.
             'glAccounts' => Masterlist::options('gl_accounts', 'account_number', [], 'name'),
@@ -73,6 +75,9 @@ class SettingController extends Controller implements HasMiddleware
                 'lat_saved' => (string) Setting::get(Setting::MAPS_CENTER_LAT),
                 'lng_saved' => (string) Setting::get(Setting::MAPS_CENTER_LNG),
                 'style_default' => (string) config('maps.style'),
+                'routing_saved' => Setting::get(Setting::MAPS_ROUTING) === '1',
+                'router_saved' => (string) Setting::get(Setting::MAPS_ROUTER),
+                'router_default' => (string) config('maps.router'),
             ],
             'emailNotifications' => Setting::emailNotifications(),
             // Mail is sent through the mailer of .env; `log` / `array` only record it.
@@ -108,8 +113,12 @@ class SettingController extends Controller implements HasMiddleware
             'bill_include_older' => ['sometimes', 'boolean'],
             // Days the company can contest the approved charges of an incident report.
             'incident_contest_days' => ['sometimes', 'required', 'integer', 'between:0,30'],
+            // Days after delivery a finished trip is archived by the daily run; 0 = by hand only.
+            'trip_archive_days' => ['sometimes', 'required', 'integer', 'between:0,3650'],
             // The account every bill charge from an incident report is booked to.
             'incident_gl_account_id' => ['sometimes', 'nullable', 'integer', Rule::exists('gl_accounts', 'id')->whereNull('deleted_at')],
+            // The account every approved billing adjustment is booked to.
+            'adjustment_gl_account_id' => ['sometimes', 'nullable', 'integer', Rule::exists('gl_accounts', 'id')->whereNull('deleted_at')],
             // How an account of several companies sees them.
             'company_mode' => ['sometimes', 'required', Rule::in(array_keys(Setting::COMPANY_MODES))],
             // Our own trucks.
@@ -132,6 +141,9 @@ class SettingController extends Controller implements HasMiddleware
             'maps_enabled' => ['sometimes', 'boolean'],
             'maps_public_tracking' => ['sometimes', 'boolean'],
             'maps_style' => ['sometimes', 'nullable', 'string', 'max:300', 'url:https'],
+            // Roads between the stops: a switch and the address of the routing server (https, like the style).
+            'maps_routing' => ['sometimes', 'boolean'],
+            'maps_router' => ['sometimes', 'nullable', 'string', 'max:300', 'url:https'],
             // Live position: the switches, how often the phone reports (seconds), who may see it and how long it is kept.
             'maps_live' => ['sometimes', 'boolean'],
             'maps_live_public' => ['sometimes', 'boolean'],
@@ -169,9 +181,14 @@ class SettingController extends Controller implements HasMiddleware
             'notification_watchers.*.exists' => 'One of the picked users does not exist any more.',
             'incident_contest_days.between' => 'The time to contest incident charges is 0 to 30 days.',
             'incident_gl_account_id.exists' => 'Pick one of the GL accounts in the list.',
+            'adjustment_gl_account_id.exists' => 'Pick one of the GL accounts in the list.',
             'incident_contest_days.integer' => 'The time to contest incident charges is a whole number of days.',
+            'trip_archive_days.between' => 'Archive finished trips after 0 to 3650 days (0 = only by hand).',
+            'trip_archive_days.integer' => 'The days before a finished trip is archived is a whole number.',
             'maps_style.url' => 'The map style must be a web address that starts with https://.',
             'maps_style.max' => 'The map style address can have at most :max characters.',
+            'maps_router.url' => 'The route server must be a web address that starts with https://.',
+            'maps_router.max' => 'The route server address can have at most :max characters.',
             'maps_live_interval.between' => 'The live position is sent every 30 to 300 seconds.',
             'maps_live_interval.integer' => 'The live position interval is a whole number of seconds.',
             'maps_live_keep_days.between' => 'The live trail is kept for 0 to 90 days.',
@@ -236,7 +253,9 @@ class SettingController extends Controller implements HasMiddleware
                 'bill_run_day' => Setting::BILLING_RUN_DAY, 'bill_from_day' => Setting::BILLING_FROM_DAY, 'bill_to_day' => Setting::BILLING_TO_DAY,
                 'bill_include_older' => Setting::BILLING_INCLUDE_OLDER,
                 'incident_contest_days' => Setting::INCIDENT_CONTEST_DAYS,
+                'trip_archive_days' => Setting::TRIP_ARCHIVE_DAYS,
                 'incident_gl_account_id' => Setting::INCIDENT_GL_ACCOUNT,
+                'adjustment_gl_account_id' => Setting::ADJUSTMENT_GL_ACCOUNT,
                 'company_mode' => Setting::COMPANY_MODE,
                 'internal_after_close' => Setting::INTERNAL_AFTER_CLOSE,
                 'internal_pay_period' => Setting::INTERNAL_PAY_PERIOD,
@@ -255,7 +274,7 @@ class SettingController extends Controller implements HasMiddleware
                 Setting::setEmailNotifications($request->boolean('email_notifications'));
             }
 
-            foreach (['maps_enabled' => Setting::MAPS_ENABLED, 'maps_public_tracking' => Setting::MAPS_PUBLIC_TRACKING] as $field => $key) {
+            foreach (['maps_enabled' => Setting::MAPS_ENABLED, 'maps_public_tracking' => Setting::MAPS_PUBLIC_TRACKING, 'maps_routing' => Setting::MAPS_ROUTING] as $field => $key) {
                 if ($request->has($field)) {
                     Setting::set($key, $request->boolean($field) ? '1' : '0');
                 }
@@ -273,7 +292,7 @@ class SettingController extends Controller implements HasMiddleware
                 }
             }
 
-            foreach (['maps_style' => Setting::MAPS_STYLE, 'maps_center_lat' => Setting::MAPS_CENTER_LAT, 'maps_center_lng' => Setting::MAPS_CENTER_LNG] as $field => $key) {
+            foreach (['maps_style' => Setting::MAPS_STYLE, 'maps_router' => Setting::MAPS_ROUTER, 'maps_center_lat' => Setting::MAPS_CENTER_LAT, 'maps_center_lng' => Setting::MAPS_CENTER_LNG] as $field => $key) {
                 if (array_key_exists($field, $validated)) {
                     Setting::set($key, trim((string) $validated[$field]));
                 }
