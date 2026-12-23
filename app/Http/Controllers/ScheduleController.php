@@ -163,7 +163,8 @@ class ScheduleController extends Controller implements HasMiddleware
         $total = array_sum($made);
 
         return redirect()->route('trips.index', ['status' => $outside === [] ? 'confirmed' : 'pending'])
-            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved' . ($outside === [] ? '.' : ' and the truckers were told.'));
+            ->with('success', $total . ($total === 1 ? ' trip' : ' trips') . ' saved' . ($outside === [] ? '.' : ' and the truckers were told.'))
+            ->with('celebrate', 'schedule-saved');
     }
 
     // Keep the checked file for later. Rows with problems are kept too: a draft is work in progress, and the
@@ -240,6 +241,12 @@ class ScheduleController extends Controller implements HasMiddleware
     // thousands, so it is searched here, never sent whole). Every word must match the code, name, city
     // or province. An empty search gives the first stores by name, so the box opens like a dropdown.
     public function stores(Request $request)
+    {
+        return self::lookupStores($request);
+    }
+
+    // The one search behind every store box (Add trip, and Add stop on a trip, which is gated by its own permission).
+    public static function lookupStores(Request $request)
     {
         // The page may be showing a flash message that has not been read yet.
         $request->session()->reflash();
@@ -341,7 +348,8 @@ class ScheduleController extends Controller implements HasMiddleware
         $outside = $this->tellTruckers($saved['made']);
 
         return redirect()->route('trips.show', $saved['ids'][0])
-            ->with('success', 'Trip added' . ($outside === [] ? '.' : ' and the trucker was told.'));
+            ->with('success', 'Trip added' . ($outside === [] ? '.' : ' and the trucker was told.'))
+            ->with('celebrate', 'trip-added');
     }
 
     // Tell each outside trucker how many trips they have to confirm. [trucker_id => count] in, those told out.

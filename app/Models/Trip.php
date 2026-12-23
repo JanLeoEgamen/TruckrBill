@@ -62,6 +62,11 @@ class Trip
     // (trip_stops.disposition): nothing is sent to Transpotify, it only says where the stop went.
     public const DISPOSITIONS = ['transpotify' => 'Sent to Transpotify', 'returned' => 'Returned to farm'];
 
+    // A stop taken off a trip with "Remove it" (not "waiting for a truck") is the same record, one more kind: it is not a
+    // choice of the waiting stops page (DISPOSITIONS is what that page accepts), only a label there.
+    public const REMOVED = 'removed';
+    public const DISPOSITION_LABELS = self::DISPOSITIONS + ['removed' => 'Removed from a trip'];
+
     // Closing a trip starts the remarks of the waiting copy of a backload with this: it is what
     // tells the two kinds apart.
     public const BACKLOAD_NOTE = 'Backload: ';
@@ -133,6 +138,73 @@ class Trip
         return (bool) $trip->dispatched_unconfirmed && $trip->confirmed_at === null && in_array($trip->status, ['dispatched', 'closed'], true);
     }
 
+    // A trip can be archived when nothing is left to do on it: it was cancelled, or it is closed and its bill is paid and
+    // closed, or it is closed on our own truck that is not billed (pay summary / shown only). A closed trip with a bill
+    // still open could be released from it (a disapproved bill frees its trips), so it waits. Works on a trip row as
+    // `find()` and `change()` give it; the same rule as whereArchivable().
+    public static function archivable(object $trip): bool
+    {
+        if ($trip->archived_at !== null) {
+            return false;
+        }
+
+        if ($trip->status === 'cancelled') {
+            return true;
+        }
+
+        if ($trip->status !== 'closed') {
+            return false;
+        }
+
+        if ($trip->bill_id !== null) {
+            return DB::table('bills')->where('id', $trip->bill_id)->value('status') === 'closed';
+        }
+
+        return (bool) $trip->is_internal && in_array($trip->pay_mode, ['summary', 'show'], true);
+    }
+
+    // The SQL of archivable(), for the daily run. $query reads `trips` (a join is fine).
+    public static function whereArchivable(Builder $query): Builder
+    {
+        return $query->whereNull('trips.archived_at')->where(fn (Builder $any) => $any
+            ->where('trips.status', 'cancelled')
+            ->orWhere(fn (Builder $closed) => $closed->where('trips.status', 'closed')->where(fn (Builder $paid) => $paid
+                ->whereIn('trips.bill_id', DB::table('bills')->where('status', 'closed')->select('id'))
+                ->orWhere(fn (Builder $own) => $own->whereNull('trips.bill_id')->where('trips.is_internal', true)->whereIn('trips.pay_mode', ['summary', 'show'])))));
+    }
+
+    // Hide one trip BY HAND (permission `archive trips`): any status, a pending or a dispatched trip too, because it is only a
+    // flag (billing, the dashboards, the driver page and the tracking link do not read it). Only the daily run is limited to
+    // finished trips (archivable() / whereArchivable()). Call inside change(): it re-checks under the lock.
+    public static function archive(object $trip, ?int $by): void
+    {
+        if ($trip->archived_at !== null) {
+            throw new RuleViolation('This trip is already archived.');
+        }
+
+        self::update((int) $trip->id, ['archived_at' => now(), 'archived_by' => $by]);
+    }
+
+    // Bring a trip back to the list. It is marked so the daily run leaves it alone.
+    public static function unarchive(object $trip): void
+    {
+        if ($trip->archived_at === null) {
+            throw new RuleViolation('This trip is not archived.');
+        }
+
+        self::update((int) $trip->id, ['archived_at' => null, 'archived_by' => null, 'unarchived_at' => now()]);
+    }
+
+    // The daily run: archive what is archivable and delivered more than $days days ago, and was never brought back by a
+    // person. ONE statement, so a second run (or a click meanwhile) cannot archive anything twice. Returns how many.
+    public static function archiveOlderThan(int $days): int
+    {
+        return (int) self::whereArchivable(DB::table('trips'))
+            ->whereNull('trips.unarchived_at')
+            ->whereDate('trips.delivery_date', '<', today()->subDays($days)->toDateString())
+            ->update(['archived_at' => now(), 'archived_by' => null, 'updated_at' => now()]);
+    }
+
     // The trips a driver may see on their phone: confirmed ones from today on (a cancelled one too, so
     // nobody drives for nothing), any that are out, and the last DRIVER_PAST_DAYS days of completed ones.
     // A trip nobody has confirmed yet is not for the driver. Rows hold the rate: the caller picks fields.
@@ -166,7 +238,7 @@ class Trip
     // One page of trips. $truckerId narrows to one company (a trucker account); null = everyone.
     public static function paginate(int|array|null $truckerId, array $filters): LengthAwarePaginator
     {
-        return self::filtered(self::query(), $truckerId, $filters)
+        return self::archiveScope(self::filtered(self::query(), $truckerId, $filters), $filters)
             ->selectSub(DB::table('trip_stops')->selectRaw('count(*)')->whereColumn('trip_id', 'trips.id'), 'stops_count')
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('trips.status', $status))
             ->orderByDesc('trips.delivery_date')
@@ -182,11 +254,34 @@ class Trip
             ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
             ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
 
-        return self::filtered($query, $truckerId, $filters)
+        return self::archiveScope(self::filtered($query, $truckerId, $filters), $filters)
             ->groupBy('trips.status')
             ->selectRaw('trips.status, count(*) as total')
             ->pluck('total', 'status')
             ->all();
+    }
+
+    // How many archived trips match the other filters (any status): the number on the Archived chip.
+    public static function archivedCount(int|array|null $truckerId, array $filters): int
+    {
+        $query = DB::table('trips')
+            ->join('trucks', 'trucks.id', '=', 'trips.truck_id')
+            ->join('truckers', 'truckers.id', '=', 'trips.trucker_id');
+
+        return (int) self::filtered($query, $truckerId, $filters)->whereNotNull('trips.archived_at')->count();
+    }
+
+    // The list shows live trips, or with `archived` only the archived ones. Every other reader of trips is unaffected.
+    // The one exception is the rate filter (`rate=none` / `rate=asked`): those lists back the "no rate" reminder, the rate
+    // requests of the work queue and the billing run's warning, and a trip with no rate blocks billing whether or not someone
+    // archived it, so it keeps showing there (marked Archived). The status counts follow the same rule as the list.
+    private static function archiveScope(Builder $query, array $filters): Builder
+    {
+        if (! empty($filters['archived'])) {
+            return $query->whereNotNull('trips.archived_at');
+        }
+
+        return ! empty($filters['rate']) ? $query : $query->whereNull('trips.archived_at');
     }
 
     // Trips with a trucker's request for another rate that nobody has answered: the note is still on the trip, the trip is not
@@ -324,7 +419,7 @@ class Trip
             ->join('depots', 'depots.id', '=', 'trip_stops.depot_id')
             ->select([
                 'trip_stops.*', 'stores.code as store_code', 'stores.name as store_name', 'stores.address',
-                'stores.city', 'stores.province', 'stores.location', 'stores.sale_type', 'depots.name as depot_name',
+                'stores.city', 'stores.province', 'stores.location', 'stores.sale_type', 'stores.counter_type', 'stores.is_mother_account', 'depots.name as depot_name',
                 'stores.latitude', 'stores.longitude', 'stores.geo_source',
             ]);
     }

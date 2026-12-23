@@ -33,6 +33,11 @@
         </div>
     @endif
 
+    {{-- Start trip / I arrived was kept: the shared effect (ui/celebrate.js reads this marker when the page loads). --}}
+    @if ($celebrate)
+        <span hidden data-flash="success" data-message="" data-celebrate="{{ $celebrate }}"></span>
+    @endif
+
     <section class="animate-fade-up relative overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-card-lift sm:p-8">
         <span class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" aria-hidden="true"></span>
         <p class="relative text-sm font-medium text-white/75">{{ $company }}</p>

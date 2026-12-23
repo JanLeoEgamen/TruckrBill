@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('Waiting stops') }}">
-            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('All trips') }}</x-work.button>
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Back to trips') }}</x-work.button>
         </x-page-header>
     </x-slot>
 
@@ -85,8 +85,9 @@
                                 <span @class([
                                     'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold',
                                     'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-400/10 dark:text-indigo-200' => $stop->disposition === 'transpotify',
-                                    'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200' => $stop->disposition !== 'transpotify',
-                                ])>{{ __(\App\Models\Trip::DISPOSITIONS[$stop->disposition] ?? $stop->disposition) }}{{ $stop->disposition === 'returned' && $stop->disposition_depot_name ? ' → ' . $stop->disposition_depot_name : '' }}</span>
+                                    'border-gray-300 bg-gray-50 text-gray-700 dark:border-gray-500/40 dark:bg-gray-400/10 dark:text-gray-200' => $stop->disposition === \App\Models\Trip::REMOVED,
+                                    'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200' => ! in_array($stop->disposition, ['transpotify', \App\Models\Trip::REMOVED], true),
+                                ])>{{ __(\App\Models\Trip::DISPOSITION_LABELS[$stop->disposition] ?? $stop->disposition) }}{{ $stop->disposition === 'returned' && $stop->disposition_depot_name ? ' → ' . $stop->disposition_depot_name : '' }}</span>
                                 <span>{{ $stop->disposed_by_name }}{{ $stop->disposed_at ? ' · ' . \Illuminate\Support\Carbon::parse($stop->disposed_at)->format('M j, g:i A') : '' }}</span>
                             </p>
                             @if ($stop->disposition_note)

@@ -271,7 +271,7 @@ class InternalTruckingTest extends TestCase
         $this->getJson(route('truckers.edit', $this->truckerId))->assertNotFound();
         $this->getJson(route('internal-truckers.edit', $outside))->assertNotFound();
         $this->getJson(route('truckers.edit', $outside))->assertOk()->assertJsonPath('fleet', 'Outside');
-        $this->get(route('truckers.accounts', $this->truckerId))->assertOk()->assertSee('All internal truckers');
+        $this->get(route('truckers.accounts', $this->truckerId))->assertOk()->assertSee('Back to internal truckers');
 
         // The page a company is added on decides its fleet.
         $this->postJson(route('internal-truckers.store'), ['code' => 'own2', 'company_name' => 'Own Two'])->assertOk();

@@ -1,7 +1,7 @@
 <x-app-layout>
     @php
         // The store's sale type may ask for named files, each in full (System Configuration → Stop files).
-        $typesOf = fn ($stop) => $fileTypes->get(\App\Models\StopFileType::key($stop->sale_type), collect());
+        $typesOf = fn ($stop) => \App\Models\StopFileType::forStop($stop, $fileTypes);
         $lacksFile = fn ($stop) => $stop->result === 'served' && ($typesOf($stop)->isEmpty()
             ? $documents->get($stop->id, collect())->isEmpty()
             : \App\Models\StopFileType::missing($typesOf($stop), $documents->get($stop->id, collect()))->isNotEmpty());
@@ -32,7 +32,7 @@
         // Without anything for the side column, the trip takes the whole width.
         // A running link can always be turned off; a new one only while there is something to follow.
         $canShare = $user->can('share trips') && ! \App\Models\Trip::shareEnded($trip) && ($trip->share_token || $trip->status !== 'cancelled');
-        $aside = $canChange || $canShare || $trip->signature_path;
+        $aside = $canChange || $canShare || $trip->signature_path || $canArchive;
         $money = fn ($amount) => '₱' . number_format((float) $amount, 2);
         // The depot does not see what a trip pays (the "view rates" permission): the controller has already emptied
         // the amounts for them, so this only keeps "No rate" and the rate forms from showing in their place.
@@ -47,14 +47,14 @@
             $trip->status === 'confirmed' && $user->can('dispatch trips') => __('When the truck is loaded, let the driver sign under Dispatch.'),
             $unconfirmedDispatch && ! $user->can('confirm trips') => __('The trucker has not confirmed yet. If the truck has to leave anyway, you can dispatch it under Dispatch: it is tagged as not confirmed by the trucker.'),
             $trip->status === 'declined' && $user->can('manage trips') => __('Give the trip to another truck, or cancel it, under Change this trip.'),
-            $delivering => __('When the truck is back, do the 2 steps below: answer for each store, then close the trip.'),
+            $delivering => __('When the truck is back, answer for each store. When every store is answered, you are asked once to close the trip.'),
             default => null,
         };
     @endphp
 
     <x-slot name="header">
         <x-page-header title="{{ $trip->plate_number }}">
-            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('All trips') }}</x-work.button>
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Back to trips') }}</x-work.button>
         </x-page-header>
     </x-slot>
 
@@ -111,6 +111,12 @@
 
             @if ($trip->reason)
                 <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{{ $trip->reason }}</p>
+            @endif
+
+            @if ($trip->archived_at)
+                <p class="mt-4 rounded-xl bg-gray-100 p-3 text-sm text-gray-700 dark:bg-gray-700/50 dark:text-gray-200">
+                    {{ __('Archived :date. It is left out of the Trips list unless the Archived filter is on.', ['date' => \Illuminate\Support\Carbon::parse($trip->archived_at)->format('M j, Y')]) }}
+                </p>
             @endif
 
             {{-- The trucker's request for another rate: a note, it does not stop the trip. It is answered on the bill. --}}
@@ -171,7 +177,7 @@
                         'counts' => __(':served served · :backload backload · :cancelled cancelled · :waiting not answered'),
                         'waiting' => __('Answer every store in step 1 first. Still to answer: :waiting.'),
                         'files' => __('Upload a file for every Served store first. Still missing: :missing.'),
-                        'ready' => __('Every store is answered. Press Close trip.'),
+                        'ready' => __('Every store is answered. Confirm the question to close the trip, or press Close trip.'),
                         'back' => __('Backload stores (:backload) go back to the waiting stops, for another trip.'),
                         'confirm' => __('Served: :served. Backload: :backload. Cancelled: :cancelled. You cannot change these answers after closing.')
                             . ($afterClose === 'bill' ? ' ' . __('The trip goes on the next weekly bill.') : ''),
@@ -315,13 +321,26 @@
                             @if (! $delivering && $stop->result)
                                 <x-work.status :status="$stop->result" :label="ucfirst($stop->result)" />
                             @elseif (! $delivering && $canEditStops)
-                                <form method="POST" action="{{ route('trips.stops.destroy', [$trip->id, $stop->id]) }}"
-                                      data-confirm="{{ __(':store is taken off this trip and waits for another truck.', ['store' => $stop->store_name]) }}"
-                                      data-confirm-title="{{ __('Remove this stop?') }}" data-confirm-yes="{{ __('Remove') }}" data-confirm-danger>
-                                    @csrf
+                                {{-- Two ways off the trip: wait for another truck (the old Remove), or removed and kept on record under Sent away. --}}
+                                <x-work.dialog :name="'remove-stop-' . $stop->id" variant="danger" :title="__('Remove this stop?')" :trigger="__('Remove')" :submit="__('Remove')"
+                                               :action="route('trips.stops.destroy', [$trip->id, $stop->id])"
+                                               :intro="__(':store is taken off this trip. Choose what happens to it.', ['store' => $stop->store_name])">
                                     @method('DELETE')
-                                    <x-work.button variant="danger">{{ __('Remove') }}</x-work.button>
-                                </form>
+                                    <fieldset class="space-y-2">
+                                        <legend class="sr-only">{{ __('What happens to this stop?') }}</legend>
+                                        <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                            <input type="radio" name="how" value="waiting" class="mt-0.5" @checked(! (old('_dialog') === 'remove-stop-' . $stop->id && old('how') === 'removed'))>
+                                            <span>{{ __('Put it in the waiting stops') }}<span class="block text-xs text-gray-500 dark:text-gray-400">{{ __('The store waits for another truck.') }}</span></span>
+                                        </label>
+                                        <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                            <input type="radio" name="how" value="removed" class="mt-0.5" @checked(old('_dialog') === 'remove-stop-' . $stop->id && old('how') === 'removed')>
+                                            <span>{{ __('Remove it') }}<span class="block text-xs text-gray-500 dark:text-gray-400">{{ __('It leaves the trip and is not scheduled again. It stays under Sent away on the waiting stops, where you can put it back.') }}</span></span>
+                                        </label>
+                                    </fieldset>
+                                    <x-work.field :label="__('Note (optional)')">
+                                        <input type="text" name="note" maxlength="500" value="{{ old('_dialog') === 'remove-stop-' . $stop->id ? old('note') : '' }}" class="work-input">
+                                    </x-work.field>
+                                </x-work.dialog>
                             @endif
                         </div>
 
@@ -403,7 +422,12 @@
             @if ($canEditStops)
                 <form method="POST" action="{{ route('trips.stops.store', $trip->id) }}" class="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
                     @csrf
-                    <input type="text" name="store_code" required maxlength="30" placeholder="{{ __('Store code') }}" aria-label="{{ __('Store code') }}" class="work-input !w-48">
+                    {{-- The same suggestions as the Stores boxes of Add trip (ui/store-suggest.js, started by trip.js). --}}
+                    <div data-store-suggest data-search-url="{{ route('trips.stops.find', $trip->id) }}" data-empty="{{ __('No store matches. Press Enter to use what you typed.') }}" class="relative min-w-0 flex-1 sm:max-w-md">
+                        <input type="text" name="store_code" required maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false"
+                               role="combobox" aria-autocomplete="list" aria-expanded="false"
+                               placeholder="{{ __('Search a store, or type its code, e.g. 10000675') }}" aria-label="{{ __('Store code') }}" class="work-input font-mono">
+                    </div>
                     <x-work.button variant="secondary">{{ __('Add stop') }}</x-work.button>
                 </form>
             @endif
@@ -421,8 +445,13 @@
 
         @if (($trip->status === 'confirmed' || $trip->status === 'pending') && $user->can('dispatch trips'))
             <x-work.card :title="__('Dispatch')" id="dispatch-section" data-dispatch-card class="scroll-mt-24 border-2 {{ $unconfirmedDispatch ? 'border-amber-400' : 'border-indigo-500' }}">
+                {{-- Asks once the driver has signed (trip.js refuses an empty pad first, then ui/work.js asks): sending a truck out
+                     cannot be taken back. A trip the trucker has not confirmed says so in the question too. --}}
                 <form method="POST" action="{{ route('trips.dispatch', $trip->id) }}" data-signature-form
-                      data-unsigned="{{ __('The driver has to sign first.') }}" class="space-y-3">
+                      data-unsigned="{{ __('The driver has to sign first.') }}" class="space-y-3"
+                      data-confirm="{{ trans_choice(':plate leaves with :count store. The driver\'s signature is kept and the truck is released.|:plate leaves with :count stores. The driver\'s signature is kept and the truck is released.', $stops->count(), ['plate' => $trip->plate_number])
+                          . ($unconfirmedDispatch ? ' ' . __('The trucker has not confirmed it: the trip is tagged "Not confirmed by trucker" and the trucker is told.') : '') }}"
+                      data-confirm-title="{{ __('Dispatch this truck?') }}" data-confirm-yes="{{ __('Dispatch') }}">
                     @csrf
                     <input type="hidden" name="signature">
                     @if ($unconfirmedDispatch)
@@ -543,6 +572,10 @@
                     </x-work.card>
                 @endif
 
+                @if ($canArchive)
+                    @include('trips.partials.archive-card')
+                @endif
+
                 @if ($trip->signature_path)
                     <x-work.card :title="__('Driver signature')">
                         <img src="{{ route('trips.signature', $trip->id) }}" alt="{{ __('Driver signature') }}" data-zoom class="h-24 cursor-zoom-in rounded-lg bg-white">
@@ -553,8 +586,10 @@
         </div>
 
         {{-- While the truck is out: closing the trip floats at the bottom. Both buttons send the answers of the Stops list
-             (form="results-form"), Close trip saves them and closes in one press. trip.js rewrites the note under the
-             title as the stores are answered. --}}
+             (form="results-form"), Close trip saves them and closes in one press. The last answer asks the Close trip
+             question and then sends the form by itself (trip.js, sendWhenAnswered); the server closes the trip when
+             nothing is in the way, so these buttons are the way back when it could not or was declined. trip.js rewrites the note under the title as the stores are
+             answered. --}}
         @if ($delivering)
             <x-work.action-bar class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                 <x-slot:title>

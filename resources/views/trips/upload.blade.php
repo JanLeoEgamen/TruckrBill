@@ -1,6 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('Upload schedule') }}">
+            <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Back to trips') }}</x-work.button>
             <x-work.button variant="secondary" :href="route('schedule.template')" data-soft-nav="off">{{ __('CSV template') }}</x-work.button>
         </x-page-header>
     </x-slot>

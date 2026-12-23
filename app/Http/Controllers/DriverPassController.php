@@ -150,6 +150,7 @@ class DriverPassController extends Controller
             'maps' => $maps,
             'notice' => session('driver_notice'),
             'welcome' => (bool) session('driver_welcome'),
+            'celebrate' => session('driver_celebrate'),
         ]));
     }
 
@@ -213,10 +214,11 @@ class DriverPassController extends Controller
         } else {
             $lat = $request->input('latitude');
             $lng = $request->input('longitude');
-            TripPosition::start((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
+            $done = TripPosition::start((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
         }
 
-        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice));
+        // The page plays its short "well done" only when the start was really kept (ui/celebrate.js), never for a refusal.
+        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice)->with('driver_celebrate', ! empty($done) ? 'driver-started' : null));
     }
 
     // "I arrived" at a store: the time, and the place when the phone gave one. A plain form post (the page's script only
@@ -236,10 +238,10 @@ class DriverPassController extends Controller
         } else {
             $lat = $request->input('latitude');
             $lng = $request->input('longitude');
-            TripPosition::arrive((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
+            $done = TripPosition::arrive((int) $id, (int) $driver->id, is_numeric($lat) ? (float) $lat : null, is_numeric($lng) ? (float) $lng : null);
         }
 
-        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice));
+        return $this->noStore(redirect()->route('driver.trips')->with('driver_notice', $notice)->with('driver_celebrate', ! empty($done) ? 'driver-arrived' : null));
     }
 
     public function signOut(Request $request)

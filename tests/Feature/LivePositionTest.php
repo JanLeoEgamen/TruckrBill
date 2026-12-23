@@ -338,14 +338,17 @@ class LivePositionTest extends TestCase
         $driver = $this->signedIn();
         $stop = $this->stop($this->road($driver));
 
-        $this->post(route('driver.arrived', $stop), ['latitude' => '14.5995', 'longitude' => '120.9842'])->assertRedirect(route('driver.trips'));
+        $this->post(route('driver.arrived', $stop), ['latitude' => '14.5995', 'longitude' => '120.9842'])->assertRedirect(route('driver.trips'))
+            ->assertSessionHas('driver_celebrate', 'driver-arrived');
 
         $row = DB::table('trip_stops')->find($stop);
         $this->assertNotNull($row->arrived_at);
         $this->assertEqualsWithDelta(14.5995, (float) $row->arrived_latitude, 0.0000001);
 
         // The page then says so, instead of offering the button again.
-        $this->get(route('driver.trips'))->assertSee('You arrived at 9:00 AM')->assertDontSee('I arrived');
+        // The page that follows plays the shared effect once (its marker), and a reload does not repeat it.
+        $this->get(route('driver.trips'))->assertSee('You arrived at 9:00 AM')->assertDontSee('I arrived')->assertSee('data-celebrate="driver-arrived"', false);
+        $this->get(route('driver.trips'))->assertDontSee('data-celebrate', false);
     }
 
     public function test_arriving_works_without_a_place_and_the_first_press_stands(): void
@@ -387,7 +390,7 @@ class LivePositionTest extends TestCase
         DB::table('trip_stops')->where('id', $done)->update(['result' => 'served']);
 
         foreach ([$theirs, $notOut, $done] as $stop) {
-            $this->post(route('driver.arrived', $stop), [])->assertRedirect();
+            $this->post(route('driver.arrived', $stop), [])->assertRedirect()->assertSessionMissing('driver_celebrate');
             $this->assertNull(DB::table('trip_stops')->find($stop)->arrived_at);
         }
     }
@@ -401,7 +404,8 @@ class LivePositionTest extends TestCase
         $trip = $this->road($driver);
 
         $this->get(route('driver.trips'))->assertSee('Start trip');
-        $this->post(route('driver.started', $trip), ['latitude' => '14.5995', 'longitude' => '120.9842'])->assertRedirect(route('driver.trips'));
+        $this->post(route('driver.started', $trip), ['latitude' => '14.5995', 'longitude' => '120.9842'])->assertRedirect(route('driver.trips'))
+            ->assertSessionHas('driver_celebrate', 'driver-started');
 
         $row = DB::table('trips')->find($trip);
         $this->assertSame('2026-12-18 09:00:00', (string) $row->started_at);

@@ -31,6 +31,8 @@ class TripCalendar
 
         $rows = DB::table('trips')
             ->where('status', '!=', 'cancelled')
+            // A day links to the Trips list, which leaves archived trips out: count the same.
+            ->whereNull('archived_at')
             ->when($scope !== null, fn (Builder $query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $scope))
             ->whereBetween('delivery_date', [$start->toDateString(), $end->toDateString() . ' 23:59:59'])
             ->groupBy('delivery_date', 'status')

@@ -91,7 +91,7 @@ class TripTest extends TestCase
         $trip = $this->pricedTrip();
         $user = $this->userWith('view trips', 'view rates');
 
-        $this->actingAs($user)->get(route('trips.index'))->assertOk()->assertSee('City price · Taguig, Metro Manila');
+        $this->actingAs($user)->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('City price · Taguig, Metro Manila');
         $this->actingAs($user)->get(route('trips.show', $trip))->assertOk()->assertSee('Basis: City price · Taguig, Metro Manila');
     }
 
@@ -184,6 +184,19 @@ class TripTest extends TestCase
         $this->getJson(route('trips.stores', ['codes' => '']))->assertOk()->assertJsonCount(0);
 
         $this->actingAs($this->userWith('view trips'))->getJson(route('trips.stores'))->assertForbidden();
+    }
+
+    // The Add stop box of a trip suggests stores like Add trip, for the depot too (who cannot upload trips).
+    public function test_the_add_stop_box_searches_stores_for_whoever_may_add_a_stop(): void
+    {
+        $tripId = $this->trip();
+
+        foreach (['manage trips', 'dispatch trips'] as $permission) {
+            $this->actingAs($this->userWith($permission, 'view trips'))->getJson(route('trips.stops.find', [$tripId, 'q' => 'taguig']))
+                ->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', '100');
+        }
+
+        $this->actingAs($this->userWith('view trips'))->getJson(route('trips.stops.find', $tripId))->assertForbidden();
     }
 
     public function test_a_trip_added_by_hand_is_priced_and_opens_its_page(): void
@@ -424,7 +437,7 @@ class TripTest extends TestCase
         $this->assertSame('pending', DB::table('trips')->where('id', $empty)->value('status'));
 
         // In bulk the empty one is left out and the other goes through; it is not offered for ticking either.
-        $this->get(route('trips.index'))->assertOk()->assertSee('Select all (1)');
+        $this->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('Select all (1)');
         $this->post(route('trips.confirm-many'), ['trips' => [$empty, $full]])->assertSessionHas('success');
         $this->assertSame('pending', DB::table('trips')->where('id', $empty)->value('status'));
         $this->assertSame('confirmed', DB::table('trips')->where('id', $full)->value('status'));
@@ -558,6 +571,23 @@ class TripTest extends TestCase
             ->assertOk()->assertDontSee('data-dispatch-jump', false);
     }
 
+    // Sending a truck out is asked about once the driver has signed (the form's data-confirm, ui/work.js), and a trip the trucker
+    // has not confirmed says so in the question.
+    public function test_dispatching_asks_for_confirmation_and_names_an_unconfirmed_trip(): void
+    {
+        $confirmed = $this->trip(['status' => 'confirmed']);
+        $pending = $this->trip(['status' => 'pending', 'delivery_date' => '2026-12-05']);
+        array_map(fn (int $id) => $this->withOneStop($id), [$confirmed, $pending]);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+
+        $this->get(route('trips.show', $confirmed))->assertOk()
+            ->assertSee('data-confirm-title="Dispatch this truck?"', false)->assertSee('data-confirm-yes="Dispatch"', false)
+            ->assertSee('leaves with 1 store.', false)->assertDontSee('Not confirmed by trucker&quot; and the trucker is told', false);
+
+        $this->get(route('trips.show', $pending))->assertOk()
+            ->assertSee('leaves with 1 store.', false)->assertSee('The trucker has not confirmed it: the trip is tagged', false);
+    }
+
     private const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
     private function withOneStop(int $tripId): void
@@ -581,11 +611,11 @@ class TripTest extends TestCase
             ->assertOk()->assertSee('data-dispatch-card', false)->assertSee('name="without_confirmation"', false)->assertSee('Dispatch it without the trucker');
 
         // Without the tick nothing moves, and the signature is not kept.
-        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG])->assertSessionHasErrors('trip');
+        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG])->assertSessionHasErrors('trip')->assertSessionMissing('celebrate');
         $this->assertSame('pending', DB::table('trips')->where('id', $tripId)->value('status'));
         $this->assertSame([], Storage::disk('local')->allFiles('signatures'));
 
-        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertSessionHasNoErrors();
+        $this->post(route('trips.dispatch', $tripId), ['signature' => self::PNG, 'without_confirmation' => '1'])->assertSessionHasNoErrors()->assertSessionHas('celebrate', 'trip-dispatched');
 
         $trip = DB::table('trips')->where('id', $tripId)->first();
         $this->assertSame('dispatched', $trip->status);
@@ -594,7 +624,7 @@ class TripTest extends TestCase
 
         // The tag shows on the trip and in the list, and the company is told (the queue runs inline in tests).
         $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Not confirmed by trucker');
-        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker');
+        $this->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('Not confirmed by trucker');
         $this->assertTrue(DB::table('user_notifications')->where('user_id', $account->id)->where('type', 'trip_dispatched_unconfirmed')->exists());
     }
 
@@ -607,7 +637,7 @@ class TripTest extends TestCase
         // The tag shows, but there is no Confirm button or bar: the truck is already out.
         $this->actingAs($account)->get(route('trips.show', $tripId))
             ->assertOk()->assertSee('Not confirmed by trucker')->assertDontSee('Confirm this trip')->assertDontSee(route('trips.confirm', $tripId), false)->assertDontSee('Decline this trip');
-        $this->get(route('trips.index'))->assertOk()->assertSee('Not confirmed by trucker')->assertDontSee(route('trips.confirm', $tripId), false);
+        $this->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('Not confirmed by trucker')->assertDontSee(route('trips.confirm', $tripId), false);
 
         // A posted confirm is refused and nothing is kept.
         $this->post(route('trips.confirm', $tripId))->assertSessionHasErrors('trip');
@@ -693,6 +723,74 @@ class TripTest extends TestCase
         $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
         $this->assertSame(['served', 'backload'], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('result')->all());
         $this->assertSame('Backload: Store closed', DB::table('trip_stops')->whereNull('trip_id')->value('remarks'));
+    }
+
+    public function test_the_trip_closes_by_itself_when_the_last_store_is_answered(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched']);
+        [$first, $second] = DB::table('stores')->orderBy('code')->limit(2)->pluck('id')->map(fn ($storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+        $this->proofFor($first);
+
+        // One store answered, one not: only saved.
+        $this->post(route('trips.results', $tripId), ['results' => [$first => 'served']])->assertSessionHas('success', 'Delivery results saved.')->assertSessionMissing('celebrate');
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+
+        // The last answer, a backload, closes it with no Close trip press; the backload waits for a truck as it does when closed by hand.
+        $this->post(route('trips.results', $tripId), ['results' => [$second => 'backload'], 'remarks' => [$second => 'Store closed']])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'Every store is answered, so the trip is closed.')->assertSessionHas('celebrate', 'trip-closed');
+
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertNotNull(DB::table('trips')->where('id', $tripId)->value('closed_at'));
+        $this->assertSame('Backload: Store closed', DB::table('trip_stops')->whereNull('trip_id')->value('remarks'));
+        $this->assertSame(1, DB::table('trip_stops')->whereNull('trip_id')->count());
+
+        // A closed trip is not saved over a second time.
+        $this->post(route('trips.results', $tripId), ['results' => [$first => 'backload']])->assertSessionHasErrors('trip');
+        $this->assertSame('served', DB::table('trip_stops')->where('id', $first)->value('result'));
+    }
+
+    public function test_answers_that_leave_something_missing_are_saved_and_the_trip_stays_open(): void
+    {
+        $tripId = $this->trip(['status' => 'dispatched']);
+        [$served, $cancelled] = DB::table('stores')->orderBy('code')->limit(2)->pluck('id')->map(fn ($storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]))->all();
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+
+        // Everything is answered, but a Served store has no file: the answers are kept, the message says what is left.
+        $this->post(route('trips.results', $tripId), ['results' => [$served => 'served', $cancelled => 'cancelled'], 'remarks' => [$cancelled => 'Shop closed']])
+            ->assertSessionHasNoErrors()->assertSessionMissing('celebrate')
+            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'not closed yet') && str_contains($message, 'Upload a file for every Served store'));
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame(['served', 'cancelled'], DB::table('trip_stops')->where('trip_id', $tripId)->orderBy('id')->pluck('result')->all());
+
+        // The file comes, and the next save closes it.
+        $this->proofFor($served);
+        $this->post(route('trips.results', $tripId))->assertSessionHas('celebrate', 'trip-closed');
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
+    }
+
+    public function test_a_trip_that_was_never_started_does_not_close_by_itself(): void
+    {
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_STARTED, '1');
+        $driver = (int) DB::table('drivers')->insertGetId(['code' => 'TST-D001', 'trucker_id' => $this->truckerId, 'name' => 'Pedro Cruz', 'role' => 'Driver']);
+        $tripId = $this->trip(['status' => 'dispatched', 'driver_id' => $driver]);
+        $stop = DB::table('trip_stops')->insertGetId(['trip_id' => $tripId, 'store_id' => DB::table('stores')->where('code', '100')->value('id'), 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04']);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+        $this->proofFor($stop);
+
+        $this->post(route('trips.results', $tripId), ['results' => [$stop => 'served']])
+            ->assertSessionHasNoErrors()->assertSessionMissing('celebrate')
+            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'Start trip'));
+        $this->assertSame('dispatched', DB::table('trips')->where('id', $tripId)->value('status'));
+        $this->assertSame('served', DB::table('trip_stops')->where('id', $stop)->value('result'));
+
+        DB::table('trips')->where('id', $tripId)->update(['started_at' => now()]);
+        $this->post(route('trips.results', $tripId))->assertSessionHas('celebrate', 'trip-closed');
+        $this->assertSame('closed', DB::table('trips')->where('id', $tripId)->value('status'));
     }
 
     public function test_a_cancelled_store_stays_on_the_trip_with_a_note_and_leaves_its_rate(): void
@@ -838,6 +936,52 @@ class TripTest extends TestCase
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId])->assertSessionHasErrors('stops');
         DB::table('trips')->where('id', $tripId)->update(['status' => 'dispatched']);
         $this->post(route('stops.assign-many'), ['trip_id' => $tripId, 'stops' => [$other]])->assertSessionHasErrors('trip');
+    }
+
+    // Removing a stop from a trip: by default it waits for another truck; "removed" takes it off and keeps it on record
+    // under Sent away (a soft delete), out of the waiting list and its counts, and Put back returns it to the waiting list.
+    public function test_a_stop_is_removed_to_the_waiting_list_or_removed_and_kept_on_record(): void
+    {
+        $tripId = $this->trip(['status' => 'confirmed']);
+        [$taguig, $tagaytay] = DB::table('stores')->orderBy('code')->pluck('id')->all();
+        $stop = fn (int $storeId) => DB::table('trip_stops')->insertGetId([
+            'trip_id' => $tripId, 'store_id' => $storeId, 'depot_id' => $this->depotId, 'delivery_date' => '2026-12-04',
+        ]);
+        [$first, $second] = [$stop($taguig), $stop($tagaytay)];
+        $user = $this->userWith('view trips', 'manage trips');
+        $this->actingAs($user);
+
+        // The page offers both choices.
+        $this->get(route('trips.show', $tripId))->assertOk()->assertSee('Put it in the waiting stops')->assertSee('Remove it');
+
+        // No choice = the old behaviour.
+        $this->delete(route('trips.stops.destroy', [$tripId, $first]))->assertSessionHas('success', 'Stop removed. It is waiting for a truck.');
+        $row = DB::table('trip_stops')->where('id', $first)->first();
+        $this->assertNull($row->trip_id);
+        $this->assertNull($row->disposition);
+        $this->assertSame(1, Trip::unassignedCount());
+
+        // Removed: off the trip, not waiting, on record with who and the note.
+        $this->delete(route('trips.stops.destroy', [$tripId, $second]), ['how' => 'removed', 'note' => '  Wrong store  '])
+            ->assertSessionHas('success', 'Stop removed. It is kept under Sent away on the waiting stops.');
+        $row = DB::table('trip_stops')->where('id', $second)->first();
+        $this->assertNull($row->trip_id);
+        $this->assertSame('removed', $row->disposition);
+        $this->assertSame('Wrong store', $row->disposition_note);
+        $this->assertSame($user->id, (int) $row->disposed_by);
+        $this->assertSame(1, Trip::unassignedCount());
+        $this->assertSame(0, Trip::assignStops(Trip::find($tripId), [$second]));
+        $this->get(route('trips.unassigned'))->assertOk()->assertDontSee('Tagaytay Store');
+        $this->get(route('trips.unassigned', ['view' => 'sent']))->assertOk()->assertSee('Removed from a trip')->assertSee('Wrong store')->assertSee('Put back');
+
+        // Put back: it waits for a truck again.
+        $this->post(route('stops.undispose'), ['stops' => [$second]]);
+        $this->assertSame(2, Trip::unassignedCount());
+
+        // Anything else is refused and nothing moves.
+        $third = $stop($tagaytay);
+        $this->delete(route('trips.stops.destroy', [$tripId, $third]), ['how' => 'vanish'])->assertSessionHasErrors('how');
+        $this->assertSame($tripId, (int) DB::table('trip_stops')->where('id', $third)->value('trip_id'));
     }
 
     public function test_waiting_stops_go_to_transpotify_or_back_to_the_farm_and_leave_the_list(): void
@@ -989,9 +1133,10 @@ class TripTest extends TestCase
         $user = $this->userWith('view trips', 'confirm trips');
         $this->actingAs($user);
 
-        $this->get(route('trips.index'))->assertOk()->assertSee('Select all (3)');
+        $this->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('Select all (3)');
         $this->post(route('trips.confirm-many'), ['trips' => [$first, $second, $declined]])
-            ->assertSessionHas('success', '2 trips confirmed. 1 was left as it is: it has moved on.');
+            ->assertSessionHas('success', '2 trips confirmed. 1 was left as it is: it has moved on.')
+            ->assertSessionHas('celebrate', 'trip-confirmed');
 
         $this->assertSame(['confirmed', 'confirmed', 'declined', 'pending'], DB::table('trips')->orderBy('id')->pluck('status')->all());
         $this->assertSame((int) $user->id, (int) DB::table('trips')->where('id', $first)->value('confirmed_by'));
@@ -1030,7 +1175,7 @@ class TripTest extends TestCase
         $this->actingAs($account);
 
         // 20 on the page, the other 5 ride along; the other company's is in neither.
-        $page = $this->get(route('trips.index'))->assertOk()->assertSee('Select all (25)')->assertSee('5 on other pages');
+        $page = $this->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()->assertSee('Select all (25)')->assertSee('5 on other pages');
         $ids = $page->viewData('trips')->getCollection()->pluck('id')->merge($page->viewData('elsewhere')->pluck('id'))->all();
 
         $this->assertCount(25, array_unique($ids));
@@ -1137,7 +1282,8 @@ class TripTest extends TestCase
         $off = $this->trip(['status' => 'dispatched', 'driver_id' => $driver]);
         $offStop = $stop($off);
         $this->proofFor($offStop);
-        $this->actingAs($staff)->post(route('trips.close', $off), ['results' => [$offStop => 'served']])->assertSessionHasNoErrors();
+        $this->actingAs($staff)->post(route('trips.close', $off), ['results' => [$offStop => 'served']])->assertSessionHasNoErrors()
+            ->assertSessionHas('celebrate', 'trip-closed');
         $this->assertSame('closed', DB::table('trips')->where('id', $off)->value('status'));
 
         // The button is on, but the trip has no driver, so nobody could press it.
@@ -1147,6 +1293,55 @@ class TripTest extends TestCase
         $this->proofFor($noneStop);
         $this->post(route('trips.close', $none), ['results' => [$noneStop => 'served']])->assertSessionHasNoErrors();
         $this->assertSame('closed', DB::table('trips')->where('id', $none)->value('status'));
+    }
+
+    // The layout hands the milestone to ui/celebrate.js, and only beside a success: an error never celebrates.
+    public function test_the_flash_carries_the_celebration_only_with_a_success(): void
+    {
+        $this->actingAs($this->userWith('view trips'));
+
+        $this->withSession(['success' => 'Trip closed.', 'celebrate' => 'trip-closed'])->get(route('trips.index'))
+            ->assertOk()->assertSee('data-celebrate="trip-closed"', false);
+        $this->flushSession();
+        $this->withSession(['error' => 'No.', 'celebrate' => 'trip-closed'])->get(route('trips.index'))
+            ->assertOk()->assertDontSee('data-celebrate', false);
+    }
+
+    // With more of the same work waiting, the effect stays and offers the next one from the person's own work queue; with
+    // nothing left (or nothing they may do) it only celebrates.
+    public function test_the_celebration_offers_the_next_trip_only_while_one_is_waiting(): void
+    {
+        $first = $this->trip();
+        $second = $this->trip(['delivery_date' => '2026-12-05']);
+        array_map(fn (int $id) => $this->withOneStop($id), [$first, $second]);
+        $account = $this->userWith('view trips', 'confirm trips');
+        $account->forceFill(['trucker_id' => $this->truckerId])->save();
+        $this->actingAs($account);
+
+        $this->post(route('trips.confirm', $first))->assertSessionHas('celebrate', 'trip-confirmed');
+        $this->get(route('trips.index'))->assertOk()
+            ->assertSee('data-next-label="Confirm another trip"', false)->assertSee('data-next-count="1"', false)
+            ->assertSee('data-next-url="' . route('trips.index', ['status' => 'pending']) . '"', false);
+
+        $this->post(route('trips.confirm', $second));
+        $this->get(route('trips.index'))->assertOk()->assertSee('data-celebrate="trip-confirmed"', false)->assertDontSee('data-next-url', false);
+    }
+
+    public function test_the_depot_is_offered_the_next_truck_to_dispatch(): void
+    {
+        $first = $this->trip(['status' => 'confirmed']);
+        $second = $this->trip(['status' => 'confirmed', 'delivery_date' => '2026-12-05']);
+        array_map(fn (int $id) => $this->withOneStop($id), [$first, $second]);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+
+        $this->post(route('trips.dispatch', $first), ['signature' => self::PNG])->assertSessionHas('celebrate', 'trip-dispatched');
+        $this->get(route('trips.index'))->assertOk()
+            ->assertSee('data-next-label="Dispatch another truck"', false)
+            ->assertSee('data-next-url="' . route('trips.index', ['status' => 'confirmed']) . '"', false);
+
+        // Someone who cannot dispatch is never pointed at that queue.
+        $this->actingAs($this->userWith('view trips'))->withSession(['success' => 'Truck dispatched.', 'celebrate' => 'trip-dispatched'])
+            ->get(route('trips.index'))->assertOk()->assertDontSee('data-next-url', false);
     }
 
     public function test_every_trip_action_needs_its_permission(): void
@@ -1160,6 +1355,7 @@ class TripTest extends TestCase
 
         $this->post(route('trips.confirm-many'), ['trips' => [$tripId]])->assertForbidden();
         $this->delete(route('trips.stops.destroy', [$tripId, 1]))->assertForbidden();
+        $this->get(route('trips.stops.find', $tripId))->assertForbidden();
         $this->post(route('stops.assign', 1))->assertForbidden();
         $this->post(route('stops.assign-many'))->assertForbidden();
         $this->post(route('stops.dispose'))->assertForbidden();

@@ -681,6 +681,11 @@ class DriverPassTest extends TestCase
         $page->assertSee('14.5176', false)->assertSee('Map of the stores of this trip')
             ->assertDontSee('14.2812', false)->assertDontSee('121.1111', false)
             ->assertDontSee('Place them in Master Data')->assertDontSee('3850');
+
+        // The same road route setting as the other maps: the driver's browser is told the router address, nothing else.
+        $page->assertSee('data-router="' . config('maps.router') . '"', false);
+        \App\Models\Setting::set(\App\Models\Setting::MAPS_ROUTING, '0');
+        $this->get(route('driver.trips'))->assertOk()->assertDontSee('data-router=', false);
     }
 
     public function test_the_drivers_map_is_off_when_maps_are_off_and_has_a_limit(): void

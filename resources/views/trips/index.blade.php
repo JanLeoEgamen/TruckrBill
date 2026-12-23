@@ -37,7 +37,11 @@
         // has already emptied the amounts for them; this keeps "No rate" from showing in their place.
         $showRates = auth()->user()->can('view rates');
         // A status chip keeps the search and the filters; a pill takes one filter off.
-        $kept = array_filter(\Illuminate\Support\Arr::except($filters, 'status'));
+        // The dates are always sent, empty when off: a Trips link with no query string opens on this week (TripController::index).
+        $dates = ['from' => (string) $filters['from'], 'to' => (string) $filters['to']];
+        $kept = array_filter(\Illuminate\Support\Arr::except($filters, ['status', 'from', 'to'])) + $dates;
+        // The Archived chip is a view of its own: the status chips of it stay inside it, "All" goes back to the live list.
+        $viewing = $filters['archived'] ? ['archived' => 1] : [];
         $query = array_filter($filters);
         $short = fn (string $date) => \Illuminate\Support\Carbon::parse($date)->format('M j');
         $words = array_filter([
@@ -52,7 +56,8 @@
         $selectable = $canPick ? $trips->getCollection()->where('status', 'pending')->where('stops_count', '>', 0)->count() + $elsewhere->count() : 0;
 
         foreach ($words as $key => $text) {
-            $applied[] = [$text, route('trips.index', \Illuminate\Support\Arr::except($query, $key))];
+            // Taking a filter off keeps the other filters and both dates (a date taken off is sent empty).
+            $applied[] = [$text, route('trips.index', array_filter(\Illuminate\Support\Arr::except($filters, [$key, 'from', 'to'])) + array_merge($dates, in_array($key, ['from', 'to'], true) ? [$key => ''] : []))];
         }
     @endphp
 
@@ -60,14 +65,16 @@
         <x-work.errors />
 
         <x-work.filters :action="route('trips.index')" :placeholder="__('Search plate number or trucker…')" :search="$filters['search']"
-                        :keep="['status' => $filters['status']]" :applied="$applied"
-                        :clear="route('trips.index', array_filter(['status' => $filters['status']]))">
+                        :keep="['status' => $filters['status'], 'archived' => $filters['archived'] ? 1 : null]" :applied="$applied"
+                        :clear="route('trips.index', array_filter(['status' => $filters['status']] + $viewing) + ['from' => '', 'to' => ''])">
             <x-slot:tabs>
                 <nav data-chip-row aria-label="{{ __('Trip status') }}" class="-m-1 flex gap-1 overflow-x-auto p-1 lg:flex-wrap">
-                    <x-work.chip :href="route('trips.index', $kept)" :active="! $filters['status']" :count="(int) array_sum($counts)">{{ __('All') }}</x-work.chip>
+                    <x-work.chip :href="route('trips.index', \Illuminate\Support\Arr::except($kept, 'archived'))" :active="! $filters['status'] && ! $filters['archived']" :count="$filters['archived'] ? null : (int) array_sum($counts)">{{ __('All') }}</x-work.chip>
                     @foreach (\App\Models\Trip::STATUSES as $value => $label)
                         <x-work.chip hide-empty :href="route('trips.index', $kept + ['status' => $value])" :active="$filters['status'] === $value" :count="(int) ($counts[$value] ?? 0)">{{ __($label) }}</x-work.chip>
                     @endforeach
+                    {{-- Finished trips that were archived (Trip::archivable): out of the list above, never out of reach. --}}
+                    <x-work.chip hide-empty :href="route('trips.index', \Illuminate\Support\Arr::except($kept, 'status') + ['archived' => 1])" :active="$filters['archived'] && ! $filters['status']" :count="$archivedCount">{{ __('Archived') }}</x-work.chip>
                 </nav>
             </x-slot:tabs>
             <x-slot:actions>
@@ -111,12 +118,20 @@
         </x-work.filters>
 
         @if ($trips->isEmpty())
-            @if ($query)
+            @if (array_filter(\Illuminate\Support\Arr::except($filters, ['from', 'to'])) || (! $weekDefault && $query))
                 <x-work.empty :message="__('No trips match.')">
-                    <x-work.button variant="secondary" :href="route('trips.index')">{{ __('Show all trips') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('trips.index', ['from' => '', 'to' => ''])">{{ __('Show all trips') }}</x-work.button>
                 </x-work.empty>
             @elseif (! auth()->user()->can('view trips') && ! auth()->user()->trucker_id)
                 <x-work.empty :message="__('Your account is not linked to a trucking company yet, so there is nothing to show. Ask your administrator to link it.')" />
+            @elseif ($weekDefault)
+                {{-- Only the week we filled in is on: there may be trips on other days. --}}
+                <x-work.empty :message="__('No trips this week.')">
+                    <x-work.button variant="secondary" :href="route('trips.index', ['from' => '', 'to' => ''])">{{ __('Show all trips') }}</x-work.button>
+                    @can('upload trips')
+                        <x-work.button :href="route('schedule.create')">{{ __('Upload schedule') }}</x-work.button>
+                    @endcan
+                </x-work.empty>
             @else
                 <x-work.empty :message="auth()->user()->can('upload trips') ? __('No trips yet. They appear here after you upload a schedule.') : __('No trips yet.')">
                     @can('upload trips')
@@ -151,7 +166,12 @@
                                         </label>
                                     @endif
                                     <a href="{{ route('trips.show', $trip->id) }}" class="text-lg font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-indigo-300 dark:text-white">{{ $trip->plate_number }}</a>
-                                    <span class="ml-auto"><x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" /></span>
+                                    <span class="ml-auto flex items-center gap-1.5">
+                                        @if ($trip->archived_at ?? null)
+                                            <span class="rounded-full border border-gray-300 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300">{{ __('Archived') }}</span>
+                                        @endif
+                                        <x-work.status :status="$trip->status" :label="\App\Models\Trip::STATUSES[$trip->status]" />
+                                    </span>
                                 </div>
                                 <p class="mt-1 truncate text-sm text-gray-700 dark:text-gray-300">{{ $trip->company_name }}</p>
                                 @if (\App\Models\Trip::awaitsConfirmation($trip))

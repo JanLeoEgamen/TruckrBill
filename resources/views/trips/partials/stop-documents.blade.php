@@ -6,6 +6,8 @@
     $types = $types ?? collect();
     $canUpload = $user->canAny(['manage trips', 'dispatch trips']) && in_array($trip->status, \App\Models\StopDocument::TRIP_STATUSES, true);
     $canRemove = $canUpload && (! $trip->bill_id || $user->can('manage trips'));
+    // A stop's files are its proof of delivery, so there is no Add button while the trip still waits for its truck.
+    $canAdd = $canUpload && in_array($trip->status, ['dispatched', 'closed'], true);
 @endphp
 
 @if ($types->isNotEmpty())
@@ -19,7 +21,7 @@
     {{-- data-docs-missing: how many files the stop still lacks (trip.js keeps Close trip off while a Served store lacks any).
          data-can-upload: whether the Edit files window has anything to offer. data-other-room: how many files of no kind still fit
          (a Cancelled store takes any file, not the named ones). --}}
-    <div data-doc-slots data-can-upload="{{ $canUpload ? 1 : 0 }}" data-other-room="{{ max(0, \App\Models\StopDocument::MAX - $documents->whereNull('file_type_id')->count()) }}" class="space-y-2">
+    <div data-doc-slots data-can-upload="{{ $canAdd ? 1 : 0 }}" data-other-room="{{ max(0, \App\Models\StopDocument::MAX - $documents->whereNull('file_type_id')->count()) }}" class="space-y-2">
         <span data-docs-missing="{{ $short }}" hidden></span>
 
         @foreach ($types as $type)
@@ -42,7 +44,7 @@
                     @foreach ($mine as $document)
                         @include('trips.partials.stop-document-chip', ['document' => $document])
                     @endforeach
-                    @if ($canUpload && $room > 0)
+                    @if ($canAdd && $room > 0)
                         @include('trips.partials.stop-document-add', ['max' => $room, 'typeId' => $type->id, 'label' => $mine->isEmpty() ? __('Add file') : __('Add more')])
                     @endif
                 </div>
@@ -60,13 +62,13 @@
             </div>
         @endif
     </div>
-@elseif ($documents->isNotEmpty() || $canUpload)
+@elseif ($documents->isNotEmpty() || $canAdd)
     <div class="flex flex-wrap items-center gap-2">
         @foreach ($documents as $document)
             @include('trips.partials.stop-document-chip', ['document' => $document])
         @endforeach
 
-        @if ($canUpload && $documents->count() < \App\Models\StopDocument::MAX)
+        @if ($canAdd && $documents->count() < \App\Models\StopDocument::MAX)
             @include('trips.partials.stop-document-add', ['max' => \App\Models\StopDocument::MAX - $documents->count()])
         @endif
     </div>

@@ -20,6 +20,7 @@ import { confirmDialog } from '../ui/confirm-dialog';
 import { showToast } from '../ui/toast';
 import { setDropFiles } from '../ui/work';
 import { shrink } from '../ui/shrink-image';
+import { suggestStores } from '../ui/store-suggest';
 
 // The server's own words; a file too big for the web server comes back without any.
 const reason = (error) => error.response?.data?.errors?.document?.[0]
@@ -860,9 +861,47 @@ const deliveryResults = (bar) => {
         }
     };
 
+    // The last store was just answered: send the answers. The server closes the trip when nothing else is in the way (a
+    // file, a note, the driver's Start trip) and otherwise only saves them and says what is left, so this script never
+    // repeats those rules. It is the plain save, not the Close trip button. When the Close trip button is on (so the trip
+    // is about to close for good) the same question that button asks comes first, with the counts: closing cannot be
+    // taken back, and a mis-tap on the last store must not do it. When the button is off the save goes straight away:
+    // nothing closes, and the message says what is left.
+    let asking = false;
+
+    const sendWhenAnswered = async () => {
+        const form = page.querySelector('#results-form');
+        const answered = new Set(radios.filter((radio) => radio.checked).map((radio) => radio.name)).size;
+
+        if (!form || asking || answered !== total || total === 0 || form.hasAttribute('data-sending')) {
+            return;
+        }
+
+        if (!close.disabled) {
+            asking = true;
+
+            const yes = await confirmDialog({
+                title: close.dataset.confirmTitle,
+                text: close.dataset.confirm,
+                yes: close.dataset.confirmYes,
+                no: bar.dataset.serveNo,
+            });
+
+            asking = false;
+
+            // Not now: the answers stay on the page, and Close trip / Save for later are still there.
+            if (!yes || !form.isConnected) {
+                return;
+            }
+        }
+
+        form.requestSubmit();
+    };
+
     radios.forEach((radio) => radio.addEventListener('change', () => {
         changed();
         reveal(true);
+        sendWhenAnswered();
     }));
 
     // What each store is marked now (saved earlier, or confirmed here): pressing the same button again edits instead of asking.
@@ -947,6 +986,7 @@ const deliveryResults = (bar) => {
         rest.forEach((radio) => { radio.checked = true; });
         changed();
         reveal(false);
+        sendWhenAnswered();
     });
 };
 
@@ -1002,6 +1042,11 @@ const start = () => {
     const bar = document.querySelector('#page-root [data-results]');
     const stops = document.querySelector('#page-root [data-stops]');
     const jump = document.querySelector('#page-root [data-dispatch-jump]');
+    const storeBox = document.querySelector('#page-root [data-store-suggest]');
+
+    if (storeBox) {
+        suggestStores(storeBox);
+    }
 
     if (copy) {
         shareLink(copy);

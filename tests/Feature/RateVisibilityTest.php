@@ -89,13 +89,13 @@ class RateVisibilityTest extends TestCase
         $this->trip(['rate' => 3850]);
         $this->trip(['rate' => null, 'delivery_date' => '2026-12-05']);
 
-        $this->actingAs($this->depot())->get(route('trips.index'))->assertOk()
+        $this->actingAs($this->depot())->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()
             ->assertSee('ABC 1234')->assertDontSee('3,850')->assertDontSee('No rate')->assertDontSee('Without a rate');
 
         // The filter is ignored too: it would tell which trips have no rate.
         $this->get(route('trips.index', ['rate' => 'none']))->assertOk()->assertSee('Dec 4')->assertSee('Dec 5');
 
-        $this->actingAs($this->depot('view rates'))->get(route('trips.index'))->assertOk()
+        $this->actingAs($this->depot('view rates'))->get(route('trips.index', ['from' => '', 'to' => '']))->assertOk()
             ->assertSee('₱3,850.00')->assertSee('No rate')->assertSee('Without a rate');
     }
 

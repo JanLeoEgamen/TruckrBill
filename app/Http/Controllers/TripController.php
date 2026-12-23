@@ -20,10 +20,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 // Steps 3 and 4: the trucker confirms a trip, the depot sends the truck out, marks each store and
 // closes the trip. Every action posts a normal form and comes back to the page.
@@ -41,8 +42,9 @@ class TripController extends Controller implements HasMiddleware
             new Middleware('permission:manage trips', only: ['rate', 'reassign', 'cancel', 'unassigned', 'assign', 'assignMany', 'dispose', 'undispose']),
             // Changing what a trip is paid takes seeing it: the depot has "manage trips" but not "view rates".
             new Middleware('permission:view rates', only: ['rate']),
-            new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'removeStop', 'pay']),
+            new Middleware('permission:manage trips|dispatch trips', only: ['addStop', 'findStore', 'removeStop', 'pay']),
             new Middleware('permission:dispatch trips', only: ['dispatchTrip', 'results', 'close']),
+            new Middleware('permission:archive trips', only: ['archive', 'unarchive']),
         ];
     }
 
@@ -66,16 +68,31 @@ class TripController extends Controller implements HasMiddleware
         $scope = $this->truckerScope($request->user(), 'view trips');
         $showRates = $request->user()->can('view rates');
         $status = $this->queryText($request, 'status');
+        $from = $this->queryDate($request, 'from');
+        $to = $this->queryDate($request, 'to');
+
+        // A plain visit (the menu, "Back to trips") opens on this week, Monday to Sunday. Any link that carries a
+        // filter keeps every date: the work queue's "Pending" must not hide last week's trips, and the page's own
+        // links always send `from` / `to` (empty = all dates), so choosing all dates is never turned back into a week.
+        $weekDefault = $request->query() === [];
+
+        if ($weekDefault) {
+            $from = now()->startOfWeek(Carbon::MONDAY)->toDateString();
+            $to = now()->endOfWeek(Carbon::SUNDAY)->toDateString();
+        }
+
         $filters = [
             'status' => array_key_exists((string) $status, Trip::STATUSES) ? $status : null,
             'search' => $this->queryText($request, 'search'),
-            'from' => $this->queryDate($request, 'from'),
-            'to' => $this->queryDate($request, 'to'),
+            'from' => $from,
+            'to' => $to,
             'depot' => $this->queryId($request, 'depot'),
             // A trucker account has one company: there is nothing to choose.
             'trucker' => $scope === null ? $this->queryId($request, 'trucker') : null,
             // "Without a rate" would tell the depot which trips have none: only for whoever sees rates.
             'rate' => $showRates && in_array($this->queryText($request, 'rate'), ['none', 'asked'], true) ? $this->queryText($request, 'rate') : null,
+            // Finished trips that were archived are left out of the list unless asked for (the Archived chip).
+            'archived' => $request->query('archived') === '1',
         ];
 
         $trips = Trip::paginate($scope, $filters);
@@ -92,12 +109,15 @@ class TripController extends Controller implements HasMiddleware
         return view('trips.index', [
             'trips' => $trips,
             'counts' => $counts,
+            'archivedCount' => Trip::archivedCount($scope, $filters),
             // The button to the waiting stops is only drawn for `manage trips`, so only they pay for the query.
             'waitingStops' => $request->user()->can('manage trips') ? Trip::unassignedCount() : 0,
             'canPick' => $canPick,
             // Pending trips "Select all" ticks beyond this page. Asked only when there are some.
             'elsewhere' => $canPick && ($counts['pending'] ?? 0) > count($shown) ? Trip::otherPending($scope, $filters, $shown) : collect(),
             'filters' => $filters,
+            // The dates are the week we filled in, not something the person chose (the empty page says so).
+            'weekDefault' => $weekDefault,
             'depots' => TableCache::remember(['depots'], 'options.depots', fn () => Masterlist::options('depots', 'name')),
             'truckers' => $scope === null
                 ? TableCache::remember(['truckers'], 'options.truckers', fn () => Masterlist::options('truckers', 'company_name'))
@@ -126,6 +146,10 @@ class TripController extends Controller implements HasMiddleware
 
         return view('trips.show', [
             'trip' => $trip,
+            // The archive card: for whoever holds `archive trips`, on a trip of any status (by hand there is no status rule).
+            'canArchive' => $user->can('archive trips'),
+            // Whether the daily run would take it too (a finished trip): the card words its advice by it.
+            'finished' => Trip::archivable((object) array_merge((array) $trip, ['archived_at' => null])),
             // The map: picked fields only (MapPins::forTrip), and none at all when maps are off in the settings.
             // The truck and its trail are added only when live position is on and this viewer's kind may see it.
             'maps' => $maps,
@@ -146,8 +170,8 @@ class TripController extends Controller implements HasMiddleware
             'afterClose' => $trip->is_internal ? ($trip->pay_mode ?? Setting::internalAfterClose()) : 'bill',
             'stops' => $stops,
             'documents' => StopDocument::forStops($stops->pluck('id')->all()),
-            // The files each sale type of store asks for (sale type, lower case => types).
-            'fileTypes' => StopFileType::grouped(),
+            // Every file type; each stop picks its own by its store's sale type, counter type and mother account.
+            'fileTypes' => StopFileType::all(),
             // For the "Report an incident" window.
             'incidents' => $user->canAny(['view incidents', 'report incidents', 'resolve incidents'])
                 ? Incident::forTrip((int) $trip->id, $this->truckerScope($user, 'view incidents'))
@@ -177,7 +201,7 @@ class TripController extends Controller implements HasMiddleware
             }
 
             Trip::update((int) $id, ['status' => 'confirmed', 'confirmed_by' => $request->user()->id, 'confirmed_at' => now(), 'reason' => null]);
-        }, 'Trip confirmed.', null, fn () => $this->toTrips($request));
+        }, 'Trip confirmed.', null, fn () => $this->toTrips($request), 'trip-confirmed');
     }
 
     // The trips ticked on the list, in one press. One that is not Pending any more (or belongs to
@@ -198,7 +222,8 @@ class TripController extends Controller implements HasMiddleware
         $left = count($ids) - $done;
 
         return back()->with('success', $done . ($done === 1 ? ' trip confirmed.' : ' trips confirmed.')
-            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''));
+            . ($left ? ' ' . $left . ($left === 1 ? ' was left as it is: it has' : ' were left as they are: they have') . ' moved on.' : ''))
+            ->with('celebrate', 'trip-confirmed');
     }
 
     public function decline(Request $request, $id)
@@ -330,6 +355,24 @@ class TripController extends Controller implements HasMiddleware
             fn () => $waiting ? $this->toWaitingStops($request) : $this->toTrips($request));
     }
 
+    // Hide a finished trip from the Trips list. It stays on its bill, in the reports and behind the Archived filter; nothing
+    // else about it changes. The rule is re-checked under the lock (Trip::archive).
+    public function archive(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+
+        return $this->attempt((int) $id, array_keys(Trip::STATUSES), fn (object $locked) => Trip::archive($locked, $request->user()->id),
+            'Trip archived. It is under the Archived filter of the Trips page.', link: fn () => $this->toTrips($request));
+    }
+
+    // Bring an archived trip back to the list. The daily archive run leaves it alone from then on.
+    public function unarchive(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+
+        return $this->attempt((int) $id, array_keys(Trip::STATUSES), fn (object $locked) => Trip::unarchive($locked), 'Trip brought back to the list.');
+    }
+
     // Internal trips: who drove and helped, and (Logistics) the amounts themselves when the salary
     // matrix has none or a person knows better.
     public function pay(Request $request, $id)
@@ -373,6 +416,14 @@ class TripController extends Controller implements HasMiddleware
 
     /* -------- Stops -------- */
 
+    // The suggestions of the Add stop box: the same search as Add trip, for whoever may add a stop.
+    public function findStore(Request $request, $id)
+    {
+        $this->trip($request, (int) $id);
+
+        return ScheduleController::lookupStores($request);
+    }
+
     public function addStop(Request $request, $id)
     {
         $trip = $this->trip($request, (int) $id);
@@ -400,16 +451,26 @@ class TripController extends Controller implements HasMiddleware
     {
         $this->trip($request, (int) $id);
 
-        return $this->attempt((int) $id, ['pending', 'confirmed'], function () use ($id, $stop) {
+        // `waiting` (the default, as before): the stop waits for another truck. `removed`: it is taken off the trip and kept
+        // on record, out of the waiting list and its counts (like a stop sent away); Put back returns it to the waiting list.
+        $data = $request->validate(['how' => ['nullable', 'in:waiting,' . Trip::REMOVED], 'note' => ['nullable', 'string', 'max:500']]);
+        $removed = ($data['how'] ?? 'waiting') === Trip::REMOVED;
+        $note = trim((string) ($data['note'] ?? ''));
+
+        return $this->attempt((int) $id, ['pending', 'confirmed'], function () use ($id, $stop, $removed, $note, $request) {
             $moved = DB::table('trip_stops')->where('id', (int) $stop)->where('trip_id', (int) $id)
-                ->update(['trip_id' => null, 'updated_at' => now()]);
+                ->update(['trip_id' => null, 'updated_at' => now()] + ($removed ? [
+                    'disposition' => Trip::REMOVED, 'disposition_depot_id' => null, 'disposition_note' => $note !== '' ? $note : null,
+                    'disposed_at' => now(), 'disposed_by' => $request->user()->id,
+                ] : []));
 
             if (! $moved) {
                 throw new RuleViolation('That stop is not on this trip.');
             }
 
             Trip::reprice((int) $id);
-        }, 'Stop removed. It is waiting for a truck.', link: fn () => $this->toWaitingStops($request));
+        }, $removed ? 'Stop removed. It is kept under Sent away on the waiting stops.' : 'Stop removed. It is waiting for a truck.',
+            link: fn () => $removed ? $this->toastLink($request, ['manage trips'], 'View sent away', route('trips.unassigned', ['view' => 'sent'])) : $this->toWaitingStops($request));
     }
 
     public function unassigned(Request $request)
@@ -588,7 +649,7 @@ class TripController extends Controller implements HasMiddleware
             if ($unconfirmed) {
                 $this->tellTrucker($trip, 'trip_dispatched_unconfirmed', 'A trip was dispatched before you confirmed it');
             }
-        }, fn () => $this->toTrips($request));
+        }, fn () => $this->toTrips($request), 'trip-dispatched');
 
         if (DB::table('trips')->where('id', (int) $id)->value('signature_path') !== $path) {
             Storage::disk('local')->delete($path);
@@ -605,13 +666,40 @@ class TripController extends Controller implements HasMiddleware
         return Storage::disk('local')->response($trip->signature_path);
     }
 
-    // Served, Backload or Cancelled, one answer per store. Saving only some is fine: closing asks for all.
+    // Served, Backload or Cancelled, one answer per store. Saving only some is fine. The moment the last store is
+    // answered and everything closing asks for is in place, the trip closes by itself (the page sends it this way
+    // too, so nobody has to press Close trip). When something is still missing (a file, a note, the driver's Start
+    // trip) the answers are only saved, and the message says what is left.
     public function results(Request $request, $id)
     {
         $this->trip($request, (int) $id);
         $answers = $this->deliveryAnswers($request);
+        $closed = false;
+        $left = null;
 
-        return $this->attempt((int) $id, ['dispatched'], fn () => $this->saveAnswers((int) $id, $answers), 'Delivery results saved.');
+        return $this->attempt((int) $id, ['dispatched'], function (object $locked) use ($request, $id, $answers, &$closed, &$left) {
+            $this->saveAnswers((int) $id, $answers);
+
+            // Not every store is answered yet: nothing to close, and nothing to explain.
+            if (DB::table('trip_stops')->where('trip_id', (int) $id)->whereNull('result')->exists()) {
+                return;
+            }
+
+            $left = $this->closeBlocker($locked, (int) $id);
+
+            if ($left === null) {
+                $this->finishClose($request, (int) $id);
+                $closed = true;
+            }
+        // The message, the button and the milestone depend on what the change did, so they are closures taking `$closed`
+        // by reference: an arrow function would copy it now, before the change has run.
+        }, function () use (&$closed, &$left) {
+            return $closed ? 'Every store is answered, so the trip is closed.' : ($left ? 'Delivery results saved. The trip is not closed yet. ' . $left : 'Delivery results saved.');
+        }, link: function () use ($request, $id, &$closed) {
+            return $closed ? $this->afterClosing($request, (int) $id) : null;
+        }, celebrate: function () use (&$closed) {
+            return $closed ? 'trip-closed' : null;
+        });
     }
 
     // Every store has a result: the trip is done and waits for the weekly billing. A backload
@@ -625,52 +713,78 @@ class TripController extends Controller implements HasMiddleware
         return $this->attempt((int) $id, ['dispatched'], function (object $locked) use ($request, $id, $answers) {
             // A trip that was never started cannot end. Checked first, so the answers are not saved for a refused close.
             if (Trip::awaitsStart($locked)) {
-                throw new RuleViolation('The driver has not pressed Start trip yet. A trip cannot be closed before it is started.');
+                throw new RuleViolation(self::START_FIRST);
             }
 
             $this->saveAnswers((int) $id, $answers);
-            $stops = DB::table('trip_stops')->where('trip_id', (int) $id)->get();
 
-            if ($stops->contains(fn ($stop) => $stop->result === null)) {
-                throw new RuleViolation('Mark every store Served, Backload or Cancelled first.');
+            if ($why = $this->closeBlocker($locked, (int) $id)) {
+                throw new RuleViolation($why);
             }
 
-            // A cancelled store says why (a file is welcome, never required): the depot's word is all the record has of it.
-            $unexplained = $stops->filter(fn ($stop) => $stop->result === 'cancelled' && trim((string) $stop->remarks) === '');
+            $this->finishClose($request, (int) $id);
+        }, 'Trip closed.', link: fn () => $this->afterClosing($request, (int) $id), celebrate: 'trip-closed');
+    }
 
-            if ($unexplained->isNotEmpty()) {
-                throw new RuleViolation('Write a note for every Cancelled store first. Missing: ' . DB::table('stores')->whereIn('id', $unexplained->pluck('store_id'))->orderBy('name')->pluck('name')->implode(', ') . '.');
-            }
+    private const START_FIRST = 'The driver has not pressed Start trip yet. A trip cannot be closed before it is started.';
 
-            // A served store needs a file (the signed receipt, a photo); a backload does not.
-            $missing = StopDocument::servedWithout((int) $id);
+    // Why this trip cannot be closed right now, in the words the depot reads, or null when it can. Reads only: call it
+    // inside the trip's lock, after the answers are saved. Both ways of closing ask it, so they can never disagree.
+    private function closeBlocker(object $locked, int $id): ?string
+    {
+        if (Trip::awaitsStart($locked)) {
+            return self::START_FIRST;
+        }
 
-            if ($missing->isNotEmpty()) {
-                throw new RuleViolation('Upload a file for every Served store first. Missing: ' . $missing->implode(', ') . '.');
-            }
+        $stops = DB::table('trip_stops')->where('trip_id', $id)->get();
 
-            $again = $stops->where('result', 'backload')->map(fn ($stop) => [
-                'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
-                'delivery_date' => $stop->delivery_date, 'remarks' => Trip::BACKLOAD_NOTE . ($stop->remarks ?: 'to be delivered again'),
-                // Where it came back from: the waiting page groups the stores of a trip that was backloaded whole.
-                'backload_of_trip_id' => (int) $id,
-                'created_at' => now(), 'updated_at' => now(),
-            ])->values()->all();
+        if ($stops->contains(fn ($stop) => $stop->result === null)) {
+            return 'Mark every store Served, Backload or Cancelled first.';
+        }
 
-            if ($again) {
-                DB::table('trip_stops')->insert($again);
-            }
+        // A cancelled store says why (a file is welcome, never required): the depot's word is all the record has of it.
+        $unexplained = $stops->filter(fn ($stop) => $stop->result === 'cancelled' && trim((string) $stop->remarks) === '');
 
-            // A cancelled store is not part of the trip: the trip is paid the highest of the stores that were not cancelled.
-            if ($stops->contains(fn ($stop) => $stop->result === 'cancelled')) {
-                Trip::dropCancelledFromRate((int) $id);
-            }
+        if ($unexplained->isNotEmpty()) {
+            return 'Write a note for every Cancelled store first. Missing: ' . DB::table('stores')->whereIn('id', $unexplained->pluck('store_id'))->orderBy('name')->pluck('name')->implode(', ') . '.';
+        }
 
-            // Fixed now: a later change of the setting never bills a trip that was already paid.
-            $mode = DB::table('trips')->where('id', (int) $id)->value('is_internal') ? Setting::internalAfterClose() : null;
+        // A served store needs a file (the signed receipt, a photo); a backload does not.
+        $missing = StopDocument::servedWithout($id);
 
-            Trip::update((int) $id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now(), 'pay_mode' => $mode]);
-        }, 'Trip closed.', link: fn () => $this->afterClosing($request, (int) $id));
+        if ($missing->isNotEmpty()) {
+            return 'Upload a file for every Served store first. Missing: ' . $missing->implode(', ') . '.';
+        }
+
+        return null;
+    }
+
+    // The writes of closing, once closeBlocker() found nothing in the way. Inside the trip's lock.
+    private function finishClose(Request $request, int $id): void
+    {
+        $stops = DB::table('trip_stops')->where('trip_id', $id)->get();
+
+        $again = $stops->where('result', 'backload')->map(fn ($stop) => [
+            'trip_id' => null, 'store_id' => $stop->store_id, 'depot_id' => $stop->depot_id,
+            'delivery_date' => $stop->delivery_date, 'remarks' => Trip::BACKLOAD_NOTE . ($stop->remarks ?: 'to be delivered again'),
+            // Where it came back from: the waiting page groups the stores of a trip that was backloaded whole.
+            'backload_of_trip_id' => $id,
+            'created_at' => now(), 'updated_at' => now(),
+        ])->values()->all();
+
+        if ($again) {
+            DB::table('trip_stops')->insert($again);
+        }
+
+        // A cancelled store is not part of the trip: the trip is paid the highest of the stores that were not cancelled.
+        if ($stops->contains(fn ($stop) => $stop->result === 'cancelled')) {
+            Trip::dropCancelledFromRate($id);
+        }
+
+        // Fixed now: a later change of the setting never bills a trip that was already paid.
+        $mode = DB::table('trips')->where('id', $id)->value('is_internal') ? Setting::internalAfterClose() : null;
+
+        Trip::update($id, ['status' => 'closed', 'closed_by' => $request->user()->id, 'closed_at' => now(), 'pay_mode' => $mode]);
     }
 
     /* -------- Helpers -------- */
@@ -739,7 +853,9 @@ class TripController extends Controller implements HasMiddleware
 
     // Run a state change under a lock, tell people after it is saved, and go back to the page.
     // `$link` gives the toast's button (Controller::toastLink), asked only when the change was saved.
-    private function attempt(int $id, array $statuses, Closure $change, string $done, ?Closure $after = null, ?Closure $link = null): RedirectResponse
+    // $celebrate names a milestone (ui/celebrate.js): the page plays a short effect over the toast. Only for a
+    // change that finished something, never for a refusal (that returns above).
+    private function attempt(int $id, array $statuses, Closure $change, string|Closure $done, ?Closure $after = null, ?Closure $link = null, string|Closure|null $celebrate = null): RedirectResponse
     {
         try {
             Trip::change($id, $statuses, $change);
@@ -751,7 +867,9 @@ class TripController extends Controller implements HasMiddleware
             $after();
         }
 
-        return back()->with('success', $done)->with('toast_link', $link ? $link() : null);
+        // A message or a milestone that depends on what the change did is a closure, asked once it has been saved.
+        return back()->with('success', $done instanceof Closure ? $done() : $done)->with('toast_link', $link ? $link() : null)
+            ->with('celebrate', $celebrate instanceof Closure ? $celebrate() : $celebrate);
     }
 
     private function tellStaff(object $trip, string $type, string $what, string $reason): void

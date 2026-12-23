@@ -59,6 +59,8 @@ class Today
     {
         return DB::table('trips')
             ->where('status', '!=', 'cancelled')
+            // Counted like the Trips list it links to: an archived trip is left out.
+            ->whereNull('archived_at')
             ->when($truckerId !== null, fn (Builder $query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $truckerId));
     }
 }
