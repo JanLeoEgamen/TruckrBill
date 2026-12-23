@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Support\ProfileRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,10 +31,12 @@ class CompleteProfileController extends Controller
             return redirect()->route('dashboard');
         }
 
+        ProfileRules::tidy($request);
+
         $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-        ]);
+            'first_name' => ProfileRules::name(),
+            'last_name' => ProfileRules::name(),
+        ], ProfileRules::messages());
 
         $user->forceFill($validated + ['profile_completed_at' => now()])->save();
 
