@@ -191,7 +191,7 @@ TruckrBill is a **new, self-contained web application**. It does what the AppShe
 | 3 | Trip lifecycle | Confirm, decline, ask for another rate (a note), reassign, cancel, set a rate |
 | 4 | Dispatch and delivery | Dispatch with a signature, mark each stop served or backload, attach stop documents, close |
 | 5 | Waiting stops | Assign stops that wait for a truck to a trip, singly or in bulk |
-| 6 | Weekly billing | Create one bill per trucker automatically every week; tax from the trucker's codes |
+| 6 | Weekly billing | Create one bill per trucker and charging company automatically every week; tax from the trucker's codes |
 | 7 | Bill workflow | Trucker confirmation, 1st and 2nd approval, finance check, invoice upload, BOS export, RFP number, release, receipt |
 | 8 | Charges and adjustments | Add or deduct named amounts on a bill in any status; record an adjustment |
 | 9 | Statements | Print, PDF and Excel billing statements; BOS export |
@@ -276,7 +276,7 @@ Requirements that are deliberately deferred (second-trip upload screen, reminder
 | 2 | System | Email / notify the trucker | |
 | 3 | Trucker | Confirm or decline; may also ask for another rate (a note: the trip goes on and Logistics answers it on the bill) | *Confirmed* / *Declined* |
 | 4 | Depot | Dispatch, mark each stop *Served* or *Backload*, close | *Dispatched* → *Closed* |
-| 5 | System | Every Wednesday, one bill per trucker for the Thursday to Sunday before | Bill *Waiting for trucker* |
+| 5 | System | Every Wednesday, one bill per trucker and charging company for the Thursday to Sunday before | Bill *Waiting for trucker* |
 | 6 | Trucker | Confirm the bill | *For 1st approval* |
 | 7 | Logistics | 1st approval | *For 2nd approval* |
 | 8 | Manager | 2nd approval | *For check* |
@@ -299,6 +299,7 @@ Requirements that are deliberately deferred (second-trip upload screen, reminder
 | *Pending* | Dispatch without confirmation (signature and a tick box) | Depot (`dispatch trips`) | *Dispatched*, tagged *Not confirmed by trucker* |
 | *Dispatched* | Mark stops, close | Depot | *Closed* |
 | *Closed* | Weekly billing run | System | Trip carries a bill |
+| any status (by hand); the daily run takes *Cancelled* and *Closed* (bill closed, or own-fleet not billed) | Archive / bring back | Holders of `archive trips` (Logistics, Manager by default); the daily run when set | unchanged, flagged *archived* |
 
 ### 3.3 Bill status model
 
@@ -351,6 +352,7 @@ EXCEPTIONS
 | BR-12 | **Request adjustment** is available to the trucker only, while confirming a bill. **Disapprove** is for staff reviewers and archives the bill, releasing its trips. |
 | BR-13 | A typed trip rate is limited to ₱1 to ₱1,000,000 with two decimals. |
 | BR-14 | A trucker sees only their own company's data; permissions that show every company are never given to the Trucker role. |
+| BR-15 | **Archiving** hides a trip from the Trips list; it never changes its status, rate or bill. By hand a trip of any status can be archived; the automatic run takes only a trip with nothing left to do (see TRP-13, TRP-14). |
 
 <!-- pagebreak -->
 
@@ -371,6 +373,7 @@ EXCEPTIONS
 | UC-09 | Approve a bill | Logistics, Manager | BIL-11 to BIL-16 |
 | UC-10 | Check, export and pay a bill | Finance | FIN-01 to FIN-10 |
 | UC-11 | Add a charge or adjustment | Logistics | CHG-01 to CHG-08 |
+| UC-11a | Request, review and approve a billing adjustment | Trucker, Approver 01, Approver 02 | ADJ-01 to ADJ-10 |
 | UC-12 | File, approve, contest, validate, charge and resolve an incident | Depot, Depot Head, Trucker, Logistics, Manager | INC-01 to INC-17 |
 | UC-13 | Sign in as a driver and follow own trips | Driver | DRV-06 to DRV-17 |
 | UC-14 | Share a trip tracking link | Logistics, Depot | TRK-01 to TRK-07 |
@@ -464,9 +467,11 @@ EXCEPTIONS
 | TRP-07 | Logistics shall be able to **set a trip's rate** by hand; a typed rate is locked against repricing. This is refused once the trip is on a bill (the rate is then changed on the bill) and on own-fleet trucks (use pay). | M |
 | TRP-08 | Logistics shall be able to **reassign** a trip to another truck: it returns to *Pending* and is repriced (an Internal truck: *Confirmed* and priced from the salary matrix). | M |
 | TRP-09 | Logistics shall be able to **cancel** a trip with a reason. Its stops stay on it; the person chooses whether they also go to the waiting stops. | M |
-| TRP-10 | Logistics or the Depot shall be able to add a stop by store code to, and remove a stop from, a *Pending* or *Confirmed* trip; a removed stop goes to the waiting list. | M |
+| TRP-10 | Logistics or the Depot shall be able to add a stop by store code to, and remove a stop from, a *Pending* or *Confirmed* trip; a removed stop goes to the waiting list, or, when the person chooses *Remove it*, is kept on record under *Sent away* and not scheduled again (*Put back* returns it to the waiting list). | M |
 | TRP-11 | Every state change shall lock the trip and re-check its status inside a transaction, so two simultaneous clicks cannot both succeed. | M |
 | TRP-12 | A trip whose stop has no rate shall show **No rate** and be listed on the dashboard reminder. | M |
+| TRP-13 | A trip **in any status** shall be **archivable by hand** by whoever holds the permission `archive trips` (a checkbox on the Roles page; Logistics and the Manager by default): it leaves the Trips list and its counts and stays on its bill and in the reports; the *Archived* filter shows it, and it can be brought back. Archiving is a flag, never a status. | S |
+| TRP-14 | An administrator shall be able to set, in System Configuration, a number of days after which finished trips (*Cancelled*, or *Closed* with its bill *Closed*, or *Closed* on an own-fleet truck that is not billed) are archived automatically each day (0 = only by hand). A trip a person brought back shall not be archived again by it. | S |
 
 ### 4.7 Waiting stops (WS)
 
@@ -487,6 +492,7 @@ EXCEPTIONS
 | DLV-12 | The Depot shall also be able to dispatch a trip that is still *Pending* (the trucker has not answered). It shall tick a box that says so, the trip shall carry the tag **Not confirmed by trucker** from then on (on the trip, in the trip list, and after it is closed), and the trucker's company shall be notified. The trucker shall not be able to confirm it afterwards (the truck is already out); the tag stays. A trip that is *Declined* or *Cancelled* shall not be dispatched. | S |
 | DLV-02 | While a trip is *Dispatched*, the Depot shall mark each stop **Served** or **Backload** with optional remarks; partial saves are allowed. | M |
 | DLV-03 | **Closing** a trip shall require a result for every stop. A backload shall create a new waiting stop for the same store whose remark starts with *Backload:*. | M |
+| DLV-14 | A trip shall **close without a separate button press** once every store has a result (*Served*, *Backload* or *Cancelled*) and the user answers yes to one "Close this trip?" question, provided closing is allowed: every Served store has its file(s), every Cancelled store has a note, and DLV-11 is satisfied. Otherwise the answers shall be kept, the trip stays *Dispatched* and the message says what is left; the *Close trip* button remains for that case. | M |
 | DLV-11 | A trip that has a driver shall not be closed until the driver has pressed *Start trip*, while that button is on in System Configuration (the Close button is disabled with the reason and the server refuses the close). With no driver named, or the button off, the rule does not apply. | M |
 | DLV-04 | The Depot or Logistics shall be able to attach **documents** to a stop (delivery receipts, photos): up to 10 per stop, `jpg`, `png`, `webp` or `pdf`, 8 MB each, only while the trip is *Confirmed*, *Dispatched* or *Closed*. Files are private and served only through authorised routes. | M |
 | DLV-05 | A trucker shall be able to see a stop's documents of their own company but not add or remove them. After the trip is billed only Logistics (`manage trips`) can remove one. | M |
@@ -502,7 +508,7 @@ EXCEPTIONS
 | ID | Requirement | Pri |
 |---|---|---|
 | BIL-01 | The system shall run the billing job daily at 06:00 and bill only on the configured run day (default Wednesday). Logistics with `generate bills` shall also be able to run it by hand for chosen dates. | M |
-| BIL-02 | The run shall create **one bill per trucker** containing its closed, unbilled trips delivered in the billing period (default Thursday to Sunday before the run), plus older unbilled closed trips while *Also bill older trips* is on. | M |
+| BIL-02 | The run shall create **one bill per trucker and charging company** (the *Charging company* of each trip's depot; depots with none share one bill) containing its closed, unbilled trips delivered in the billing period (default Thursday to Sunday before the run), plus older unbilled closed trips while *Also bill older trips* is on. Each bill has its own number and goes through the flow on its own. | M |
 | BIL-03 | Any query for trips to bill shall exclude trips already on a bill, so a trip is never billed twice. | M |
 | BIL-04 | A trucker lacking a VAT code or a withholding code shall be skipped and reported. | M |
 | BIL-05 | A bill shall copy the VAT and withholding code, name and rate from the trucker at the time it is made and compute subtotal, VAT, withholding and total per BR-04 and BR-08. Later changes to the trucker's codes shall not alter an existing bill. | M |
@@ -517,6 +523,7 @@ EXCEPTIONS
 | BIL-14 | Reviewers shall be able to **disapprove** with a reason: the bill is *Archived* and its trips are released so they can be billed again. | M |
 | BIL-15 | Logistics shall be able, on a *Returned* bill only, to change a trip's rate or take a trip off the bill, then **resubmit** it with a reason; it returns to *Waiting for trucker* under the same number and every approval starts again. | M |
 | BIL-16 | A bill step shall be checked twice: the route requires some bill-step permission, then the controller requires the permission for that step at the bill's status, and the change is made under a row lock that re-checks the status. A step that does not fit the status shall be refused with an error. | M |
+| BIL-27 | **Who gives an approval shall be a list of named people, and only people whose role allows it** (2026-12-23): a person gives an approval only when they hold the approval permission (`... approvals`, with the permission to see what is approved) **and** are picked on the level; taking the permission away stops them at once. the 1st approval, the 2nd approval and the check of a bill, and approving, validating and charging an incident report, are each given by the people an administrator picks on the *Approval Matrix* page (`manage approvals`, Super Admin only; one list per level, staff accounts only). Anyone on the list can give it and only they are told when it waits. A change shall apply at once to bills and reports already waiting; a Super Admin shall always be able to give any approval; and nobody shall approve what they changed or filed themselves (a bill: whoever changed a rate, took a trip off, set the adjustment or sent it again; a report: its filer). There is no extra level for a large bill. | M |
 
 ### 4.10 Finance processing (FIN)
 
@@ -574,7 +581,7 @@ EXCEPTIONS
 
 | ID | Requirement | Pri |
 |---|---|---|
-| INC-01 | The **Depot** (and the Depot Head) shall be able to **file** an incident report on a *Confirmed*, *Dispatched* or *Closed* trip: type (accident, breakdown, delay, damaged, missing, other), time (not in the future), description (up to 2,000), optional store on the trip, optional location, and up to 5 photos (`jpg`, `png`, `webp`, 8 MB each). Logistics, the manager and a trucker shall not be able to file one. | M |
+| INC-01 | The **Depot** (and the Depot Head) shall be able to **file** an incident report on a *Dispatched* or *Closed* trip (from dispatch onwards, never before): type (accident, breakdown, delay, damaged, missing, other), time (not in the future), description (up to 2,000), optional store on the trip, optional location, and up to 5 photos (`jpg`, `png`, `webp`, 8 MB each). Logistics, the manager and a trucker shall not be able to file one. | M |
 | INC-02 | The report shall copy the trip's truck and company as they were, so a later reassignment does not show the old report to a new company. | M |
 | INC-03 | The trip shall be locked and its company re-checked while the report is written. | M |
 | INC-04 | A filed report shall tell only the people who hold `approve incidents` (the depot head); the company and Logistics are told when it is approved. | M |
@@ -591,6 +598,21 @@ EXCEPTIONS
 | INC-15 | **Logistics** (`validate incidents`) shall **validate** an approved report, weighing the depot's report and the company's contest, once the time to contest is over or the company contested: validating lets the report stand (an open contest is denied), withdrawing drops it (an open contest is accepted, its charges are dropped); a note is required to withdraw. Logistics shall be able to **attach files** (up to 10 photos or PDFs, 8 MB each) to an approved report, on their own or with the decision, which everyone who can see the report can open. The decision is final, tells the company and the person who filed it, and on a validation the manager. | M |
 | INC-16 | A charge shall go on a bill only when its report is approved and validated. The weekly run shall take such charges for the trips it bills; a trip already on a bill shall get them within the hour (`incidents:apply-charges`) and straight after a charge is added. A deduction larger than the bill shall stay off. | M |
 | INC-17 | The depot head shall see *Reports to approve*, Logistics *Reports to validate*, the manager *Reports to charge* and the company *Reports you can contest*, in the work queue and the floating stickers; each event shall notify the people concerned. | M |
+
+### 4.14a Billing adjustment requests (ADJ)
+
+| ID | Requirement | Pri |
+|---|---|---|
+| ADJ-01 | A **trucker** (`request adjustments`, an account with a company) shall be able to file a **Billing Adjustment Request** for a billing discrepancy: the **bill** it is about (its own company's, not disapproved), optionally a **trip on that bill**, whether to **add to** (positive) or **take off** (negative) the next bill, the **amount** (above zero, 2 decimals) and a supporting **explanation** (up to 2,000). Each request is linked to the earlier bill or trip. | M |
+| ADJ-02 | A request shall be routed to **Approver 01**, who sends it on to Approver 02 or turns it down with a reason. **Two-level approval is required**: Approver 02 shall not be able to answer before Approver 01. | M |
+| ADJ-03 | **Approver 02** shall set the **final approved amount**, which may differ from the amount requested, or turn the request down with a reason. **Only the final amount is applied.** | M |
+| ADJ-04 | Approver 01 and Approver 02 shall be **named people** picked in the Approval Matrix (levels `adjustment_first`, `adjustment_final`), not roles; a Super Admin can always give either. | M |
+| ADJ-05 | An approved adjustment shall be **carried onto the next bill** of that trucker automatically by the weekly run (on the bill of the same charging company as the bill it is about, else the first bill made), as a charge with no VAT or withholding, booked to the one GL account picked in System Configuration → Billing; with none picked it cannot be approved. | M |
+| ADJ-06 | An adjustment **shall not be applied more than once**: it makes one charge that sits on one bill, a disapproved bill hands it to the next bill, and a charge from an adjustment cannot be removed from a bill by hand. | M |
+| ADJ-07 | A deduction that would take a bill below zero shall stay off the bill and wait for a later one; the run shall not fail. | M |
+| ADJ-08 | Each answer shall be a row-locked change that re-checks the status, so two clicks answer once and a decided request cannot be answered again. | M |
+| ADJ-09 | A company account shall see only its own requests (another company's is a 404); staff who view adjustments, or give either approval, see every company. The Trucker role shall not hold `view adjustments`. | M |
+| ADJ-10 | Approver 01 shall be told of a new request, Approver 02 when it is sent on, and the company of every outcome, with the amount asked for when the final amount differs; the work queue and stickers shall show each approver *Adjustments to review* / *Adjustments to approve*. | M |
 
 ### 4.15 Drivers and the driver pass (DRV)
 
@@ -1030,7 +1052,7 @@ Priorities: **P0** fix before any real use · **P1** before go-live · **P2** ne
 | M1 | **P2** | Stores have no map pin until `truckrbill:geocode` runs; pins by city only are approximate. |
 | M2 | **P3** | Maps rely on a free map service with no uptime promise (replaceable by a setting). |
 | M3 | **P2** | Live position works only while the driver's page is open and the phone is awake; for dependable tracking use a GPS device or a native app (neither exists). |
-| M4, M5 | **P3** | The trip map draws straight lines in order added; live visibility has no per-company or per-person choice. |
+| M4, M5 | **P3** | The trip map follows the roads only through a route server (the public one is for light use) and in the order the stores were added; live visibility has no per-company or per-person choice. |
 | F27 | **P2** | No erasure of a closed account. |
 | F18 | **P2** | Notifications depend on a running queue worker that is not yet supervised or monitored. |
 | F25 | **P3** | Notification emails are best effort and have no per-user opt-out. |
@@ -1093,16 +1115,18 @@ The five business roles are created by the seeder with the permissions below. An
 | `view bills` (every company) | | ● | | ● | ● |
 | `generate bills` | | ● | | | |
 | `adjust bills` (also charges) | | ● | | | |
-| `approve-first bills` | | ● | | | |
-| `approve-final bills` | | | | ● | |
+| `bill-first approvals` (and a place in the approval matrix, BIL-27) | | ● | | | |
+| `bill-final approvals` (and a place in the matrix) | | | | ● | |
+| `bill-check approvals` (and a place in the matrix) | | | | | ● |
 | `process bills` | | | | | ● |
 | `confirm bills` (own company) | ● | | | | |
 | `view incidents` (every company) | | ● | ● | ● | |
 | `report incidents` (also the Depot Head role) | | | ● | | |
-| `validate incidents` | | ● | | | |
 | `resolve incidents` | | ● | | | |
-| `charge incidents` | | | | ● | |
-| `approve incidents` (the Depot Head role only) | | | | | |
+| `incident-validate approvals` (and a place in the matrix) | | ● | | | |
+| `incident-charge approvals` (and a place in the matrix) | | | | ● | |
+| `incident-approve approvals` (the Depot Head role; and a place in the matrix) | | | | | |
+| `manage approvals` (edits the approval matrix; Super Admin only) | | | | | |
 | `contest incidents` (own company) | ● | | | | |
 | `view crew-pay` | | ● | | ● | ● |
 | `manage drivers` (own company) | ● | | | | |
@@ -1133,6 +1157,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `billing.include_older` | 1 | Also bill older unbilled closed trips |
 | `incidents.contest_days` | 5 | Days the company can contest an approved incident report |
 | `incidents.gl_account_id` | none | The one GL account every incident charge is booked to |
+| `adjustments.gl_account_id` | none | The one GL account every approved billing adjustment is booked to |
 | `trucker.company_mode` | switch | An account of several companies: work in one at a time (switch) or see all combined |
 | `internal.after_close` | summary | Own-fleet trip after closing: summary / bill / show |
 | `internal.pay_period` | weekly | weekly / biweekly / monthly |
@@ -1141,6 +1166,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | `notifications.email_enabled` | 0 | Email copy of notifications |
 | `maps.enabled`, `maps.public_tracking` | off | Show maps; map on the tracking link |
 | `maps.style`, `maps.center_lat`, `maps.center_lng` | OpenFreeMap, config | Style address (HTTPS) and starting view |
+| `maps.routing`, `maps.router` | On, public OSRM server | Draw the planned route along the roads; address of the route server (HTTPS) |
 | `maps.live`, `maps.live_interval`, `maps.live_audience`, `maps.live_public`, `maps.live_keep_days`, `maps.arrived`, `maps.started` | all off | Live position options |
 | `support.*`, `privacy_policy.*`, `terms_of_service.*` | built-in text | Public page content and contacts |
 
@@ -1174,6 +1200,7 @@ The last five rows are held by Super Admin only until an administrator grants th
 | CHG | Charges and adjustments | 8 |
 | STM | Statements | 4 |
 | INT | Own-fleet pay | 10 |
+| ADJ | Billing adjustment requests | 10 |
 | INC | Incidents | 17 |
 | DRV | Drivers and driver pass | 16 |
 | TRK | Tracking link | 7 |
