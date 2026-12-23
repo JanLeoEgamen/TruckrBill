@@ -19,6 +19,13 @@ class Role extends SpatieRole
         'view roles', 'create roles', 'edit roles', 'delete roles',
         'view users', 'create users', 'edit users', 'delete users',
         'view settings', 'edit settings',
+        // The approval matrix. 'manage approvals' edits it (Super Admin only by default: it hands out the right to approve). The
+        // other eight say a person MAY be picked as approver of one level (a role holds them); the matrix says who IS. Both are
+        // needed to approve, together with the view permission of the flow (App-Support-Approvals).
+        'manage approvals',
+        'bill-first approvals', 'bill-final approvals', 'bill-check approvals',
+        'incident-approve approvals', 'incident-validate approvals', 'incident-charge approvals',
+        'adjustment-first approvals', 'adjustment-final approvals',
         'view audit-logs',
         // The search box that jumps to a page. Not for the Customer role.
         'view quick-links',
@@ -26,13 +33,19 @@ class Role extends SpatieRole
         // "view trips" / "view bills" see every company; "confirm …" is the trucker side (own company only).
         // (No apostrophes in this list: scripts/harness.php reads every quoted string as a permission.)
         'view trips', 'upload trips', 'manage trips', 'dispatch trips', 'confirm trips', 'share trips',
+        // Hides a finished trip from the Trips list, and brings it back. Logistics and Manager hold it.
+        'archive trips',
         // What a trip is paid: the rate on a trip and the Rates and Salary matrix lists. The Depot and Depot Head roles do not hold it.
         'view rates',
-        'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'approve-final bills', 'process bills', 'confirm bills',
-        // Problems on trips. "view incidents" sees every company. The depot files a report, the depot head approves it
-        // (someone other than the filer), and only then is the company told and allowed to contest it. Logistics validates
-        // it (the report of the depot and the contest of the company), and a manager adds the bill charges of a validated report.
-        'view incidents', 'report incidents', 'approve incidents', 'contest incidents', 'validate incidents', 'resolve incidents', 'charge incidents',
+        // Who gives the 1st approval, the 2nd approval and the check of a bill: the approval permissions above plus the matrix.
+        'view bills', 'generate bills', 'adjust bills', 'process bills', 'confirm bills',
+        // Problems on trips. "view incidents" sees every company. The depot files a report; who approves it, who validates it
+        // and who charges it is the approval permissions above plus the matrix.
+        'view incidents', 'report incidents', 'contest incidents', 'resolve incidents',
+        // Billing adjustment requests: a trucker asks for a positive or negative amount on its next bill. "view adjustments" sees
+        // every company; "request adjustments" is the trucker side (own company only). Approver 01 and 02 are the approval
+        // permissions above plus the matrix.
+        'view adjustments', 'request adjustments',
         // Pay of the drivers and helpers of our own trucks.
         'view crew-pay',
         // The trucker side: the drivers and helpers of their own company.
@@ -49,8 +62,8 @@ class Role extends SpatieRole
     // (the words after the action in a permission name). Only the picker's layout;
     // nothing is checked against it.
     public const PERMISSION_SECTIONS = [
-        'Operations' => ['trips', 'rates', 'bills', 'incidents', 'drivers', 'crew-pay', 'announcements', 'masterlists', 'work-queue'],
-        'Administration' => ['roles', 'users', 'settings', 'audit-logs', 'quick-links'],
+        'Operations' => ['trips', 'rates', 'bills', 'adjustments', 'incidents', 'drivers', 'crew-pay', 'announcements', 'masterlists', 'work-queue'],
+        'Administration' => ['roles', 'users', 'settings', 'approvals', 'audit-logs', 'quick-links'],
     ];
 
     // The account of a trucking company (users.trucker_id says which).
@@ -58,17 +71,17 @@ class Role extends SpatieRole
 
     // Never on the Trucker role: any of them shows every company, and a trucker may only see their
     // own (the account is linked to it under Master Data, Truckers, Accounts).
-    public const NOT_FOR_TRUCKERS = ['view trips', 'view bills', 'view incidents'];
+    public const NOT_FOR_TRUCKERS = ['view trips', 'view bills', 'view incidents', 'view adjustments'];
 
     // The job roles BusinessRoleSeeder creates once. An admin can change them afterwards.
     public const BUSINESS_ROLES = [
-        self::TRUCKER => ['confirm trips', 'view rates', 'confirm bills', 'manage drivers', 'contest incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
-        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'share trips', 'view rates', 'view bills', 'generate bills', 'adjust bills', 'approve-first bills', 'view masterlists', 'edit masterlists', 'view incidents', 'validate incidents', 'resolve incidents', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        self::TRUCKER => ['confirm trips', 'view rates', 'confirm bills', 'request adjustments', 'manage drivers', 'contest incidents', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar'],
+        'Logistics' => ['view crew-pay', 'view trips', 'upload trips', 'manage trips', 'share trips', 'archive trips', 'view rates', 'view bills', 'generate bills', 'adjust bills', 'view adjustments', 'view masterlists', 'edit masterlists', 'view incidents', 'resolve incidents', 'bill-first approvals', 'incident-validate approvals', 'adjustment-first approvals', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
         'Depot' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
-        // The head of a depot: all of the Depot, and approves the incident reports the depot files (never their own).
-        'Depot Head' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'approve incidents', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
-        'Manager' => ['view crew-pay', 'view trips', 'view rates', 'view bills', 'approve-final bills', 'view incidents', 'charge incidents', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
-        'Finance' => ['view crew-pay', 'view rates', 'view bills', 'process bills', 'view masterlists', 'view work-queue'],
+        // The head of a depot: all of the Depot. Whether it approves the incident reports it files is the approval matrix's say.
+        'Depot Head' => ['view trips', 'manage trips', 'dispatch trips', 'share trips', 'view incidents', 'report incidents', 'incident-approve approvals', 'view masterlists', 'view work-queue', 'view dashboard-today', 'view dashboard-reminders', 'view dashboard-calendar'],
+        'Manager' => ['view crew-pay', 'view trips', 'archive trips', 'view rates', 'view bills', 'view adjustments', 'view incidents', 'bill-final approvals', 'incident-charge approvals', 'adjustment-final approvals', 'send announcements', 'view work-queue', 'view dashboard-today', 'view dashboard-calendar', 'view dashboard-money', 'view dashboard-pipeline', 'view dashboard-trend', 'view dashboard-delivery', 'view dashboard-truckers'],
+        'Finance' => ['view crew-pay', 'view rates', 'view bills', 'view adjustments', 'process bills', 'bill-check approvals', 'view masterlists', 'view work-queue'],
     ];
 
     // The seeded role that holds every permission.

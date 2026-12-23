@@ -63,7 +63,7 @@ class WorkQueue
         }
 
         if ($billStatuses) {
-            $counts = self::counts('bills', array_keys($billStatuses), $billScope);
+            $counts = self::counts('bills', array_keys($billStatuses), $billScope, (int) $user->id);
 
             foreach ($counts as $status => $count) {
                 $lines[] = ['group' => 'Bills', 'status' => $status, 'label' => BillFlow::STATUSES[$status], 'count' => $count, 'url' => route('bills.index', ['status' => $status])];
@@ -79,8 +79,27 @@ class WorkQueue
         }
 
         array_push($lines, ...self::incidentApprovals($user));
+        array_push($lines, ...self::adjustmentApprovals($user));
 
         return $lines ? ['lines' => $lines] : null;
+    }
+
+    // The billing adjustment requests waiting for Approver 01 or Approver 02, whichever this person is. An approver sees every
+    // company's request in the list the line links to (BillingAdjustmentController::seeing), so the count is everyone's.
+    private static function adjustmentApprovals(User $user): array
+    {
+        $lines = [];
+
+        foreach (['approve-first adjustments' => ['for_first', 'Adjustments to review'], 'approve-final adjustments' => ['for_final', 'Adjustments to approve']] as $ability => [$status, $label]) {
+            if (! $user->can($ability)) {
+                continue;
+            }
+
+            $count = DB::table('billing_adjustments')->where('status', $status)->count();
+            $count > 0 && $lines[] = ['group' => 'Adjustments', 'status' => $status, 'label' => $label, 'count' => $count, 'url' => route('adjustments.index', ['status' => $status])];
+        }
+
+        return $lines;
     }
 
     // The incident reports this person has a turn in: the depot head's (to approve), Logistics' (to validate), a manager's
@@ -122,10 +141,18 @@ class WorkQueue
 
         return $lines;
     }
-    private static function counts(string $table, array $statuses, int|array|null $truckerId): array
+    // $userId (bills only): a bill at an approval stage that this person changed is not theirs to approve, so it is not
+    // counted for them (the same rule as Approvals::blockedOnBill, which hides its button and refuses the post).
+    private static function counts(string $table, array $statuses, int|array|null $truckerId, ?int $userId = null): array
     {
         return DB::table($table)
             ->whereIn('status', $statuses)
+            ->when($table === 'bills' && $userId !== null, fn ($query) => $query->where(fn ($either) => $either
+                ->whereNotIn('status', array_keys(\App\Support\Approvals::BILL_LEVEL_BY_STATUS))
+                ->orWhereNotExists(fn ($edited) => $edited->from('bill_events')->whereColumn('bill_events.bill_id', 'bills.id')
+                    ->where('bill_events.user_id', $userId)->whereIn('bill_events.action', \App\Support\Approvals::BILL_EDITS))))
+            // A trip someone archived is off the plate, as the Trips list the line links to leaves it out.
+            ->when($table === 'trips', fn ($query) => $query->whereNull('archived_at'))
             ->when($truckerId !== null, fn ($query) => \App\Support\CompanyScope::apply($query, 'trucker_id', $truckerId))
             ->groupBy('status')
             ->selectRaw('status, count(*) as total')

@@ -22,6 +22,8 @@
         </x-page-header>
     </x-slot>
 
+    <x-approvals-empty flow="Bills" />
+
     @php
         // A stage chip keeps the search and the filters; a pill takes one filter off. The dates are
         // `since` / `until` in the address: `from` / `to` belong to the Make bills form.
@@ -131,7 +133,7 @@
                             <a href="{{ route('bills.show', $bill->id) }}" class="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-3.5 pl-4 pr-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 sm:pl-5 xl:grid {{ $columns }}">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-semibold text-gray-900 dark:text-white">{{ $bill->number }}</span>
-                                    <span class="block truncate text-sm text-gray-600 dark:text-gray-300">{{ $bill->company_name }}</span>
+                                    <span class="block truncate text-sm text-gray-600 dark:text-gray-300">{{ $bill->company_name }}@if ($bill->charging_company) · {{ $bill->charging_company }}@endif</span>
                                     <span class="block truncate text-xs text-gray-500 xl:hidden dark:text-gray-400">{{ $trips }} · {{ $dates }}</span>
                                 </span>
                                 <span class="hidden min-w-0 xl:block">
@@ -144,7 +146,7 @@
                                     <span class="text-right sm:w-32 xl:w-auto">
                                         <span class="block font-semibold tabular-nums text-gray-900 dark:text-white">₱{{ number_format((float) $bill->total, 2) }}</span>
                                         {{-- On a wide screen the right side also says whose move it is: a pill when it is this person's. --}}
-                                        @if (\App\Support\BillFlow::isTurnOf($bill->status, $user))
+                                        @if (\App\Support\BillFlow::isTurnOf($bill->status, $user) && ! (isset(\App\Support\Approvals::BILL_LEVEL_BY_STATUS[$bill->status]) && in_array((int) $bill->id, $changedByMe, true)))
                                             <span class="mt-1 hidden rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-on xl:inline-block">{{ __('Your turn') }}</span>
                                         @elseif (isset(\App\Support\BillFlow::WAITING_ON[$bill->status]))
                                             <span class="mt-1 hidden text-xs text-gray-500 xl:block dark:text-gray-400">{{ __('Waiting on :who', ['who' => __(\App\Support\BillFlow::WAITING_ON[$bill->status])]) }}</span>

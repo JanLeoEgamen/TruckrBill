@@ -8,6 +8,7 @@ use App\Models\Bill;
 use App\Models\Masterlist;
 use App\Models\StopDocument;
 use App\Models\Trip;
+use App\Support\Approvals;
 use App\Support\BillFlow;
 use App\Support\BillStatement;
 use App\Support\BosExport;
@@ -34,12 +35,13 @@ class BillController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view bills|confirm bills', only: ['index', 'show', 'invoice', 'document', 'printStatement', 'pdf', 'excel']),
+            // An approver holds `view bills` anyway (Approvals::requires); the approval abilities are listed so the page opens for a Super Admin override too.
+            new Middleware('any-ability:view bills,confirm bills,approve-first bills,approve-final bills,check bills', only: ['index', 'show', 'invoice', 'document', 'printStatement', 'pdf', 'excel']),
             new Middleware('permission:generate bills', only: ['generate']),
             new Middleware('permission:adjust bills', only: ['tripRate', 'removeTrip', 'adjustment', 'addCharge', 'removeCharge']),
             new Middleware('permission:process bills', only: ['bosExport', 'rfp', 'saveRfp']),
             // Which of these a step needs depends on the bill's status: checked again in step().
-            new Middleware('permission:confirm bills|approve-first bills|approve-final bills|process bills|adjust bills', only: ['step']),
+            new Middleware('any-ability:confirm bills,approve-first bills,approve-final bills,check bills,process bills,adjust bills', only: ['step']),
         ];
     }
 
@@ -56,8 +58,12 @@ class BillController extends Controller implements HasMiddleware
         ];
         [$from, $to] = Bill::weeklyRange();
 
+        $bills = Bill::paginate($scope, $status, $filters);
+
         return view('bills.index', [
-            'bills' => Bill::paginate($scope, $status, $filters),
+            'bills' => $bills,
+            // Bills of this page this person changed: not theirs to approve, so no "Your turn" on them.
+            'changedByMe' => Approvals::editedBillIds((int) $request->user()->id, $bills->pluck('id')->all()),
             'counts' => Bill::countsByStatus($scope, $filters),
             'status' => $status,
             'filters' => $filters,
@@ -80,12 +86,12 @@ class BillController extends Controller implements HasMiddleware
         $bill = $this->bill($request, (int) $id);
         $user = $request->user();
 
-        // The buttons this person gets on this bill now.
-        $steps = array_filter(BillFlow::STEPS, function (array $step) use ($bill, $user) {
+        // The buttons this person gets on this bill now (no approval of a bill they changed themselves).
+        $steps = array_filter(BillFlow::STEPS, function (array $step, string $name) use ($bill, $user) {
             $permission = $step['from'][$bill->status] ?? null;
 
-            return $permission !== null && $user->can($permission);
-        });
+            return $permission !== null && $user->can($permission) && Approvals::blockedOnBill($bill, (int) $user->id, $name) === null;
+        }, ARRAY_FILTER_USE_BOTH);
 
         $trips = Bill::trips((int) $bill->id);
 
@@ -97,6 +103,11 @@ class BillController extends Controller implements HasMiddleware
             'glAccounts' => $this->glAccountOptions($user),
             'events' => Bill::events((int) $bill->id),
             'steps' => $steps,
+            // Requests for an adjustment about this bill, and whether this account may send one (a company account, not a disapproved bill).
+            'adjustments' => $user->canAny(['view adjustments', 'request adjustments', 'approve-first adjustments', 'approve-final adjustments'])
+                ? \App\Models\BillingAdjustment::forBill((int) $bill->id, \App\Support\CompanyScope::for($user, 'view adjustments'))
+                : collect(),
+            'canRequestAdjustment' => $user->can('request adjustments') && $user->trucker_id !== null && $bill->status !== 'archived',
             'editable' => $bill->status === 'returned' && $user->can('adjust bills'),
             // Rates can also be changed while the bill waits for the trucker: that is where a trip's rate request is answered.
             'rateEditable' => in_array($bill->status, ['returned', 'waiting_trucker'], true) && $user->can('adjust bills'),
@@ -161,7 +172,8 @@ class BillController extends Controller implements HasMiddleware
             default => null,
         };
 
-        return redirect()->route('bills.index')->with($count ? 'success' : 'info', $message)->with('toast_link', $link);
+        return redirect()->route('bills.index')->with($count ? 'success' : 'info', $message)->with('toast_link', $link)
+            ->with('celebrate', $count ? 'bills-made' : null);
     }
 
     // One button of the bill page.
@@ -177,6 +189,11 @@ class BillController extends Controller implements HasMiddleware
         }
 
         abort_unless($request->user()->can($permission), 403);
+
+        // Nobody gives the approval of a bill they changed themselves.
+        if ($blocked = Approvals::blockedOnBill($bill, (int) $request->user()->id, $step)) {
+            return back()->withErrors(['bill' => $blocked]);
+        }
 
         $rules = [];
 
@@ -230,6 +247,7 @@ class BillController extends Controller implements HasMiddleware
                         ->implode('; ');
                     $remarks = $reason . ($list ? ' (Released trips: ' . $list . ')' : '');
                     Bill::carryIncidentCharges((int) $locked->id);
+                    Bill::carryAdjustmentCharges((int) $locked->id);
                     $trips->update(['bill_id' => null, 'updated_at' => now()]);
                 }
 
@@ -247,8 +265,17 @@ class BillController extends Controller implements HasMiddleware
                 $reason ?: $bill->company_name, route('bills.show', $bill->id, false), (int) $bill->id);
         }
 
+        // A bill that is paid and closed is the big moment; any step forward gets the small one. A step that sends it
+        // back (a danger button, Returned, Archived) is no celebration.
+        $celebrate = match (true) {
+            $definition['to'] === 'closed' => 'bill-closed',
+            ($definition['style'] ?? null) === 'danger', in_array($definition['to'], ['returned', 'archived'], true) => null,
+            default => 'bill-step',
+        };
+
         return back()->with('success', 'Bill ' . $bill->number . ' is now: ' . BillFlow::STATUSES[$definition['to']] . '.')
-            ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')));
+            ->with('toast_link', $this->toastLink($request, ['view bills', 'confirm bills'], 'View bills', route('bills.index')))
+            ->with('celebrate', $celebrate)->with('celebrate_from', $bill->status);
     }
 
     /* -------- RFP numbers, many at once -------- */
@@ -372,6 +399,11 @@ class BillController extends Controller implements HasMiddleware
         return $this->edit((int) $id, function (object $bill) use ($request, $charge) {
             $row = DB::table('bill_charges')->where('id', (int) $charge)->where('bill_id', $bill->id)->first()
                 ?? throw new RuleViolation('That charge is no longer on this bill.');
+            // An approved billing adjustment is carried by the run: taking it off here would lose what Approver 02 decided.
+            if ($row->adjustment_id) {
+                throw new RuleViolation('That charge is an approved billing adjustment. It stays on the bill.');
+            }
+
             Bill::deleteCharge($row, $bill, $request->user()->id);
         }, 'Charge removed.', statuses: array_keys(BillFlow::STATUSES), fromTrips: false);
     }
@@ -414,7 +446,7 @@ class BillController extends Controller implements HasMiddleware
         $bill = Bill::find($id) ?? abort(404);
 
         // A staff role that acts on bills sees them all, with or without `view bills`.
-        if (! $request->user()->canAny(['approve-first bills', 'approve-final bills', 'process bills', 'adjust bills'])) {
+        if (! $request->user()->canAny(['approve-first bills', 'approve-final bills', 'check bills', 'process bills', 'adjust bills'])) {
             $this->ensureOwn($request->user(), 'view bills', $bill);
         }
 

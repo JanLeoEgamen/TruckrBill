@@ -33,9 +33,9 @@ class OverviewTest extends TestCase
         $admin = $this->superAdmin();
 
         $expected = [
-            'operations' => ['trips.index', 'schedule.create', 'bills.index', 'crew-pay.index', 'incidents.index', 'announcements.index'],
+            'operations' => ['trips.index', 'schedule.create', 'bills.index', 'crew-pay.index', 'adjustments.index', 'incidents.index', 'announcements.index'],
             'master-data' => ['truckers.index', 'internal-truckers.index', 'trucks.index', 'drivers.index', 'stores.index', 'rates.index', 'salary-rates.index', 'depots.index', 'gl-accounts.index', 'truck-types.index'],
-            'access' => ['roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'audit-logs.index'],
+            'access' => ['roles.index', 'users.index', 'approvals.index', 'settings.index', 'tax-codes.index', 'stop-file-types.index', 'audit-logs.index'],
         ];
 
         foreach ($expected as $group => $routes) {

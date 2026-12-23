@@ -11,7 +11,10 @@
 
     <x-slot name="header">
         <x-page-header title="{{ $bill->number }}">
-            <x-work.button variant="secondary" :href="route('bills.index')">{{ __('All bills') }}</x-work.button>
+            @if ($canRequestAdjustment)
+                <x-work.button variant="secondary" :href="route('adjustments.create', ['bill' => $bill->id])">{{ __('Request an adjustment') }}</x-work.button>
+            @endif
+            <x-work.button variant="secondary" :href="route('bills.index')">{{ __('Back to bills') }}</x-work.button>
         </x-page-header>
     </x-slot>
 
@@ -22,6 +25,9 @@
             <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ $bill->company_name }}</p>
+                    @if ($bill->charging_company)
+                        <p class="text-sm text-gray-700 dark:text-gray-300">{{ __('Charged to') }} {{ $bill->charging_company }}</p>
+                    @endif
                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Trips of') }} {{ \Illuminate\Support\Carbon::parse($bill->period_start)->format('M j') }} – {{ \Illuminate\Support\Carbon::parse($bill->period_end)->format('M j, Y') }}</p>
                 </div>
                 <div class="flex flex-col items-start gap-1 sm:items-end">
@@ -218,13 +224,17 @@
 
                             @php
                                 $seesIncidents = auth()->user()->canAny(['view incidents', 'report incidents', 'resolve incidents']);
+                                $seesAdjustments = auth()->user()->canAny(['view adjustments', 'request adjustments', 'approve-first adjustments', 'approve-final adjustments']);
                                 $fromIncident = fn ($charge) => $charge->incident_id ? [
                                     'text' => __('Incident: :type', ['type' => __(\App\Models\Incident::TYPES[$charge->incident_type])]),
                                     'url' => $seesIncidents ? route('incidents.show', $charge->incident_id) : null,
-                                ] : null;
+                                ] : ($charge->adjustment_id ? [
+                                    'text' => __('Billing adjustment #:id', ['id' => $charge->adjustment_id]),
+                                    'url' => $seesAdjustments ? route('adjustments.show', $charge->adjustment_id) : null,
+                                ] : null);
                             @endphp
                             <x-work.charges :charges="$charges" :store="route('bills.charges.store', $bill->id)" :note="$fromIncident" :accounts="$glAccounts"
-                                            :destroy="fn ($charge) => route('bills.charges.destroy', [$bill->id, $charge->id])"
+                                            :destroy="fn ($charge) => route('bills.charges.destroy', [$bill->id, $charge->id])" :locked="fn ($charge) => (bool) $charge->adjustment_id"
                                             :intro="__('It changes the total. No VAT or withholding tax is worked out on it.')" />
                         </div>
                     @endif
@@ -294,22 +304,24 @@
                         </div>
                     @endif
                 </x-work.card>
+
+                @if ($adjustments->isNotEmpty())
+                    <x-work.card class="mt-4" :title="__('Adjustment requests')">
+                        <ul class="space-y-1 text-sm">
+                            @foreach ($adjustments as $adjustment)
+                                <li class="flex items-center justify-between gap-3">
+                                    <a href="{{ route('adjustments.show', $adjustment->id) }}" class="min-w-0 truncate font-semibold tabular-nums underline decoration-indigo-300 underline-offset-4 {{ $adjustment->type === 'negative' ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' }}">{{ ($adjustment->type === 'negative' ? '−' : '+') . '₱' . number_format((float) ($adjustment->final_amount ?? $adjustment->requested_amount), 2) }}</a>
+                                    <x-work.status :status="$adjustment->status" :label="\App\Models\BillingAdjustment::STATUSES[$adjustment->status]" />
+                                </li>
+                            @endforeach
+                        </ul>
+                    </x-work.card>
+                @endif
             </div>
 
             <div class="min-w-0 lg:row-start-2 {{ $historyBelowTrips ? 'lg:col-span-2 lg:col-start-1' : 'lg:col-start-3' }}">
                 <x-work.card :title="__('History')">
-                    <ol data-stagger class="ml-1.5 space-y-4 border-l-2 border-gray-100 pl-5 dark:border-gray-700">
-                        @foreach ($events as $event)
-                            <li class="relative text-sm">
-                                <span class="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full {{ $loop->first ? 'bg-indigo-600 ring-4 ring-indigo-100 dark:ring-indigo-400/30' : 'bg-gray-300 dark:bg-gray-600' }}" aria-hidden="true"></span>
-                                <p class="font-medium text-gray-900 dark:text-white">{{ __($event->action) }}</p>
-                                <p class="text-xs text-gray-500 dark:text-gray-400">{{ trim((string) $event->user_name) ?: __('App') }} · {{ \Illuminate\Support\Carbon::parse($event->created_at)->format('M j, g:i A') }}</p>
-                                @if ($event->remarks)
-                                    <p class="mt-0.5 break-words text-gray-600 dark:text-gray-300">{{ $event->remarks }}</p>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ol>
+                    @include('bills.partials.history', ['events' => $events, 'flow' => $flow])
                 </x-work.card>
             </div>
         </div>

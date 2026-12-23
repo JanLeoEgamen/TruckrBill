@@ -10,6 +10,11 @@
     // {label, url}: a button that leads on from the message (Controller::toastLink).
     $link    = session('toast_link');
 
+    // A milestone (ui/celebrate.js): what the person can do next of the same kind, from their own work queue. Only read when
+    // a controller asked for the effect, so an ordinary page costs nothing.
+    $celebrate = session('success') ? session('celebrate') : null;
+    $next      = $celebrate && auth()->check() ? \App\Support\CelebrateNext::for(auth()->user(), $celebrate, session('celebrate_from')) : null;
+
     $show    = $success || $error || $warning || $info;
     $message = $success ?? $error ?? $warning ?? $info;
     $type    = $success ? 'success' : ($error ? 'error' : ($warning ? 'warning' : 'info'));
@@ -54,6 +59,9 @@
          aria-live="polite"
          data-flash="{{ $type }}"
          data-message="{{ $message }}"
+         {{-- A milestone (ui/celebrate.js) plays its effect over the toast; only a success can carry one. --}}
+         @if ($type === 'success' && $celebrate) data-celebrate="{{ $celebrate }}" @endif
+         @if ($next) data-next-label="{{ $next['label'] }}" data-next-url="{{ $next['url'] }}" @if ($next['count']) data-next-count="{{ $next['count'] }}" @endif @endif
          @if ($link) data-link-label="{{ $link['label'] }}" data-link-url="{{ $link['url'] }}" @endif
          x-transition:enter="transition ease-out duration-300"
          x-transition:enter-start="opacity-0 translate-x-6"

@@ -66,6 +66,9 @@ class AppServiceProvider extends ServiceProvider
         Auth::provider('cached-eloquent', fn ($app, array $config) => new CachedUserProvider($app['hash'], $config['model']));
         TableCache::watch();
 
+        // The six approvals are Gate abilities answered by the approval matrix, not permissions of a role.
+        \App\Support\Approvals::register();
+
         // The audit trail's sign in / out / failed sign in entries.
         Event::subscribe(AuditAuthEvents::class);
 

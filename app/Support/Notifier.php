@@ -123,12 +123,21 @@ class Notifier
     {
         $to = $data['to'];
 
+        // An approval nobody is picked for would wait unseen: tell whoever edits the matrix instead, and say why.
+        if (isset($to['permission']) && Approvals::levelOf($to['permission']) !== null && Approvals::holders($to['permission']) === []) {
+            $data['title'] = 'Nobody is set to give this approval: ' . $data['title'];
+            $data['url'] = route('approvals.index', [], false);
+            $to = ['permission' => 'manage approvals'];
+        }
+
         $addressed = match (true) {
             // Every account of the company, also one that has another company active right now.
             isset($to['trucker_id']) => \App\Models\TruckerUser::ids((int) $to['trucker_id']),
             isset($to['user_id']) => User::query()->where('id', $to['user_id'])->pluck('id'),
             // `also` narrows the staff to those who hold that permission as well (a rate request goes to whoever
             // adjusts bills AND sees rates, so the depot is not told about a price).
+            // An approval of the matrix (App\Support\Approvals): the people on that level.
+            Approvals::levelOf($to['permission']) !== null => collect(Approvals::holders($to['permission'])),
             default => User::permission($to['permission'])->when(isset($to['also']), fn ($query) => $query->permission($to['also']))->pluck('id'),
         };
 

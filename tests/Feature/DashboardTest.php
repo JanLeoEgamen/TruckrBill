@@ -206,6 +206,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the cards existed.
         DB::table('permissions')->whereIn('name', ['view dashboard-money', 'view dashboard-pipeline'])->delete();
@@ -285,6 +286,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the cards existed.
         DB::table('permissions')->whereIn('name', ['view dashboard-trend', 'view dashboard-delivery'])->delete();
@@ -353,6 +355,7 @@ class DashboardTest extends TestCase
     {
         $this->seedPermissions();
         $this->seed(BusinessRoleSeeder::class);
+        $this->legacyFinalApproval();
 
         // A database from before the card existed.
         DB::table('permissions')->where('name', 'view dashboard-truckers')->delete();
@@ -399,5 +402,12 @@ class DashboardTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['trucker_id' => $truckerId]);
 
         return $user->fresh();
+    }
+
+    // The old permission the Manager role held before the approval matrix: the migrations of that time read it.
+    private function legacyFinalApproval(): void
+    {
+        \Spatie\Permission\Models\Permission::findOrCreate('approve-final bills');
+        \Spatie\Permission\Models\Role::findByName('Manager')->givePermissionTo('approve-final bills');
     }
 }

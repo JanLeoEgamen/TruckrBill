@@ -33,10 +33,12 @@ class ActionStickers
         'Incidents.to_validate' => ['check', 'Validate incident reports', true],
         'Incidents.to_charge' => ['banknote', 'Charge incident reports', true],
         'Incidents.contestable' => ['alert', 'Contest incident reports', true],
+        'Adjustments.for_first' => ['pen', 'Review billing adjustments', true],
+        'Adjustments.for_final' => ['shield', 'Approve billing adjustments', true],
     ];
 
     // The order they are drawn in: money first, then the trips, then the rest.
-    private const GROUP_ORDER = ['Bills' => 0, 'Incidents' => 1, 'Trips' => 2];
+    private const GROUP_ORDER = ['Bills' => 0, 'Incidents' => 1, 'Adjustments' => 1, 'Trips' => 2];
 
     public static function forUser(User $user): array
     {

@@ -8,6 +8,7 @@
     'intro' => null,    // what adding one does, shown in the dialog
     'add' => true,      // false = no "Add charge" button (an incident with no GL account to book to yet)
     'permission' => 'adjust bills', // who can add and remove a charge (an incident's are a manager's)
+    'locked' => null,   // fn (charge) => true: a charge that cannot be removed here (an approved billing adjustment)
 ])
 
 {{-- The charges of a bill, or of an incident report: the same list and the same "Add charge". --}}
@@ -36,6 +37,7 @@
                             </p>
                         @endif
                     </div>
+                    @if (! ($locked && $locked($charge)))
                     @can($permission)
                         <form method="POST" action="{{ $destroy($charge) }}" class="shrink-0"
                               data-confirm="{{ __(':name is taken off.', ['name' => $charge->description]) }}"
@@ -48,6 +50,7 @@
                             </button>
                         </form>
                     @endcan
+                    @endif
                 </div>
                 <span class="shrink-0 tabular-nums {{ $deducted ? 'text-red-600 dark:text-red-400' : '' }}">{{ ($deducted ? '−' : '+') . '₱' . number_format(abs((float) $charge->amount), 2) }}</span>
             </li>
