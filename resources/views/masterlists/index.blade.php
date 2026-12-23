@@ -236,18 +236,45 @@
         @endforeach
 
         @if ($type === 'stores')
-            <x-ui.modal name="sync-stores-modal" size="lg">
-                <form id="sync-stores-form" method="POST" action="{{ route('stores.sync') }}" class="p-6"
+            <x-ui.modal name="sync-stores-modal" size="2xl">
+                {{-- Header and buttons stay in view; only the middle scrolls. --}}
+                <form id="sync-stores-form" method="POST" action="{{ route('stores.sync') }}" class="flex max-h-[calc(100dvh-2rem)] flex-col"
                       data-checking="{{ __('Checking the customer list. This can take a minute.') }}"
                       data-syncing="{{ __('Syncing. Keep this page open.') }}"
-                      data-failed="{{ __('The sync did not run. Try again.') }}">
+                      data-failed="{{ __('The sync did not run. Try again.') }}"
+                      data-stale="{{ __('You changed what to sync. Press Check to see what will change.') }}"
+                      data-hint="{{ __('Press Check to see what will change.') }}"
+                      data-unsaved="off">
                     @csrf
-                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Sync stores') }}</h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('Adds new stores from the customer list and updates the ones with the same store code. A blank in the list keeps what the store has, and no store is removed.') }}</p>
-                    <div id="sync-stores-errors" class="mt-4 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"></div>
-                    <p id="sync-stores-summary" aria-live="polite" class="mt-4 text-sm leading-6 text-gray-800 dark:text-gray-200"></p>
-                    <div class="mt-6 flex justify-end gap-3">
+                    <input type="hidden" name="chosen" value="1">
+                    <div class="shrink-0 border-b border-gray-100 px-6 pb-4 pt-6 dark:border-gray-700">
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Sync stores') }}</h3>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('Bring store details in from the customer list, your way. Nothing changes until you press Check, read what will change, and then Confirm sync.') }}</p>
+                    </div>
+                    <div id="sync-stores-body" class="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+                        @include('masterlists.partials.sync-options')
+                        <div id="sync-stores-errors" class="mt-4 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"></div>
+                        <div id="sync-stores-result" class="mt-5 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                            <h4 class="text-sm font-semibold text-gray-900 dark:text-white">{{ __('4. What will change') }}</h4>
+                            <p id="sync-stores-summary" aria-live="polite" class="mt-1 text-sm leading-6 text-gray-500 dark:text-gray-400">{{ __('Press Check to see what will change.') }}</p>
+                            {{-- Filled by masterlists.js after Check (textContent only). No display class on the wrapper: `hidden` must win. --}}
+                            <div id="sync-stores-details" hidden class="mt-3"
+                                  data-label-fields="{{ __('Stores changed, by field') }}"
+                                  data-label-changed="{{ __('Stores to update') }}"
+                                  data-label-new="{{ __('Stores to add') }}"
+                                  data-label-more="{{ __('and :count more, not listed here.') }}"
+                                  data-label-empty="{{ __('(empty)') }}"
+                                  data-label-code="{{ __('Store code') }}"
+                                  data-label-name="{{ __('Name') }}"
+                                  data-label-change="{{ __('What changes') }}">
+                                <ul id="sync-stores-fields" class="flex flex-wrap gap-2"></ul>
+                                <div id="sync-stores-lists" class="mt-3 space-y-2"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex shrink-0 justify-end gap-3 border-t border-gray-100 px-6 py-4 dark:border-gray-700">
                         <button type="button" class="{{ $cancelButton }}" x-on:click="show = false">{{ __('Cancel') }}</button>
+                        <x-work.button type="button" variant="secondary" id="sync-stores-check">{{ __('Check') }}</x-work.button>
                         <x-work.button id="sync-stores-submit" disabled>{{ __('Confirm sync') }}</x-work.button>
                     </div>
                 </form>

@@ -38,8 +38,8 @@ class StopDocument
             ->groupBy('trip_id');
     }
 
-    // The stores marked Served that lack their proof, by name: a delivery needs it, a backload does not. A store whose sale
-    // type has file types (System Configuration → Stop files) needs every type in full, and the name says which are short:
+    // The stores marked Served that lack their proof, by name: a delivery needs it, a backload does not. A store that has file
+    // types (System Configuration → Stop files: by its sale type, counter type and mother account) needs every type in full, and the name says which are short:
     // "Store A (Delivery receipt (1 of 2), Photo (0 of 1))". Any other store needs one file of any kind.
     // Read inside the closing transaction, after the answers are saved.
     public static function servedWithout(int $tripId): Collection
@@ -49,18 +49,18 @@ class StopDocument
             ->where('trip_stops.trip_id', $tripId)
             ->where('trip_stops.result', 'served')
             ->orderBy('trip_stops.id')
-            ->get(['trip_stops.id', 'stores.name', 'stores.sale_type']);
+            ->get(['trip_stops.id', 'stores.name', 'stores.sale_type', 'stores.counter_type', 'stores.is_mother_account']);
 
         if ($stops->isEmpty()) {
             return collect();
         }
 
         $documents = DB::table(self::TABLE)->whereIn('trip_stop_id', $stops->pluck('id')->all())->get(['trip_stop_id', 'file_type_id'])->groupBy('trip_stop_id');
-        $types = StopFileType::grouped();
+        $types = StopFileType::all();
 
         return $stops->map(function (object $stop) use ($documents, $types) {
             $files = $documents->get($stop->id, collect());
-            $needed = $types->get(StopFileType::key($stop->sale_type), collect());
+            $needed = StopFileType::forStop($stop, $types);
 
             if ($needed->isEmpty()) {
                 return $files->isEmpty() ? $stop->name : null;

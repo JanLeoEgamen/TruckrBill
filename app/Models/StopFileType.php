@@ -6,7 +6,8 @@ use App\Support\TableCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-// The kinds of file a stop carries, per sale type of its store (System Configuration → Stop files).
+// The kinds of file a stop carries, per sale type of its store, optionally narrowed to its counter type and to whether it is
+// a mother account (System Configuration → Stop files).
 // Static query builder methods. Soft deleted: a file already tagged keeps its type's name.
 class StopFileType
 {
@@ -38,10 +39,47 @@ class StopFileType
         return self::all()->groupBy(fn (object $type) => self::key($type->sale_type));
     }
 
-    // The types a store of this sale type needs; empty when none are set.
-    public static function forSale(?string $saleType): Collection
+    // What a store's `counter_type` says, and the answers of `is_mother_account`.
+    public const COUNTER_TYPES = ['Forecounter', 'Autocounter'];
+
+    public const YES_NO = ['Yes', 'No'];
+
+    // The types a store needs: those of its sale type that are not narrowed to another counter type or mother account.
+    // A type with no counter type / mother account set is asked of every store of the sale type. A store with no
+    // counter type matches only the types that do not name one; no mother account counts as No. Empty when none match.
+    public static function forStore(?string $saleType, ?string $counterType, ?string $motherAccount, ?Collection $types = null): Collection
     {
-        return self::grouped()->get(self::key($saleType), collect());
+        $sale = self::key($saleType);
+        $counter = self::key($counterType);
+        $mother = self::key($motherAccount) === 'yes' ? 'yes' : 'no';
+
+        return ($types ?? self::all())
+            ->filter(fn (object $type) => self::key($type->sale_type) === $sale
+                && ($type->counter_type === null || $type->counter_type === '' || self::key($type->counter_type) === $counter)
+                && ($type->is_mother_account === null || $type->is_mother_account === '' || self::key($type->is_mother_account) === $mother))
+            ->values();
+    }
+
+    // The same, for a row that carries its store's sale_type, counter_type and is_mother_account.
+    public static function forStop(object $stop, ?Collection $types = null): Collection
+    {
+        return self::forStore($stop->sale_type ?? null, $stop->counter_type ?? null, $stop->is_mother_account ?? null, $types);
+    }
+
+    // "Forecounter, mother account": what a type is narrowed to, for a label. Empty when it is asked of every store.
+    public static function scopeLabel(object $type): string
+    {
+        $parts = [];
+
+        if ($type->counter_type) {
+            $parts[] = $type->counter_type;
+        }
+
+        if ($type->is_mother_account) {
+            $parts[] = self::key($type->is_mother_account) === 'yes' ? 'Mother account' : 'Not a mother account';
+        }
+
+        return implode(', ', $parts);
     }
 
     public static function key(?string $saleType): string
@@ -69,12 +107,15 @@ class StopFileType
         DB::table(self::TABLE)->where('id', $id)->update(['deleted_at' => now(), 'example_path' => null, 'example_name' => null, 'updated_at' => now()]);
     }
 
-    // Is there a type of this name on this sale type already? (Not counting `$except`.)
-    public static function nameTaken(string $saleType, string $name, ?int $except = null): bool
+    // Is there a type of this name for the same stores already: same sale type, counter type and mother account? (Not
+    // counting `$except`.) The same name may repeat for different stores: that is the point of narrowing a type.
+    public static function nameTaken(string $saleType, string $name, ?int $except = null, ?string $counterType = null, ?string $motherAccount = null): bool
     {
         return DB::table(self::TABLE)
             ->whereNull('deleted_at')
             ->where('sale_type', $saleType)
+            ->when($counterType, fn ($query) => $query->where('counter_type', $counterType), fn ($query) => $query->whereNull('counter_type'))
+            ->when($motherAccount, fn ($query) => $query->where('is_mother_account', $motherAccount), fn ($query) => $query->whereNull('is_mother_account'))
             ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
             ->when($except, fn ($query) => $query->where('id', '!=', $except))
             ->exists();

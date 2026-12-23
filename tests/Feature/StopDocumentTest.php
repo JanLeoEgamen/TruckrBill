@@ -98,7 +98,10 @@ class StopDocumentTest extends TestCase
             DB::table('trips')->where('id', $this->tripId)->update(['status' => $status]);
 
             $this->upload()->assertOk();
-            $this->get(route('trips.show', $this->tripId))->assertOk()->assertSee('data-document-input', false);
+
+            // The Add files button is only there once the truck has left: before that nothing is delivered.
+            $page = $this->get(route('trips.show', $this->tripId))->assertOk();
+            $status === 'confirmed' ? $page->assertDontSee('data-document-input', false) : $page->assertSee('data-document-input', false);
         }
 
         $this->assertCount(4, Storage::disk('local')->files('stop-documents'));

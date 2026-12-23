@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-// Stop files: which files the depot attaches to a stop, by the sale type of its store (Consignment, Outright):
+// Stop files: which files the depot attaches to a stop, by the sale type of its store (Consignment, Outright), optionally
+// only for stores of one counter type (Forecounter, Autocounter) and / or that are (not) a mother account:
 // a name, an example and how many. A page of its own under the System Configuration permissions, linked from
 // System Configuration → Billing. The trip page reads the types through StopFileType; this is only where they are kept.
 class StopFileTypeController extends Controller implements HasMiddleware
@@ -28,8 +29,7 @@ class StopFileTypeController extends Controller implements HasMiddleware
     public function index()
     {
         return view('stop-file-types.index', [
-            'saleTypes' => StopFileType::SALE_TYPES,
-            'types' => StopFileType::grouped(),
+            'saleTypes' => StopFileType::SALE_TYPES,            'types' => StopFileType::grouped(),
             'maxFiles' => StopFileType::MAX_FILES,
         ]);
     }
@@ -104,6 +104,9 @@ class StopFileTypeController extends Controller implements HasMiddleware
 
         $values = $request->validate([
             'sale_type' => ['required', Rule::in(StopFileType::SALE_TYPES)],
+            // Empty = every store of the sale type, whatever its counter type / mother account.
+            'counter_type' => ['nullable', Rule::in(StopFileType::COUNTER_TYPES)],
+            'is_mother_account' => ['nullable', Rule::in(StopFileType::YES_NO)],
             'name' => ['required', 'string', 'max:80'],
             'files' => ['required', 'integer', 'between:1,' . StopFileType::MAX_FILES],
             'example' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:4096'],
@@ -115,10 +118,16 @@ class StopFileTypeController extends Controller implements HasMiddleware
             'example.max' => 'The example can be at most 4 MB.',
         ], ['files' => 'number of files']);
 
-        if (StopFileType::nameTaken($values['sale_type'], $values['name'], $except)) {
-            throw ValidationException::withMessages(['name' => 'There is a file called ' . $values['name'] . ' for ' . $values['sale_type'] . ' already.']);
+        $counter = $values['counter_type'] ?? null;
+        $mother = $values['is_mother_account'] ?? null;
+
+        if (StopFileType::nameTaken($values['sale_type'], $values['name'], $except, $counter, $mother)) {
+            throw ValidationException::withMessages(['name' => 'There is a file called ' . $values['name'] . ' for these stores already.']);
         }
 
-        return ['sale_type' => $values['sale_type'], 'name' => $values['name'], 'files' => (int) $values['files']];
+        return [
+            'sale_type' => $values['sale_type'], 'counter_type' => $counter, 'is_mother_account' => $mother,
+            'name' => $values['name'], 'files' => (int) $values['files'],
+        ];
     }
 }

@@ -558,7 +558,112 @@ const start = ({ signal } = {}) => {
         const summary = document.querySelector('#sync-stores-summary');
         const errors = document.querySelector('#sync-stores-errors');
         const submit = document.querySelector('#sync-stores-submit');
+        const check = document.querySelector('#sync-stores-check');
+        const details = document.querySelector('#sync-stores-details');
         let syncing = false;
+
+        // The line of the "What will change" card: quiet for a hint, strong for the answer.
+        const say = (text, strong = false) => {
+            summary.textContent = text;
+            summary.classList.toggle('text-gray-500', !strong);
+            summary.classList.toggle('dark:text-gray-400', !strong);
+            summary.classList.toggle('text-gray-800', strong);
+            summary.classList.toggle('dark:text-gray-200', strong);
+        };
+
+        // The preview's list of what will change: a chip per field, then a folded list of the stores to update and to add.
+        // Built with textContent only: names and values come from another database.
+        const el = (tag, className, text) => {
+            const node = document.createElement(tag);
+
+            if (className) {
+                node.className = className;
+            }
+
+            if (text !== undefined) {
+                node.textContent = text;
+            }
+
+            return node;
+        };
+
+        const clearDetails = () => {
+            details.hidden = true;
+            details.querySelector('#sync-stores-fields').replaceChildren();
+            details.querySelector('#sync-stores-lists').replaceChildren();
+        };
+
+        const showDetails = (data) => {
+            clearDetails();
+
+            if (!data || (!data.changed.length && !data.new.length)) {
+                return;
+            }
+
+            const text = details.dataset;
+            const empty = text.labelEmpty;
+            const chips = details.querySelector('#sync-stores-fields');
+            const lists = details.querySelector('#sync-stores-lists');
+
+            data.fields.forEach(({ label, count }) => {
+                chips.append(el('li', 'rounded-full border border-gray-200 px-2.5 py-0.5 text-xs font-medium text-gray-700 dark:border-gray-600 dark:text-gray-200', label + ': ' + count.toLocaleString()));
+            });
+
+            const section = (title, total, rows, cells, more) => {
+                if (!rows.length) {
+                    return;
+                }
+
+                const box = el('details', 'rounded-lg border border-gray-200 dark:border-gray-700');
+                const head = el('summary', 'cursor-pointer select-none px-3 py-2 text-sm font-medium text-gray-900 dark:text-white', title + ' (' + total.toLocaleString() + ')');
+                const scroller = el('div', 'max-h-56 overflow-auto border-t border-gray-100 dark:border-gray-700');
+                const table = el('table', 'w-full text-left text-xs');
+                const header = el('tr', 'sticky top-0 bg-gray-50 text-gray-600 dark:bg-gray-800 dark:text-gray-300');
+
+                [text.labelCode, text.labelName, text.labelChange].forEach((label) => header.append(el('th', 'px-3 py-1.5 font-medium', label)));
+                const thead = el('thead');
+
+                thead.append(header);
+                table.append(thead);
+
+                const body = el('tbody', 'divide-y divide-gray-100 dark:divide-gray-700');
+
+                rows.forEach((row) => {
+                    const line = el('tr', 'align-top text-gray-800 dark:text-gray-200');
+
+                    cells(row).forEach((cell) => line.append(cell));
+                    body.append(line);
+                });
+
+                table.append(body);
+                scroller.append(table);
+
+                if (more > 0) {
+                    scroller.append(el('p', 'px-3 py-2 text-xs text-gray-500 dark:text-gray-400', text.labelMore.replace(':count', more.toLocaleString())));
+                }
+
+                box.append(head, scroller);
+                lists.append(box);
+            };
+
+            section(text.labelChanged, data.changed.length + data.changed_more, data.changed, (store) => {
+                const change = el('td', 'px-3 py-1.5');
+
+                store.edits.forEach(({ label, from, to }) => {
+                    change.append(el('div', '', label + ': ' + (from === null || from === '' ? empty : from) + ' → ' + to));
+                });
+
+                return [el('td', 'px-3 py-1.5 whitespace-nowrap', store.code), el('td', 'px-3 py-1.5', store.name), change];
+            }, data.changed_more);
+
+            section(text.labelNew, data.new.length + data.new_more, data.new, (store) => [
+                el('td', 'px-3 py-1.5 whitespace-nowrap', store.code),
+                el('td', 'px-3 py-1.5', store.name),
+                el('td', 'px-3 py-1.5', store.values.map(({ label, value }) => label + ': ' + value).join(' · ')),
+            ], data.new_more);
+
+            details.hidden = false;
+        };
 
         const runSync = async (preview) => {
             if (syncing) {
@@ -567,27 +672,32 @@ const start = ({ signal } = {}) => {
 
             syncing = true;
             submit.disabled = true;
+            check.disabled = true;
             showErrors(errors, {});
-            summary.textContent = preview ? syncForm.dataset.checking : syncForm.dataset.syncing;
+            clearDetails();
+            say(preview ? syncForm.dataset.checking : syncForm.dataset.syncing);
 
-            const body = new FormData(syncForm);
+            const data = new FormData(syncForm);
 
-            body.set('preview', preview ? '1' : '0');
-
-            const { ok, payload } = await send(syncForm.action, { method: 'POST', body });
+            data.set('preview', preview ? '1' : '0');
+            const { ok, payload } = await send(syncForm.action, { method: 'POST', body: data });
 
             syncing = false;
+            check.disabled = false;
 
             if (!ok) {
-                summary.textContent = '';
+                say(syncForm.dataset.hint);
                 showErrors(errors, payload.message ? payload : { message: syncForm.dataset.failed });
 
                 return;
             }
 
             if (preview) {
-                summary.textContent = payload.message;
+                say(payload.message, true);
+                showDetails(payload.details);
                 submit.disabled = false;
+                // The answer is at the bottom of a long window: bring it into view.
+                summary.scrollIntoView({ block: 'nearest' });
 
                 return;
             }
@@ -597,15 +707,54 @@ const start = ({ signal } = {}) => {
             table.ajax.reload();
         };
 
+        // Opening only shows the recipe: the customer list is read on Check, once the person has chosen (it takes a while).
         document.querySelector('#sync-stores').addEventListener('click', () => {
+            if (!syncing) {
+                submit.disabled = true;
+                showErrors(errors, {});
+                clearDetails();
+                say(syncForm.dataset.hint);
+            }
+
             emit('open-modal', 'sync-stores-modal');
-            runSync(true);
         });
 
         syncForm.addEventListener('submit', (event) => {
             event.preventDefault();
             runSync(false);
         });
+
+        // What was checked is no longer what will be done: ask for the check again before Confirm.
+        // A skipped field is drawn dimmed: its row follows the choice.
+        const dimRows = () => syncForm.querySelectorAll('[data-sync-row]').forEach((row) => {
+            row.dataset.mode = row.querySelector('[data-sync-mode]:checked')?.value ?? 'update';
+        });
+
+        const markStale = () => {
+            dimRows();
+
+            if (syncing) {
+                return;
+            }
+
+            submit.disabled = true;
+            showErrors(errors, {});
+            clearDetails();
+            say(syncForm.dataset.stale);
+        };
+
+        // A radio, a select or the codes: the last check no longer describes what Confirm would do.
+        syncForm.querySelectorAll('[data-sync-option]').forEach((input) => input.addEventListener(input.tagName === 'TEXTAREA' ? 'input' : 'change', markStale));
+
+        // "Set all": every field gets that choice at once, then the person adjusts the odd one out.
+        syncForm.querySelectorAll('[data-sync-all]').forEach((button) => button.addEventListener('click', () => {
+            syncForm.querySelectorAll('[data-sync-mode][value="' + button.dataset.syncAll + '"]').forEach((radio) => {
+                radio.checked = true;
+            });
+            markStale();
+        }));
+
+        check.addEventListener('click', () => runSync(true));
     }
 
     // Rates and the salary matrix: from an Excel file (the Import button and its modal).

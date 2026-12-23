@@ -38,9 +38,10 @@ test('a served store needs each kind of file in full, and each file is added as 
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('radio', { name: /Served/ })).toBeChecked();
 
-    // On the page the store's list is the window's: the edit button counts the three files, Close trip is on.
-    await expect(page.getByRole('button', { name: /Edit files & note/ }).first()).toContainText('3 files');
-    await expect(page.locator('[data-close-trip]')).toBeEnabled();
+    // It was the only store, so the last answer asks to close the trip; one Yes and it is closed, with no Close trip press.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Close trip' }).click();
+    await expect(page.getByText('Every store is answered, so the trip is closed.')).toBeVisible();
+    await expect(page.locator('[data-close-trip]')).toHaveCount(0);
 });
 
 test('a cancelled store takes any file, not the named ones', async ({ page }) => {
@@ -60,7 +61,8 @@ test('a cancelled store takes any file, not the named ones', async ({ page }) =>
     await dialog.locator('[data-serve-drop] input[type="file"]').setInputFiles([{ name: 'closed-shop.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') }]);
     await dialog.getByRole('button', { name: 'Yes, cancelled' }).click();
 
-    await expect(dialog).toBeHidden();
-    await expect(page.getByRole('radio', { name: /Cancelled/ })).toBeChecked();
-    await expect(page.getByRole('button', { name: /Edit files & note/ }).first()).toContainText('1 file');
+    // Its note and file are in, and it is the only store: the question to close comes up, and Yes closes it.
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Close trip' }).click();
+    await expect(page.getByText('Every store is answered, so the trip is closed.')).toBeVisible();
+    await expect(page.locator('[data-close-trip]')).toHaveCount(0);
 });

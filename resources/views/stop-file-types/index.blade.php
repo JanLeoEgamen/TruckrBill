@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header title="{{ __('Stop Files') }}">
-            <x-work.button variant="secondary" :href="route('settings.index') . '#billing'">{{ __('System Configuration') }}</x-work.button>
+            <x-work.button variant="secondary" :href="route('settings.index') . '#billing'">{{ __('Back to System Configuration') }}</x-work.button>
         </x-page-header>
     </x-slot>
 
@@ -12,7 +12,7 @@
 
     <div class="container mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <p class="text-sm text-gray-600 dark:text-gray-300">
-            {{ __('When the depot adds files to a stop, it adds them as one of the files below, by the sale type of the store (Consignment or Outright). A store marked Served needs every file in full before the trip can be closed. A store with any other sale type, or none, takes any files.') }}
+            {{ __('When the depot adds files to a stop, it adds them as one of the files below, by the sale type of the store (Consignment or Outright). A file can also be asked only of stores of one counter type (Forecounter or Autocounter) and / or only of mother accounts, or only of stores that are not. Leave those on Any to ask it of every store of the sale type. A store marked Served needs every file that applies to it, in full, before the trip can be closed. A store that no file applies to takes any files.') }}
         </p>
 
         @foreach ($saleTypes as $saleType)
@@ -30,7 +30,12 @@
                             @endphp
                             <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                                 <div class="min-w-0 flex-1">
-                                    <p class="font-medium text-gray-900 dark:text-white">{{ $type->name }}</p>
+                                    <p class="font-medium text-gray-900 dark:text-white">
+                                        {{ $type->name }}
+                                        @if ($scope = \App\Models\StopFileType::scopeLabel($type))
+                                            <span class="ml-1 rounded-full border border-gray-200 px-2 py-0.5 text-xs font-medium text-gray-600 dark:border-gray-600 dark:text-gray-300">{{ $scope }}</span>
+                                        @endif
+                                    </p>
                                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ trans_choice(':count file|:count files', $type->files) }}</p>
                                 </div>
 
@@ -50,6 +55,7 @@
                                                 $mine = old('_dialog') === 'edit-' . $name;
                                             @endphp
                                             <input type="hidden" name="sale_type" value="{{ $type->sale_type }}">
+                                            @include('stop-file-types.partials.scope', ['counter' => $mine ? old('counter_type') : $type->counter_type, 'mother' => $mine ? old('is_mother_account') : $type->is_mother_account])
                                             <x-work.field :label="__('Name of the file')">
                                                 <input type="text" name="name" required maxlength="80" value="{{ $mine ? old('name') : $type->name }}" class="work-input">
                                             </x-work.field>
@@ -89,6 +95,7 @@
                         <x-work.dialog :name="'add-' . $saleType" upload :title="__('Add a file for :type stores', ['type' => $saleType])" :trigger="__('Add a file')" :submit="__('Add')"
                                        :action="route('stop-file-types.store')">
                             <input type="hidden" name="sale_type" value="{{ $saleType }}">
+                            @include('stop-file-types.partials.scope', ['counter' => $mine ? old('counter_type') : null, 'mother' => $mine ? old('is_mother_account') : null])
                             <x-work.field :label="__('Name of the file')" :hint="__('For example: Delivery receipt, Photo of the goods.')">
                                 <input type="text" name="name" required maxlength="80" value="{{ $mine ? old('name') : '' }}" class="work-input">
                             </x-work.field>

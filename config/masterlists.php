@@ -103,6 +103,8 @@ return [
                 'province' => ['label' => 'Province', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true, 'filter' => true],
                 'location' => ['label' => 'Area', 'type' => 'text', 'rules' => 'nullable|string|max:100', 'list' => true],
                 'sale_type' => ['label' => 'Sale type', 'type' => 'text', 'rules' => 'nullable|string|max:30', 'list' => true, 'filter' => true],
+                'counter_type' => ['label' => 'Counter type', 'type' => 'select', 'rules' => 'nullable', 'list' => true, 'filter' => true, 'options' => ['Forecounter', 'Autocounter']],
+                'is_mother_account' => ['label' => 'Mother account', 'type' => 'select', 'rules' => 'nullable', 'list' => true, 'filter' => true, 'options' => ['Yes', 'No']],
                 'latitude' => ['label' => 'Latitude', 'type' => 'number', 'min' => -90, 'max' => 90, 'rules' => 'nullable|numeric|between:-90,90'],
                 'longitude' => ['label' => 'Longitude', 'type' => 'number', 'min' => -180, 'max' => 180, 'rules' => 'nullable|numeric|between:-180,180'],
             ],
@@ -140,6 +142,8 @@ return [
             'fields' => [
                 'name' => ['label' => 'Name', 'type' => 'text', 'rules' => 'required|string|max:60', 'list' => true, 'unique' => true],
                 'profit_center' => ['label' => 'Profit center', 'type' => 'text', 'rules' => 'nullable|string|max:40', 'list' => true],
+                'charging_company' => ['label' => 'Charging company', 'type' => 'text', 'rules' => 'nullable|string|max:120', 'list' => true],
+                'address' => ['label' => 'Address', 'type' => 'text', 'rules' => 'nullable|string|max:500', 'list' => true],
                 'latitude' => ['label' => 'Latitude', 'type' => 'number', 'min' => -90, 'max' => 90, 'rules' => 'nullable|numeric|between:-90,90'],
                 'longitude' => ['label' => 'Longitude', 'type' => 'number', 'min' => -180, 'max' => 180, 'rules' => 'nullable|numeric|between:-180,180'],
             ],

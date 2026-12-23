@@ -188,6 +188,76 @@ class StopFileTypeTest extends TestCase
         $this->assertSame('closed', DB::table('trips')->where('id', $this->tripId)->value('status'));
     }
 
+    // A file narrowed to a counter type and / or mother account.
+    private function narrowed(string $sale, string $name, ?string $counter, ?string $mother, int $files = 1): int
+    {
+        return StopFileType::create([
+            'sale_type' => $sale, 'name' => $name, 'files' => $files, 'counter_type' => $counter, 'is_mother_account' => $mother,
+        ], 1);
+    }
+
+    public function test_a_file_can_be_asked_only_of_a_counter_type_and_mother_accounts(): void
+    {
+        $any = $this->narrowed('Consignment', 'Receipt', null, null);
+        $forecounter = $this->narrowed('Consignment', 'Counter slip', 'Forecounter', null);
+        $mother = $this->narrowed('Consignment', 'Mother form', 'Forecounter', 'Yes');
+        $plain = $this->narrowed('Consignment', 'Plain form', null, 'No');
+        $outright = $this->narrowed('Outright', 'Invoice', null, null);
+        $names = fn (?string $sale, ?string $counter, ?string $mom) => StopFileType::forStore($sale, $counter, $mom)->pluck('name')->sort()->values()->all();
+
+        $this->assertSame(['Counter slip', 'Mother form', 'Receipt'], $names('Consignment', 'Forecounter', 'Yes'));
+        $this->assertSame(['Counter slip', 'Plain form', 'Receipt'], $names('CONSIGNMENT', 'forecounter', 'No'));
+        // No counter type or mother account on the store: only what is not narrowed to one; no mother account is No.
+        $this->assertSame(['Plain form', 'Receipt'], $names('Consignment', null, null));
+        $this->assertSame(['Plain form', 'Receipt'], $names('Consignment', 'Autocounter', 'No'));
+        $this->assertSame(['Invoice'], $names('Outright', 'Forecounter', 'Yes'));
+        $this->assertSame([], $names('Other', 'Forecounter', 'Yes'));
+        $this->assertNotSame([$any, $forecounter, $mother, $plain, $outright], []);
+    }
+
+    public function test_a_stop_takes_and_needs_only_the_files_of_its_store(): void
+    {
+        $forecounter = $this->narrowed('Consignment', 'Counter slip', 'Forecounter', 'Yes');
+        $autocounter = $this->narrowed('Consignment', 'Auto slip', 'Autocounter', null);
+        $this->actingAs($this->userWith('view trips', 'dispatch trips'));
+        $answers = ['results' => [$this->stopId => 'served']];
+
+        // The store has no counter type yet: neither narrowed file is asked, so any file will do.
+        $this->upload($forecounter)->assertStatus(422);
+
+        DB::table('stores')->where('code', '100')->update(['counter_type' => 'Forecounter', 'is_mother_account' => 'Yes']);
+
+        $this->upload($autocounter)->assertStatus(422)->assertJson(['message' => 'That kind of file is not asked for on this store.']);
+        $this->post(route('trips.close', $this->tripId), $answers)->assertSessionHasErrors('trip');
+        $this->assertStringContainsString('Taguig Store (Counter slip (0 of 1))', session('errors')->first('trip'));
+        $this->upload($forecounter)->assertOk();
+        $this->get(route('trips.show', $this->tripId))->assertOk()->assertSee('Counter slip')->assertDontSee('Auto slip');
+        $this->post(route('trips.close', $this->tripId), $answers)->assertSessionHasNoErrors();
+    }
+
+    public function test_the_form_takes_a_counter_type_and_mother_account_and_the_same_name_may_repeat_for_other_stores(): void
+    {
+        $this->actingAs($this->userWith('view settings', 'edit settings'));
+        $base = ['sale_type' => 'Outright', 'name' => 'Slip', 'files' => 1];
+
+        $this->post(route('stop-file-types.store'), $base + ['counter_type' => 'Forecounter', 'is_mother_account' => 'Yes'])->assertSessionHasNoErrors();
+        $row = DB::table('stop_file_types')->first();
+        $this->assertSame(['Forecounter', 'Yes'], [$row->counter_type, $row->is_mother_account]);
+
+        // The same stores twice is refused; other stores may take the name.
+        $this->post(route('stop-file-types.store'), $base + ['counter_type' => 'Forecounter', 'is_mother_account' => 'Yes'])->assertSessionHasErrors('name');
+        $this->post(route('stop-file-types.store'), $base + ['counter_type' => 'Autocounter', 'is_mother_account' => 'Yes'])->assertSessionHasNoErrors();
+        $this->post(route('stop-file-types.store'), $base)->assertSessionHasNoErrors();
+        $this->post(route('stop-file-types.store'), $base + ['counter_type' => 'Neither'])->assertSessionHasErrors('counter_type');
+        $this->post(route('stop-file-types.store'), $base + ['is_mother_account' => 'Maybe'])->assertSessionHasErrors('is_mother_account');
+
+        // Changing it back to "any" is an edit.
+        $this->put(route('stop-file-types.update', $row->id), array_merge($base, ['name' => 'Slip 2', 'counter_type' => '', 'is_mother_account' => '']))->assertSessionHasNoErrors();
+        $this->assertSame([null, null], [DB::table('stop_file_types')->find($row->id)->counter_type, DB::table('stop_file_types')->find($row->id)->is_mother_account]);
+
+        $this->get(route('stop-file-types.index'))->assertOk()->assertSee('Autocounter, Mother account');
+    }
+
     public function test_a_backload_needs_no_files_whatever_is_set(): void
     {
         $this->type('Consignment', 'Delivery receipt', 2);

@@ -4,9 +4,9 @@
         <div class="mx-auto max-w-[44rem]">
             <x-page-header title="{{ __('Accounts of :company', ['company' => $trucker->company_name]) }}">
                 @if ($trucker->fleet === 'Internal')
-                    <x-work.button variant="secondary" :href="route('internal-truckers.index')">{{ __('All internal truckers') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('internal-truckers.index')">{{ __('Back to internal truckers') }}</x-work.button>
                 @else
-                    <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('All truckers') }}</x-work.button>
+                    <x-work.button variant="secondary" :href="route('truckers.index')">{{ __('Back to truckers') }}</x-work.button>
                 @endif
             </x-page-header>
         </div>

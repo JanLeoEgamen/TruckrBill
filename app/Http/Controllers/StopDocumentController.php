@@ -134,9 +134,10 @@ class StopDocumentController extends Controller implements HasMiddleware
     // The file types its store's sale type asks for (empty = any file goes). The caller has checked the stop is on the trip.
     private function typesOf(int $stopId): \Illuminate\Support\Collection
     {
-        $sale = DB::table('trip_stops')->join('stores', 'stores.id', '=', 'trip_stops.store_id')->where('trip_stops.id', $stopId)->value('stores.sale_type');
+        $store = DB::table('trip_stops')->join('stores', 'stores.id', '=', 'trip_stops.store_id')->where('trip_stops.id', $stopId)
+            ->first(['stores.sale_type', 'stores.counter_type', 'stores.is_mother_account']);
 
-        return StopFileType::forSale($sale);
+        return $store ? StopFileType::forStop($store) : collect();
     }
 
     // 404 for another company's trip, and for a stop that is not on this one.
