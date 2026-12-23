@@ -84,8 +84,15 @@ class Setting
     // them before. 0 = no wait.
     public const INCIDENT_CONTEST_DAYS = 'incidents.contest_days';
 
+    // Days after its delivery date a finished trip (see Trip::archivable) is archived by the daily run. 0 = never: people
+    // archive by hand (the archive trips permission).
+    public const TRIP_ARCHIVE_DAYS = 'trips.archive_days';
+
     // The GL account (id) every bill charge from an incident report is booked to. Empty until an admin picks one.
     public const INCIDENT_GL_ACCOUNT = 'incidents.gl_account_id';
+
+    // The GL account (id) every approved billing adjustment is booked to, as a bill charge. Empty until an admin picks one.
+    public const ADJUSTMENT_GL_ACCOUNT = 'adjustments.gl_account_id';
 
     // How an account that signs in for several trucking companies sees them: one at a time (it switches in the account
     // menu) or every company together in the same lists. See App\Support\CompanyScope.
@@ -129,6 +136,9 @@ class Setting
     public const MAPS_PUBLIC_TRACKING = 'maps.public_tracking';
 
     public const MAPS_STYLE = 'maps.style';
+    // Draw the planned route along the roads (the browser asks the router address) instead of straight lines.
+    public const MAPS_ROUTING = 'maps.routing';
+    public const MAPS_ROUTER = 'maps.router';
 
     public const MAPS_CENTER_LAT = 'maps.center_lat';
 
@@ -160,6 +170,8 @@ class Setting
         self::BILLING_INCLUDE_OLDER => '1',
         self::INCIDENT_CONTEST_DAYS => '5',
         self::INCIDENT_GL_ACCOUNT => '',
+        self::ADJUSTMENT_GL_ACCOUNT => '',
+        self::TRIP_ARCHIVE_DAYS => '0',
         self::COMPANY_MODE => 'switch',
         self::INTERNAL_AFTER_CLOSE => 'summary',
         self::INTERNAL_PAY_PERIOD => 'weekly',
@@ -181,6 +193,8 @@ class Setting
         self::MAPS_ENABLED => '1',
         self::MAPS_PUBLIC_TRACKING => '1',
         self::MAPS_STYLE => '',
+        self::MAPS_ROUTING => '1',
+        self::MAPS_ROUTER => '',
         self::MAPS_CENTER_LAT => '',
         self::MAPS_CENTER_LNG => '',
         // Recording where people are is opt in: all off until an admin turns it on.
@@ -388,11 +402,27 @@ class Setting
         return is_numeric($days) ? max(0, min(30, (int) $days)) : 5;
     }
 
+    // Whole days, 0 (off) to 3650. A bad saved value reads as off, so nothing is ever archived by mistake.
+    public static function tripArchiveDays(): int
+    {
+        $days = self::get(self::TRIP_ARCHIVE_DAYS);
+
+        return is_numeric($days) ? max(0, min(3650, (int) $days)) : 0;
+    }
+
     // The account for incident charges: its number and name are copied onto each charge. Null until one is picked,
     // and again if the account is deleted afterwards (nothing is then booked to a dead account).
     public static function incidentGlAccount(): ?object
     {
         $id = self::get(self::INCIDENT_GL_ACCOUNT);
+
+        return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
+    }
+
+    // The account for approved billing adjustments, as above: null until picked, and again if the account is deleted.
+    public static function adjustmentGlAccount(): ?object
+    {
+        $id = self::get(self::ADJUSTMENT_GL_ACCOUNT);
 
         return is_numeric($id) && (int) $id > 0 ? Masterlist::find('gl-accounts', (int) $id) : null;
     }
@@ -450,12 +480,13 @@ class Setting
         self::set($key, $value);
     }
 
-    // How maps are drawn: ['enabled', 'public', 'style', 'lat', 'lng', 'zoom']. A bad or empty saved value
+    // How maps are drawn: ['enabled', 'public', 'style', 'routing', 'router', 'lat', 'lng', 'zoom']. A bad or empty saved value
     // reads as the config default, so a typo in the settings can never leave a blank map or a thrown error.
     public static function maps(): array
     {
         $fallback = config('maps.center');
         $style = trim((string) self::get(self::MAPS_STYLE));
+        $router = trim((string) self::get(self::MAPS_ROUTER));
         $lat = self::get(self::MAPS_CENTER_LAT);
         $lng = self::get(self::MAPS_CENTER_LNG);
         $centered = is_numeric($lat) && is_numeric($lng) && abs((float) $lat) <= 90 && abs((float) $lng) <= 180;
@@ -464,6 +495,9 @@ class Setting
             'enabled' => self::get(self::MAPS_ENABLED) === '1',
             'public' => self::get(self::MAPS_PUBLIC_TRACKING) === '1',
             'style' => str_starts_with($style, 'https://') ? $style : (string) config('maps.style'),
+            // Road routes need the maps themselves, so with *Show maps* off this is off too.
+            'routing' => self::get(self::MAPS_ENABLED) === '1' && self::get(self::MAPS_ROUTING) === '1',
+            'router' => rtrim(str_starts_with($router, 'https://') ? $router : (string) config('maps.router'), '/'),
             'lat' => $centered ? (float) $lat : (float) $fallback['lat'],
             'lng' => $centered ? (float) $lng : (float) $fallback['lng'],
             // A custom centre is a place a person looked at, so it is closer than the whole country.

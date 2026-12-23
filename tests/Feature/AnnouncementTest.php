@@ -135,6 +135,10 @@ class AnnouncementTest extends TestCase
         $this->seed(BusinessRoleSeeder::class);
         DB::table('permissions')->where('name', 'send announcements')->delete();
 
+        // The Manager held "approve-final bills" as a permission when this migration ran (it is a matrix level now).
+        \Spatie\Permission\Models\Permission::findOrCreate('approve-final bills');
+        \Spatie\Permission\Models\Role::findByName('Manager')->givePermissionTo('approve-final bills');
+
         $migration = require database_path('migrations/2026_12_22_000002_create_announcements_table.php');
         (new ReflectionMethod($migration, 'grant'))->invoke($migration);
 

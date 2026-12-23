@@ -1233,6 +1233,8 @@ span[data-status='waiting_trucker'],
 span[data-status='for_logistics'],
 span[data-status='for_manager'],
 span[data-status='awaiting_si'],
+span[data-status='for_first'],
+span[data-status='for_final'],
 span[data-status='for_closing'],
 span[data-status='backload'] {
     --status-dot: #c9962b;
@@ -1405,6 +1407,156 @@ html.dark .pin-welcome-text {
 @keyframes pin-welcome-rise {
     0% { opacity: 0; transform: translateY(10px); }
     100% { opacity: 1; transform: translateY(0); }
+}
+
+/* Celebrate (ui/celebrate.js): the driver's welcome above, for the staff pages, in the THEME's colour. A badge pops in
+   over a soft screen, the check draws itself, the words rise and (".celebrate-big", a trip or a bill that is done)
+   specks burst out of the badge. Same keyframes as the driver's, so the two always move alike. It never takes a click,
+   only transform / opacity move, the screen hides itself at the end, and with reduced motion every animation lasts
+   0.01 ms, so it is gone at once. Never set `background:` shorthand on the badge: a gradient theme is an image. */
+.celebrate {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    pointer-events: none;
+    background: rgb(255 255 255 / 0.8);
+    animation: pin-welcome-screen 1.4s ease-out 1 forwards;
+}
+
+.celebrate-big {
+    animation-duration: 2.2s;
+}
+
+html.dark .celebrate {
+    background: rgb(17 24 39 / 0.8);
+}
+
+.celebrate-badge {
+    position: relative;
+    display: flex;
+    height: 6.5rem;
+    width: 6.5rem;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.65rem;
+    border-radius: 9999px;
+    background-color: rgb(var(--accent));
+    background-image: var(--accent-image);
+    color: rgb(var(--accent-on));
+    animation: pin-welcome-badge 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 1 both;
+}
+
+.celebrate-badge::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 3px solid rgb(var(--accent));
+    animation: pin-welcome-ring 0.9s ease-out 0.25s 1 both;
+}
+
+.celebrate-badge svg {
+    height: 3.5rem;
+    width: 3.5rem;
+}
+
+.celebrate-check {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: pin-welcome-draw 0.4s ease-out 0.35s 1 forwards;
+}
+
+.celebrate-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: rgb(var(--brand-700));
+    animation: pin-welcome-rise 0.5s ease-out 0.3s 1 both;
+}
+
+.celebrate-sub {
+    max-width: 20rem;
+    padding: 0 1rem;
+    text-align: center;
+    font-size: 0.875rem;
+    color: rgb(75 85 99);
+    animation: pin-welcome-rise 0.5s ease-out 0.45s 1 both;
+}
+
+html.dark .celebrate-title {
+    color: rgb(var(--brand-200));
+}
+
+html.dark .celebrate-sub {
+    color: rgb(209 213 219);
+}
+
+/* With more work of the same kind waiting, the screen STAYS (no fade out, it takes clicks) and offers the next one beside
+   a quiet Continue. The two buttons rise in after the words. */
+.celebrate-stay {
+    pointer-events: auto;
+    background: rgb(255 255 255 / 0.92);
+    animation: celebrate-stay-in 0.25s ease-out 1 both;
+}
+
+html.dark .celebrate-stay {
+    background: rgb(17 24 39 / 0.92);
+}
+
+.celebrate-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+    width: min(20rem, calc(100vw - 3rem));
+    animation: pin-welcome-rise 0.5s ease-out 0.6s 1 both;
+}
+
+.celebrate-go {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-200 dark:focus-visible:ring-gray-600;
+}
+
+.celebrate-count {
+    @apply inline-flex min-w-[1.4rem] items-center justify-center rounded-full bg-white/25 px-1.5 text-xs font-bold;
+}
+
+.celebrate-continue {
+    @apply inline-flex items-center justify-center rounded-full border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:focus-visible:ring-gray-600;
+}
+
+@keyframes celebrate-stay-in {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+
+.celebrate-speck {
+    position: absolute;
+    left: calc(50% - 5px);
+    top: calc(50% - 5px);
+    height: 10px;
+    width: 10px;
+    border-radius: 3px;
+    background-color: rgb(var(--brand-500));
+    animation: celebrate-speck 0.95s cubic-bezier(0.2, 0.8, 0.3, 1) 0.3s 1 both;
+}
+
+.celebrate-speck:nth-of-type(3n) {
+    background-color: rgb(var(--brand-300));
+    border-radius: 9999px;
+}
+
+.celebrate-speck:nth-of-type(3n + 1) {
+    background-color: rgb(var(--accent));
+}
+
+@keyframes celebrate-speck {
+    0% { transform: translate(0, 0) rotate(0) scale(0.4); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(1); opacity: 0; }
 }
 
 /* Incident reports: awaiting approval and contested wait for a decision; a withdrawn one is over. */
@@ -3674,4 +3826,44 @@ dialog[data-signature-full][open]::backdrop {
     dialog[data-signature-full]::backdrop {
         transition: none;
     }
+}
+
+/* System Configuration: what the search box filtered out (a rule of its own because the `hidden` attribute
+   loses to any display class, and the tab switch and the pay period fields already use the `hidden` class). While
+   it filters, the tab list is muted: the results come from every tab, not the open one. */
+[data-filter-hidden] { display: none !important; }
+form[data-searching] [data-settings-tab] { opacity: 0.55; }
+
+/* System Configuration tabs (pages/settings.js): the selected pill glides to the tab you pick, and the panel
+   rises in. The pill is only drawn for the length of the move; it takes the outline look from
+   `.bg-accent.text-accent-on` above, passes UNDER the words and the tab it is heading for stays bare. Transform
+   and opacity only, in theme variables, and still under reduced motion. */
+.settings-tab-slide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+[data-settings-tab] {
+    position: relative;
+    z-index: 1;
+}
+
+[data-settings-tab][data-arriving] {
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
+@keyframes settings-panel-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+.settings-panel-in {
+    animation: settings-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-panel-in { animation: none; }
 }

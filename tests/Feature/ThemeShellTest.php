@@ -123,12 +123,12 @@ class ThemeShellTest extends TestCase
         $html = $this->actingAs($this->superAdmin())->get(route('users.index'))->assertOk()->getContent();
         $sidebar = $this->sidebar($html);
 
-        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'incidents.index', 'crew-pay.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'audit-logs.index'] as $route) {
+        foreach (['dashboard', 'trips.index', 'schedule.create', 'bills.index', 'incidents.index', 'crew-pay.index', 'truckers.index', 'roles.index', 'users.index', 'settings.index', 'tax-codes.index', 'stop-file-types.index', 'audit-logs.index'] as $route) {
             $this->assertStringContainsString('href="' . route($route) . '"', $sidebar);
         }
 
-        // The logo that also leads home, Dashboard, 21 pages in three groups, and one link on each group's title.
-        $this->assertSame(26, substr_count($sidebar, '<a '));
+        // The logo that also leads home, Dashboard, 24 pages in three groups, and one link on each group's title.
+        $this->assertSame(29, substr_count($sidebar, '<a '));
         foreach (['operations', 'master-data', 'access'] as $group) {
             $this->assertStringContainsString('href="' . route('overview.show', $group) . '"', $sidebar);
         }
@@ -148,8 +148,8 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Twenty-two pages: four stay, eighteen are marked as extra (a group's title is no page of the bar).
-        $this->assertSame(18, substr_count($sidebar, 'sidebar-link nav-extra'));
+        // Twenty-five pages: four stay, twenty-one are marked as extra (a group's title is no page of the bar).
+        $this->assertSame(21, substr_count($sidebar, 'sidebar-link nav-extra'));
         $this->assertStringContainsString('data-nav-more', $sidebar);
         $this->assertStringContainsString('data-nav-sheet', $sidebar);
     }
@@ -158,14 +158,14 @@ class ThemeShellTest extends TestCase
     {
         $sidebar = $this->sidebar($this->actingAs($this->superAdmin())->get(route('dashboard'))->assertOk()->getContent());
 
-        // Twenty-two pages: eight stay on a tablet, fourteen are marked for its sheet, and its More button is shown.
-        $this->assertSame(14, substr_count($sidebar, 'nav-extra-md'));
+        // Twenty-five pages: eight stay on a tablet, seventeen are marked for its sheet, and its More button is shown.
+        $this->assertSame(17, substr_count($sidebar, 'nav-extra-md'));
         $this->assertStringContainsString('data-tablet-more', $sidebar);
     }
 
     public function test_a_menu_that_fits_a_tablet_has_no_tablet_more_button(): void
     {
-        // Dashboard, Roles, Users, System Configuration, Tax Codes and Audit Trail: too many for a phone's bar, all of them on a tablet.
+        // Dashboard, Roles, Users, System Configuration, Tax Codes, Stop Files and Audit Trail: too many for a phone's bar, all of them on a tablet.
         $user = $this->userWith('view users', 'view roles', 'view settings', 'view audit-logs');
         $sidebar = $this->sidebar($this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent());
 
@@ -176,8 +176,8 @@ class ThemeShellTest extends TestCase
 
     public function test_a_short_menu_has_no_more_button(): void
     {
-        // Dashboard, Users, System Configuration, Tax Codes and Audit Trail: five still fit.
-        $user = $this->userWith('view users', 'view settings', 'view audit-logs');
+        // Dashboard, Users and Audit Trail: they all still fit.
+        $user = $this->userWith('view users', 'view audit-logs');
         $sidebar = $this->sidebar($this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent());
 
         $this->assertStringNotContainsString('data-nav-more', $sidebar);

@@ -4,6 +4,8 @@ import Alpine from 'alpinejs';
 // Registers Alpine.data('passwordField') for <x-password-input>. Imports run before the lines
 // below, so it is registered before Alpine.start() walks the page.
 import './ui/password-field';
+// Registers Alpine.data('profileForm' / 'passwordForm'): the inline checks of the Profile page.
+import './ui/profile-form';
 
 window.Alpine = Alpine;
 

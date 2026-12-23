@@ -3,6 +3,7 @@
 use App\Http\Controllers\ActionStickerController;
 use App\Http\Controllers\ActiveCompanyController;
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\CrewPayController;
@@ -17,6 +18,7 @@ use App\Support\BillFlow;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DriverAccessController;
 use App\Http\Controllers\DriverPassController;
+use App\Http\Controllers\BillingAdjustmentController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LegalPageController;
@@ -199,6 +201,9 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/driver', [TripController::class, 'driver'])->name('driver');
         Route::post('/reassign', [TripController::class, 'reassign'])->name('reassign');
         Route::post('/cancel', [TripController::class, 'cancel'])->name('cancel');
+        Route::post('/archive', [TripController::class, 'archive'])->name('archive');
+        Route::post('/unarchive', [TripController::class, 'unarchive'])->name('unarchive');
+        Route::get('/stops/find', [TripController::class, 'findStore'])->name('stops.find');
         Route::post('/stops', [TripController::class, 'addStop'])->name('stops.store');
         Route::delete('/stops/{stop}', [TripController::class, 'removeStop'])->whereNumber('stop')->name('stops.destroy');
         Route::prefix('/stops/{stop}/documents')->whereNumber('stop')->name('stops.documents.')->group(function () {
@@ -214,6 +219,16 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::post('/share', [TripTrackingController::class, 'store'])->name('share.store');
         Route::delete('/share', [TripTrackingController::class, 'destroy'])->name('share.destroy');
         Route::post('/incidents', [IncidentController::class, 'store'])->name('incidents.store');
+    });
+
+    // Billing adjustment requests: a trucker asks, Approver 01 reviews, Approver 02 sets the final amount (people of the approval matrix).
+    Route::get('/adjustments', [BillingAdjustmentController::class, 'index'])->name('adjustments.index');
+    Route::get('/adjustments/create', [BillingAdjustmentController::class, 'create'])->name('adjustments.create');
+    Route::post('/adjustments', [BillingAdjustmentController::class, 'store'])->name('adjustments.store');
+    Route::prefix('/adjustments/{id}')->whereNumber('id')->name('adjustments.')->group(function () {
+        Route::get('/', [BillingAdjustmentController::class, 'show'])->name('show');
+        Route::post('/first', [BillingAdjustmentController::class, 'first'])->name('first');
+        Route::post('/final', [BillingAdjustmentController::class, 'final'])->name('final');
     });
 
     // Incidents on trips (filed by the depot from the trip page above, approved by the depot head first). A trucker account only reaches its own.
@@ -233,6 +248,11 @@ Route::middleware(['auth', 'profile.complete'])->group(function () {
         Route::get('/contest/photos/{file}', [IncidentController::class, 'contestPhoto'])->whereNumber('file')->name('contest.photo');
         Route::delete('/charges/{charge}', [IncidentController::class, 'removeCharge'])->whereNumber('charge')->name('charges.destroy');
     });
+
+    // The approval matrix: who gives each approval. `level` is a key of App\Support\Approvals::LEVELS, not an id.
+    // Permission: manage approvals.
+    Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+    Route::put('/approvals/{level}', [ApprovalController::class, 'update'])->where('level', '[a-z_]+')->name('approvals.update');
 
     // Messages to everyone or to roles. Permission: send announcements.
     Route::get('/announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
